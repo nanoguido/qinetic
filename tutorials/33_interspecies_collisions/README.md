@@ -25,13 +25,17 @@ Bozhko, Serga and Hillebrands, PRB **89**, 184413 (2014); Yates, Wang, Vanderbil
 ```bash
 qkt check tutorials/33_interspecies_collisions/input.toml
 qkt bands tutorials/33_interspecies_collisions/input.toml -o results/tutorial_33
-python tutorials/33_interspecies_collisions/check.py results/tutorial_33      # about 2-3 min
+qkt run tutorials/33_interspecies_collisions/input.toml -o results/tutorial_33       # [collisions]: electrons
+python tutorials/33_interspecies_collisions/check.py results/tutorial_33      # about 3-4 min
 ```
 
 ## Input
 
 `input.toml` defines the magnet: a square ferromagnet with S = 1, D = |J|S = 0.2 and a gap Bz = 0.02.
-`check.py` builds the two partners with the Python API, because there are no TOML tables for them yet:
+Its `[collisions]` table adds the electrons (`partner = "electrons"`, `vertex = "sd"`, hopping `t`, `mu`, `J_sd`):
+`qkt run` writes the rate of the up electron at k_F for every temperature and the collision operator and magnon drag
+on the 32² grid (`collisions.json`, `collisions.png`). `partner = "phonons"` (`k_L`, `k_T`, `mass`, `dJ`) gives the
+magnon–phonon part. `check.py` builds both partners with the Python API and compares:
 
 | partner | model | coupling |
 |---|---|---|
@@ -74,13 +78,14 @@ root finding. Its dispersions and vertices are written independently of the pack
 | drag L^{e,Q_m} vs L^{Q_m,e} | equal to 1e-16 | Onsager |
 | drag vs weak-coupling −τ_eτ_m V_e·C_em·V_m/(N A_c T) | −3.551e-5 | −3.558e-5 |
 | drag with τ_m → 0; ratio for τ_m/10 | 0; 0.1000 | 0; 0.1 |
+| `qkt run` [collisions]: rates at k_F (5 T), drag, closed form, thermopower | = Python API (10⁻¹⁰, 10⁻⁸) | — |
 
 The magnon-drag thermopower on the 32² grid at T = 0.1 is printed: about −1.2e-4 k_B/e. It is a demonstration
 value and is not converged in the grid.
 
 ## Limits and next steps
 
-* Carriers must be number-conserving bands (electrons, ferromagnetic magnons). Bogoliubov carriers (antiferromagnetic
-  magnons) and two-magnon (S^z s^z) vertices are not implemented yet.
-* Only three-particle processes (one boson absorbed or emitted) are included. The partner species are not yet TOML
-  tables.
+* Bogoliubov carriers (antiferromagnetic magnons, with their anomalous and pair processes) are in tutorial 37; the
+  `[collisions]` table accepts them too. Two-magnon (S^z s^z) vertices are not implemented yet.
+* Only three-particle processes (one boson absorbed or emitted) are included. The `[collisions]` partners live on the
+  magnet's sites and bonds (one neighbour shell); other partner lattices need the Python API.

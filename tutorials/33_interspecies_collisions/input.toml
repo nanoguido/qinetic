@@ -1,6 +1,7 @@
 # Tutorial 33: collisions between species.  The magnet: a square-lattice ferromagnet, S = 1, with a small field gap,
 #     w(q) = 2|J|S (2 - cos qx - cos qy) + Bz  ~  Bz + D q^2,   D = |J| S = 0.2,   gap Bz = 0.02.
-# check.py (Python API) adds the two partners and the couplings, which are not TOML tables yet:
+# check.py (Python API) adds the two partners and the couplings; the [collisions] table below makes `qkt run` do the
+# electron part (rates and drag), which check.py compares with its own API calls:
 #   * electrons: square-lattice tight binding t = 1, mu = -3, spin split by the mean-field exchange J_sd S, coupled
 #     to the magnons by the s-d exchange -J_sd S.s (J_sd = 0.05): electron-magnon spin-flip scattering;
 #   * phonons: in-plane springs k_L = 0.04, k_T = 0.01 (sound velocities 0.2, 0.1), coupled by the exchange
@@ -24,3 +25,20 @@ shell = 1
 
 [field]
 Bz = 0.02                           # magnon gap at Gamma
+
+[collisions]                        # `qkt run`: electron-magnon collisions (collisions.json, collisions.png)
+partner = "electrons"               # spin-up and spin-down orbitals on every magnetic site
+vertex = "sd"                       # s-d exchange -J_sd S.s: one-magnon spin flips
+t = 1.0                             # nearest-neighbour hopping -t
+mu = -3.0                           # chemical potential
+J_sd = 0.05                         # also the mean-field splitting J_sd S of the electron bands
+temperatures = [0.004, 0.006, 0.01, 0.02, 0.04]
+points = [[1.06157, 0.0]]           # the up Fermi point along x, k_F = arccos[(3 - J_sd S/2 - 2)/2]
+N_rate = 1000                       # magnon grid of the rates
+sigma_rate = 1e-4
+adaptive = 0.5                      # adaptive width of the energy delta (sigma_rate is its floor)
+N = 32                              # common grid of the collision operator and the drag
+sigma = 0.02
+T_drag = 0.1
+tau_A = 10.0                        # electron relaxation time
+tau_B = 5.0                         # magnon relaxation time

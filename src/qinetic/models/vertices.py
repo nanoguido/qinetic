@@ -18,12 +18,22 @@ The Hermitian conjugate of a term, Phi^dag(R + R_field) c^dag_in(R + R_in) c_out
 (out <- in, in <- out, R_in <- -R_in, R_field <- R_field - R_in, phi <- phi* on the Nambu partners); for a
 number-conserving boson the partner of a is a^dag, which has no absorption amplitude, so it drops out.
 
+The carrier components o, i are those of the carrier model: orbitals (electrons, ferromagnetic magnons), the BdG
+components (a_1..a_n, a^dag_1..a^dag_n), or the reduced collinear components psi_j = a_j (spin up) / b^dag_j (spin
+down).  For Bogoliubov carriers the engine splits the bilinear into its normal and anomalous parts
+(engines/interspecies.py, BOGOLIUBOV CARRIERS).
+
 Concrete couplings:
-  sd_exchange        electron-magnon, -J_sd sum_i S_i . s_i, one-magnon (spin-flip) part
+  sd_exchange        electron-magnon, -J_sd sum_i S_i . s_i, one-magnon (spin-flip) part; ferromagnets
+                     (number-conserving magnons) and collinear antiferromagnets (BdG magnons, nambu_doubled)
   exchange_striction magnon-phonon, sum_<ij> J(|r_ij|) S_i . S_j with J(r) = J + J' (r - a): the bond-length
-                     modulation of the exchange gives the magnon-number-conserving vertex a^dag a u.
+                     modulation of the exchange; ferromagnets (magnon-number conserving) and collinear
+                     antiferromagnets (reduced or BdG basis: normal and anomalous Bogoliubov parts)
+  nambu_doubled      the BdG (a, a^dag) form of a reduced (a, b^dag) collinear magnon model
 """
 import numpy as np
+
+from .quadratic import build_quadratic
 
 
 class LocalVertex:
@@ -47,6 +57,14 @@ class LocalVertex:
     def _cart(self, R):
         return R[0] * self.lattice.a1 + R[1] * self.lattice.a2
 
+    def matrix(self, k, q, Tq, d):
+        """G_{o m i}(k, q) (P, d, m, d): the vertex in the carrier components (unit carrier amplitudes)."""
+        G = np.zeros((len(k), d, Tq.shape[-1], d), complex)
+        for o, i, Ri, Rf, phi in self.terms:
+            ph = np.exp(1j * (k @ self._cart(Ri) + q @ self._cart(Rf)))
+            G[:, o, :, i] += ph[:, None] * np.einsum("c,pcm->pm", phi, Tq)
+        return G
+
     def __call__(self, k, Ui, q, Tq, Uf):
         g = 0.0
         for o, i, Ri, Rf, phi in self.terms:
@@ -66,6 +84,59 @@ def _magnon_sites_up(mag):
     return q
 
 
+def collinear_spins(mag):
+    """Spin direction s_i = +1 (along +z) or -1 of every site of a collinear magnon model, from its spin charge
+    (-s_i per site: a magnon lowers S^z on an up site); works for the number-conserving, reduced and BdG bases."""
+    ch = mag.species.charges.get("spin") if mag.species.charges else None
+    if ch is None:
+        raise NotImplementedError("vertices: the magnon model needs a 'spin' charge (collinear magnets)")
+    q = np.real(np.diag(np.asarray(ch)))
+    n = len(q) // 2 if mag.bdg else len(q)
+    if not np.allclose(np.abs(q[:n]), 1.0):
+        raise NotImplementedError("vertices: collinear orders along +-z only")
+    return -np.sign(q[:n]).astype(int)
+
+
+def _psi_component(mag, j, s):
+    """Model component of the collinear Holstein-Primakoff field psi_j = a_j (s = +1) or b^dag_j (s = -1): j in the
+    number-conserving and reduced bases; j or n + j in the BdG basis (a_1..a_n, a^dag_1..a^dag_n)."""
+    if mag.bdg:
+        n = mag.dim // 2
+        return int(j) if s > 0 else n + int(j)
+    if s < 0 and np.allclose(np.asarray(mag.species.metric, float), np.eye(mag.dim)):
+        raise NotImplementedError("vertices: a spin-down site in a metric-1 model (use the reduced or BdG basis)")
+    return int(j)
+
+
+def nambu_doubled(mag, name=None):
+    """
+    BdG form of a reduced collinear magnon model (psi = a on up sites, b^dag on down sites, metric diag(s_i)):
+    the Holstein-Primakoff bosons c_j (a or b) in the basis (c_1..c_n, c^dag_1..c^dag_n), H = (1/2) Phi^dag H_BdG Phi.
+    Every table entry H_ij(R) of sum psi^dag_i(0) H_ij(R) psi_j(R) becomes
+        up-up      c^dag_i(0) c_j(R)            (a hopping),
+        down-down  c^dag_j(0) c_i(-R)           (psi_i^dag psi_j = b_i b^dag_j = b^dag_j b_i + const),
+        up-down    c^dag_i(0) c^dag_j(R)        (a pairing; the down-up entries are its Hermitian conjugate).
+    Same spectrum, spin charges diag(-s, -s): the exchanged boson of interspecies.Interspecies must be in this form.
+    """
+    if mag.bdg:
+        return mag
+    s = collinear_spins(mag)
+    lat = mag.lattice
+    hop, pair = [], []
+    for (n1, n2), X in mag.hoppings.items():
+        X = np.asarray(X)
+        for i, j in zip(*np.nonzero(np.abs(X) > 0)):
+            h = complex(X[i, j])
+            if s[i] > 0 and s[j] > 0:
+                hop.append((i, j, n1, n2, h / 2))
+            elif s[i] < 0 and s[j] < 0:
+                hop.append((j, i, -n1, -n2, h / 2))
+            elif s[i] > 0 > s[j]:
+                pair.append((i, j, n1, n2, h))
+    return build_quadratic(lat, hoppings=hop, pairings=pair, charges={"spin": -s}, statistics="bose",
+                           name=name or mag.name + " (BdG)")
+
+
 def sd_exchange(el, mag, J_sd, S, pairs=((0, 1, 0),)):
     """
     Electron-magnon vertex of the s-d exchange  H_sd = -J_sd sum_i S_i . s_i,  s_i = (1/2) c^dag_i sigma c_i
@@ -78,10 +149,24 @@ def sd_exchange(el, mag, J_sd, S, pairs=((0, 1, 0),)):
     -J_sd S s^z (in the electron model) and a two-magnon term of order 1/S, neglected here.
     |g|^2 = J_sd^2 S / 2.  (Kasuya, Prog. Theor. Phys. 16, 45 (1956); Zhang and Li, PRL 93, 127204 (2004).)
 
+    Antiferromagnet (mag in the BdG basis, e.g. nambu_doubled(reduced model)): the same S^+ s^- term on every site,
+    with S^+ = sqrt(2S) a_j on up sites and sqrt(2S) b^dag_j on down sites,
+        H_flip = -(J_sd/2) sqrt(2S) sum_j [ (a_j or b^dag_j) c^dag_{j dn} c_{j up} + h.c. ];
+    the Bogoliubov mixing lets an up electron absorb the S^z = -1 magnon (alpha) through a_j (cosh) and b^dag_j (sinh),
+    a down electron the S^z = +1 magnon (beta); total S^z is conserved process by process.
+
     el    : electron model (metric 1) whose orbitals include (up, down) at the magnetic sites
-    mag   : magnon model, collinear, number conserving (ferromagnet)
+    mag   : magnon model, collinear: number conserving (ferromagnet) or BdG (antiferromagnet, any collinear order)
     pairs : (electron up orbital, electron down orbital, magnon site) per magnetic site
     """
+    if mag.bdg:
+        s = collinear_spins(mag)
+        val = -J_sd * np.sqrt(2.0 * S) / 2.0
+        terms = []
+        for up, dn, j in pairs:
+            phi = np.zeros(mag.dim, complex); phi[_psi_component(mag, j, s[int(j)])] = val   # S^+_j / sqrt(2S)
+            terms.append((dn, up, (0, 0), (0, 0), phi))
+        return LocalVertex(el.lattice, terms, boson_bdg=True, conjugate=True)
     qs = _magnon_sites_up(mag)
     val = -J_sd * np.sqrt(2.0 * S) / 2.0
     terms = []
@@ -96,22 +181,34 @@ def exchange_striction(mag, ph, dJ, S, bonds):
     """
     Magnon-phonon vertex of the exchange striction (bond-length dependence of the exchange):
         H = sum_<ij> J(|r_j + u_j - r_i - u_i|) S_i . S_j,   J(r) ~ J + dJ e_ij . (u_j - u_i),
-    (package convention +J S_i . S_j; a ferromagnet has J < 0).  For a collinear ferromagnet (both spins along +z)
-    in linear spin-wave theory  S_i . S_j = S^2 - S (a_i - a_j)^dag (a_i - a_j), so
-        H_mp = - S dJ sum_<ij> [e_ij . (u_j - u_i)] (a_i^dag - a_j^dag)(a_i - a_j)
-    (the term S^2 dJ e.(u_j - u_i) is a static force: the lattice is taken relaxed).  This is the magnon-number-
-    conserving one-phonon vertex of exchange magnetostriction (Kittel and Abrahams, Rev. Mod. Phys. 25, 233 (1953);
-    Streib, Vidal-Silva, Shen and Bauer, PRB 99, 184442 (2019), exchange contribution).  For one site per cell and a
-    bond delta:  g(k, q) = -S dJ (e^{i q.delta} - 1)(1 - e^{i k.delta})(1 - e^{-i (k+q).delta}) (e . u_q).
+    (package convention +J S_i . S_j; a ferromagnet has J < 0).  For a collinear order (s_i = +-1 along z) in linear
+    spin-wave theory, with the Holstein-Primakoff fields psi_i = a_i (up) or b^dag_i (down) and sigma = s_i s_j,
+        S_i . S_j = sigma S^2 - sigma S (psi_i - sigma psi_j)^dag (psi_i - sigma psi_j) + const,
+    so that
+        H_mp = - sigma S dJ sum_<ij> [e_ij . (u_j - u_i)] (psi_i - sigma psi_j)^dag (psi_i - sigma psi_j)
+    (the term sigma S^2 dJ e.(u_j - u_i) is a static force: the lattice is taken relaxed).
+      * ferromagnetic bond (sigma = +1): -S dJ [e.(u_j - u_i)] (a_i - a_j)^dag (a_i - a_j), the magnon-number-conserving
+        vertex of exchange magnetostriction (Kittel and Abrahams, Rev. Mod. Phys. 25, 233 (1953); Streib, Vidal-Silva,
+        Shen and Bauer, PRB 99, 184442 (2019), exchange contribution).  For one site per cell and a bond delta:
+        g(k, q) = -S dJ (e^{i q.delta} - 1)(1 - e^{i k.delta})(1 - e^{-i (k+q).delta}) (e . u_q).
+      * antiferromagnetic bond (sigma = -1): +S dJ [e.(u_j - u_i)] (a_i^dag a_i + b_j^dag b_j + a_i b_j + a_i^dag b_j^dag),
+        which in the reduced basis is (psi_i + psi_j)^dag (psi_i + psi_j): its a b + a^dag b^dag part gives, after the
+        Bogoliubov transformation, the anomalous scattering terms and the pair (confluence) processes
+        alpha + beta <-> phonon (the exchange-striction magnon-phonon coupling of antiferromagnets).
 
-    mag   : ferromagnetic magnon model (number conserving); ph: phonon model (phonons.build_phonons), same lattice
+    mag   : collinear magnon model: number conserving (ferromagnet), reduced (a, b^dag) or BdG basis
+    ph    : phonon model (phonons.build_phonons), same lattice
     dJ    : dJ/dr (energy per length); S: spin length
     bonds : (i, j, n1, n2) per bond, each bond once
     The displacement u_{j alpha}(R) = (b + b^dag)_{j alpha}(R) / sqrt(2 w0 m_j) (phonons.py basis).
     """
-    qs = _magnon_sites_up(mag)
-    if not np.all(qs < 0):
-        raise NotImplementedError("exchange_striction: collinear ferromagnets (all spins along +z) only")
+    if not mag.bdg and np.allclose(np.asarray(mag.species.metric, float), np.eye(mag.dim)):
+        qs = _magnon_sites_up(mag)
+        if not np.all(qs < 0):
+            raise NotImplementedError("exchange_striction: number-conserving magnons with all spins along +z only")
+        spins = np.ones(mag.dim, int)
+    else:
+        spins = collinear_spins(mag)
     lat = mag.lattice
     masses = np.asarray(ph.extra["masses"], float); w0 = float(ph.extra["w0"])
     comp = ["xyz".index(c) for c in ph.extra["displacements"]]
@@ -128,15 +225,17 @@ def exchange_striction(mag, ph, dJ, S, bonds):
         return phi
 
     terms = []
-    pre = -S * dJ
     for i, j, n1, n2 in bonds:
         i, j, R = int(i), int(j), (int(n1), int(n2)); mR = (-R[0], -R[1])
+        sig = int(spins[i] * spins[j])
+        pre = -sig * S * dJ
+        ci, cj = _psi_component(mag, i, spins[i]), _psi_component(mag, j, spins[j])
         d = R[0] * lat.a1 + R[1] * lat.a2 + sites[j] - sites[i]
         e = d / np.linalg.norm(d)
         uj, ui = u_field(j, e), u_field(i, e)
-        # bond (i at 0, j at R):  [e.(u_j(R) - u_i(0))] (a_i^dag(0) - a_j^dag(R)) (a_i(0) - a_j(R))
-        terms += [(i, i, (0, 0), R, pre * uj), (i, i, (0, 0), (0, 0), -pre * ui),            # a_i^dag a_i
-                  (i, j, R, R, -pre * uj), (i, j, R, (0, 0), pre * ui),                      # -a_i^dag a_j(R)
-                  (j, i, mR, (0, 0), -pre * uj), (j, i, mR, mR, pre * ui),                   # -a_j^dag a_i(-R)
-                  (j, j, (0, 0), (0, 0), pre * uj), (j, j, (0, 0), mR, -pre * ui)]           # a_j^dag a_j
+        # bond (i at 0, j at R):  [e.(u_j(R) - u_i(0))] (psi_i^dag(0) - sig psi_j^dag(R)) (psi_i(0) - sig psi_j(R))
+        terms += [(ci, ci, (0, 0), R, pre * uj), (ci, ci, (0, 0), (0, 0), -pre * ui),                # psi_i^dag psi_i
+                  (ci, cj, R, R, -sig * pre * uj), (ci, cj, R, (0, 0), sig * pre * ui),              # -sig psi_i^dag psi_j(R)
+                  (cj, ci, mR, (0, 0), -sig * pre * uj), (cj, ci, mR, mR, sig * pre * ui),           # -sig psi_j^dag psi_i(-R)
+                  (cj, cj, (0, 0), (0, 0), pre * uj), (cj, cj, (0, 0), mR, -pre * ui)]               # psi_j^dag psi_j
     return LocalVertex(lat, terms, boson_bdg=True, conjugate=False)

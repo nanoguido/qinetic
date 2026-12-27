@@ -1,0 +1,55 @@
+# Tutorial 47: microscopic lifetimes.  The model is the Neel antiferromagnet on the honeycomb lattice of
+# examples/afm_honeycomb.toml (Saez, Qaiumzadeh & Troncoso 2026): PT symmetric, Bogoliubov magnons (alpha: S^z = -1,
+# beta: S^z = +1).  `qkt check` and `qkt bands` read it; the [lifetimes] tables are read by check.py, which does the
+# scattering calculation in Python (no `qkt run` table).  Energies in J, temperatures in J/k_B, lengths in the
+# nearest-neighbour distance.
+
+[model]
+name = "Neel AFM, honeycomb, with impurities and Gilbert damping"
+S = 1.0
+quantum_anisotropy = true
+
+[lattice]
+a1 = [1.7320508075688772, 0.0]
+a2 = [0.8660254037844386, 1.5]
+sites = [[0.0, 0.0], [0.0, -1.0]]
+names = ["A", "B"]
+spins = [1, -1]
+
+[[interaction]]
+type = "heisenberg"
+J = 1.0
+shell = 1
+
+[[interaction]]
+type = "dmi"
+D = 0.3
+shell = 2
+
+[anisotropy]
+K = -0.1
+
+[field]
+Bz = 0.0
+
+[calculation]
+temperatures = [0.4, 0.55, 0.7, 0.85, 1.0, 1.2]
+
+# ---------------------------------------------------------------- scattering channels
+# Site impurities: a foreign spin changes the on-site energy of the magnon on its site, V a_o^dag a_o, on both
+# sublattices (one channel per sublattice), density per cell, strength V0 (J).  Gilbert damping alpha (same on both
+# sublattices): 1/tau = 2 alpha E (|u|^2 + |v|^2).
+[lifetimes]
+N = 48                              # k grid (QKTGrid and the scattering states)
+sigma = 0.25                        # Gaussian width of the energy delta of the elastic processes (> |v| dk)
+impurity_density = 0.01
+V0 = 1.0
+alpha = 0.01
+alpha_llg_check = 1e-4              # damped LLG eigenvalues against 2 alpha E t^dag t (first order in alpha)
+
+# Normal (momentum-conserving) processes, Callaway model, with a weak Gilbert damping: Matthiessen versus the full
+# solution of the Boltzmann equation.
+[lifetimes.callaway]
+T = 0.5
+alpha = 0.002
+gamma_N = [0.0, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0]

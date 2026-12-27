@@ -35,14 +35,17 @@ honeycomb magnet.
 ```bash
 qkt check tutorials/36_magnon_viscosity/input.toml                  # the model: bands, Chern numbers -1, +1
 qkt symmetry tutorials/36_magnon_viscosity/input.toml -o results/tutorial_36
-python tutorials/36_magnon_viscosity/check.py                       # ~2 min, writes the figure
+qkt run tutorials/36_magnon_viscosity/input.toml -o results/tutorial_36     # [bulk] and [viscosity]
+python tutorials/36_magnon_viscosity/check.py results/tutorial_36   # ~2 min, writes the figure
 ```
 
 ## Input
 
 `input.toml` holds the honeycomb ferromagnet of tutorials 01–02 with the parameters of the manuscript's Fig. 3: S = 1,
-J = 1, κ_z = 0.02 J (`[anisotropy] K = -0.02`), next-nearest-neighbour DMI D = 0.1 J, B = 0. The viscosity is computed
-in Python:
+J = 1, κ_z = 0.02 J (`[anisotropy] K = -0.02`), next-nearest-neighbour DMI D = 0.1 J, B = 0. The `[viscosity]` table
+makes `qkt run` write `viscosity.json/.csv/.png`: at every temperature the lattice RTA and intrinsic tensors, and the
+collisional shear, bulk and rotational viscosities (tutorial 38 has the bulk and rotation channels in detail). The
+same in Python:
 
 ```python
 from qinetic.engines import viscosity as V
@@ -94,6 +97,7 @@ the dilute formula is controlled only for z ≲ 0.5 (t ≲ 0.03 here).
 | skew g₀, g₁ at ζ = 0, 0.63, 1, −1 | 1.0001, 1.0000; 3.784, 1.103; 5.796, 1.029; 0.6637, 0.1983 | 1, 1; 3.784, 1.103; 5.797, 1.029; 0.664, 0.198 |
 | ζ²g₀, ζ²g₁ (ζ → ∞); zeros of g₀ | 1.842, 0.435; 0.207, 0.350 | 1.84, 0.43; 0.207, 0.350 |
 | η_H^sk/η_H^(0), ζ = 0.65, 1, 2 (B = 0) | 7.8 × 10⁴, 8.3 × 10⁴, 1.2 × 10⁴ | 10⁴–10⁵ |
+| `qkt run` [viscosity]: η, ζ_B, η_R, intrinsic η_H, RTA η | = Python API (10⁻⁶; 10⁻¹⁰ for the lattice tensors) | — |
 | thermal Berry weight C, t = 0.05, 0.12, 1 | −3.237 × 10⁻⁶, −5.441 × 10⁻⁵, −0.1274 | `ferreiros_C.py`: same |
 
 **Notes.**

@@ -1,0 +1,581 @@
+"""
+Phonon lifetimes as scattering channels of engines.lifetimes, and the lattice thermal conductivity from the
+linearized phonon Boltzmann equation: relaxation-time approximation, Callaway model and the full solution.
+
+HARMONIC PHONONS
+----------------
+Dynamics(model) reads a phonon model of models.phonons.build_phonons (masses, displacement directions, force-constant
+blocks) and builds the dynamical matrix in the lattice gauge (no basis positions in the phases),
+    D_ij(k) = sum_R Phi_ij(R) e^{i k.R} / sqrt(m_i m_j),     D e_s = omega_s^2 e_s,     v_s = e_s^dag (dD/dk) e_s / 2 omega_s,
+with the mass-weighted polarization vectors e_s(k) (|e| = 1).  The phonon states are lifetimes.States with E = omega,
+u = e, stats 'bose':  grid_states (Gamma-centred N x N grid of the Brillouin zone, closed under k + k', as the
+three-phonon processes need), box_states (a fine Cartesian box around Gamma, for low temperatures) and
+shell_states (an exact constant-frequency contour; the measure contains delta(omega - omega0)).
+
+CHANNELS  (rates in frequency units, hbar = k_B = 1; the convention of engines.lifetimes: g_l = (-dn0/dw) psi_l,
+-dg_l/dt = (-dn0/dw)_l (C psi)_l, diagonal C_ll = 1/tau_l)
+--------
+* TamuraChannel  mass disorder (isotopes), S. Tamura, PRB 27, 858 (1983):
+      1/tau_l = (pi / 2N) omega_l^2 sum_l' sum_b g_b |e_b(l)^* . e_b(l')|^2 delta(omega_l - omega_l'),
+  g_b = sum_i f_i (1 - m_i / mbar_b)^2 the mass variance of site b (isotope_g).  Elastic: pair rates
+  W_ll' = (pi/2) A_c omega omega' sum_b g_b |e_b^* . e_b'|^2 delta(omega - omega') (sum_l' m_l' = (1/N A_c) sum_l').
+  Low frequency, one atom per cell, in-plane modes of an isotropic 2D lattice (Rayleigh law, omega^{d+1}; omega^4 in
+  3D):  1/tau = (pi/4) g omega^2 DOS(omega) = (g A_c / 8) omega^3 sum_s 1/c_s^2   (tamura_debye_2d).
+* BoundaryScattering  Casimir, H. B. G. Casimir, Physica 5, 495 (1938); with a specularity p (J. M. Ziman, "Electrons and
+  Phonons" (1960), Ch. 11):  1/tau_l = (1 - p)/(1 + p) |v_l| / L.  Boundary-limited conductivity of a 2D Debye
+  solid: kappa = (3 zeta(3) / 2 pi) L_eff T^2 sum_s 1/c_s   (casimir_kappa_2d), the T^d law.
+* ThreePhononChannel  anharmonic three-phonon scattering from cubic bond-stretching force constants
+      V3 = sum_cells sum_bonds (lambda_b / 6) s_b^3,     s_b = e_b . (u_j(R) - u_i(0))   (cubic_bonds; FPU-alpha bonds)
+  Normal coordinates u_lb = sum_lambda e_b(lambda) e^{i k.R_l} X_lambda / sqrt(N m_b), X = (a + a^dag_{-lambda})/sqrt(2w),
+  give V3 = (1/6 sqrt N) sum Delta(k + k' + k'') Psi(lambda, lambda', lambda'') X X' X'' with the vertex
+      Psi(lambda, lambda', lambda'') = sum_b lambda_b f_b(lambda) f_b(lambda') f_b(lambda''),
+      f_b(k, s) = e_b . [e_j(k, s) e^{i k.R_b} / sqrt(m_j) - e_i(k, s) / sqrt(m_i)],   f_b(-lambda) = f_b(lambda)^*,
+  the Fourier transform of the cubic force constants contracted with e/sqrt(m) (phono3py: Phi_{lambda lambda'
+  lambda''} = Psi / (6 sqrt N) / sqrt(8 w w' w''); A. Togo, L. Chaput and I. Tanaka, PRB 91, 094306 (2015)).
+  Golden rule (Togo et al. 2015; Srivastava, "The Physics of Phonons" (1990), Ch. 6):
+      1/tau_lambda = (pi / 8N) sum_{k' s' s''} |Psi(lambda, -lambda', -lambda'')|^2 / (w w' w'')
+                     x [(1 + n' + n'') delta(w - w' - w'') + 2 (n' - n'') delta(w + w' - w'')],   k'' = k - k' (+ G).
+  The linearized collision operator is built from the ordered decay triples (a -> b + c) with weight
+      A_abc = (pi / 4N) |Psi|^2 / (w_a w_b w_c) delta(w_a - w_b - w_c),   B = A / (8 s_a s_b s_c),  s = sinh(w / 2T),
+  -dn/dt = Omega phi (n = n0 + n0(n0 + 1) phi) with Omega = sum_processes B (e_a - e_b - e_c)(e_a - e_b - e_c)^T:
+  symmetric and positive semi-definite (L. Chaput, PRL 110, 265506 (2013): the 1/sinh form, equal to the Bose
+  factors n_a (1 + n_b)(1 + n_c) on the energy shell).  Its diagonal / n0(n0 + 1) is the single-mode rate above.
+  Normal (G = 0) and umklapp (G != 0) processes are labelled with the Wigner-Seitz-folded momenta (odd N avoids grid
+  points on the zone boundary, where the label is ambiguous): processes = 'normal', 'umklapp' or 'all'.
+  Energy conservation is a Gaussian of width sigma; the 1/sinh weights need sigma < T / 3 or so (off the shell they
+  differ from the Bose factors by e^{(w_a - w_b - w_c)/2T}).
+
+THERMAL CONDUCTIVITY  (thermal_conductivity; 2D, per unit area: kappa in units of k_B [omega], hbar = k_B = 1)
+--------------------
+      kappa_ab = sum_l m_l (-dn0/dw)_l w_l v_la psi_lb,     C psi_b = (w / T) v_b,
+* 'rta'  psi = tau (w/T) v with the Matthiessen rate (relaxation-time approximation; also lifetimes.Lifetimes(...)
+  .conductivity(T, 'heat', full=False));
+* 'full' the linearized Boltzmann equation in its symmetric form  Omega~ y = S (w/T) v,  S_l = sqrt(m_l/mbar)/(2 s_l),
+  Omega~ = S C S^-1 (exactly symmetric for the three-phonon channel; the elastic and diagonal channels are symmetrized);
+  Cholesky, or the pseudo-inverse when exact zero modes exist (normal processes alone conserve crystal momentum:
+  then kappa is infinite and inf is returned);
+* 'callaway'  J. Callaway, Phys. Rev. 113, 1046 (1959), with mode-resolved rates (P. B. Allen, PRB 88, 144302 (2013)):
+  normal processes relax towards the drifting distribution psi^D = q . beta (crystal momentum q),
+      psi = (X v + Gamma_N q . beta) / Gamma_C,   Gamma_C = Gamma_N + Gamma_R,
+      sum_l m_l w_l q_l Gamma_N (psi_l - q_l . beta) = 0   (normal processes conserve crystal momentum),
+  so kappa = kappa_RTA(Gamma_C) + the drift term; Gamma_N -> 0 gives the RTA, Gamma_N -> inf the drift limit
+  (drift_conductivity(offdiagonal=False)).  Callaway relaxes the resistive processes towards equilibrium; the full
+  solution keeps what they give back to the drift (an umklapp process loses only G), so in the drift limit it tends
+  to drift_conductivity(offdiagonal=True).  The relaxation-time approximation treats normal processes as resistive
+  and underestimates kappa when they dominate; the full solution needs no such model.
+
+Note: lifetimes.Lifetimes.solve symmetrizes m C, which holds for elastic channels only; for the inelastic
+three-phonon channel use thermal_conductivity (Lifetimes .rates(), .total_rate() and RTA conductivities are fine).
+"""
+import warnings
+
+import numpy as np
+import scipy.linalg as sla
+from scipy.special import zeta
+
+from .lifetimes import Channel, States, minus_df0, shell as _lt_shell
+
+_IDX = {"x": 0, "y": 1, "z": 2}
+
+
+# ====================================================================== harmonic dynamics
+class Dynamics:
+    """Dynamical matrix of a phonon model (models.phonons.build_phonons) in the lattice gauge."""
+
+    def __init__(self, model):
+        ex = model.extra
+        if "force_blocks" not in ex:
+            raise ValueError("Dynamics: a phonon model of models.phonons.build_phonons is needed")
+        self.lattice = lat = model.lattice
+        self.masses = np.asarray(ex["masses"], float)
+        self.directions = ex.get("displacements", "xyz")
+        self.comp = [_IDX[c] for c in self.directions]
+        self.nd = nd = len(self.comp)
+        n = lat.n
+        self.n_sites, self.d = n, n * nd
+        Phi = {}
+        for i, j, n1, n2, X in ex["force_blocks"]:
+            for R, a, b, Y in (((int(n1), int(n2)), i, j, X), ((0, 0), i, i, -X)):     # acoustic sum rule
+                Phi.setdefault(R, np.zeros((n, n, 3, 3)))[a, b] += Y
+        sq = np.sqrt(np.outer(self.masses, self.masses))
+        self.R, self.Dmats = [], []
+        for R, F in Phi.items():
+            D = np.zeros((self.d, self.d))
+            for i in range(n):
+                for j in range(n):
+                    D[i * nd:(i + 1) * nd, j * nd:(j + 1) * nd] = F[i, j][np.ix_(self.comp, self.comp)] / sq[i, j]
+            self.R.append(lat.R(*R)); self.Dmats.append(D)
+        self.R = np.array(self.R); self.Dmats = np.array(self.Dmats)
+
+    def D(self, k):
+        k = np.atleast_2d(np.asarray(k, float))
+        ph = np.exp(1j * k @ self.R.T)                                      # (P, nR)
+        return np.einsum("pr,rij->pij", ph, self.Dmats)
+
+    def dD(self, k, a):
+        k = np.atleast_2d(np.asarray(k, float))
+        ph = 1j * self.R[:, a][None, :] * np.exp(1j * k @ self.R.T)
+        return np.einsum("pr,rij->pij", ph, self.Dmats)
+
+    def modes(self, k):
+        """omega (P, d) ascending, e (P, d, d) polarization vectors (columns), v (P, d, 2) group velocities."""
+        k = np.atleast_2d(np.asarray(k, float))
+        w2, e = np.linalg.eigh(self.D(k))
+        scale = max(1.0, float(np.max(np.abs(w2))))
+        if np.any(w2 < -1e-9 * scale):
+            raise ValueError("Dynamics: negative omega^2 (unstable lattice)")
+        om = np.sqrt(np.clip(w2, 0.0, None))
+        v = np.zeros(om.shape + (2,))
+        for a in (0, 1):
+            Va = np.einsum("pis,pij,pjs->ps", np.conj(e), self.dD(k, a), e).real
+            with np.errstate(divide="ignore", invalid="ignore"):
+                v[..., a] = np.where(om > 0, Va / (2 * np.where(om > 0, om, 1.0)), 0.0)
+        return om, e, v
+
+    def omega_max(self, N=64):
+        u = np.arange(N) / N
+        U1, U2 = np.meshgrid(u, u, indexing="ij")
+        k = (U1[..., None] * self.lattice.b1 + U2[..., None] * self.lattice.b2).reshape(-1, 2)
+        return float(np.max(self.modes(k)[0]))
+
+    def fold(self, k):
+        """Wigner-Seitz representative of every k (P, 2): k - G with the shortest length."""
+        k = np.atleast_2d(np.asarray(k, float))
+        b1, b2 = self.lattice.b1, self.lattice.b2
+        G = np.array([n1 * b1 + n2 * b2 for n1 in range(-2, 3) for n2 in range(-2, 3)])
+        # reduce first to the parallelogram, then pick the nearest G
+        A = np.array([b1, b2]).T
+        c = np.linalg.solve(A, k.T).T
+        k0 = k - np.floor(c + 0.5) @ np.array([b1, b2])
+        d = np.linalg.norm(k0[:, None, :] - G[None], axis=2)
+        return k0 - G[np.argmin(d + 1e-12 * np.arange(len(G))[None, :], axis=1)]
+
+
+def _states(dyn, k, m, mode, sigma, omega_min, cutoff=5.0, energy=None):
+    om, e, v = dyn.modes(k)
+    omega_min = 1e-7 * max(1.0, float(np.max(om))) if omega_min is None else float(omega_min)
+    ik, s = np.nonzero(om > omega_min)
+    P, d = len(ik), dyn.d
+    st = States(k=k[ik], band=s, E=om[ik, s], v=v[ik, s], u=e[ik, :, s], w=np.zeros((P, 2, d)),
+                R=np.zeros((P, d, d)), r=np.zeros((P, 2)), m=np.broadcast_to(np.asarray(m, float), (P,)).copy(),
+                stats="bose", mode=mode, sigma=sigma, cutoff=cutoff, energy=energy)
+    st.ik, st.cell_area = ik, dyn.lattice.cell_area
+    st.q = dyn.fold(st.k)                                      # crystal momentum (first Brillouin zone)
+    return st, om, e
+
+
+def grid_states(dyn, N, sigma, cutoff=5.0, omega_min=None):
+    """All modes of the Gamma-centred N x N grid k = (i1 b1 + i2 b2)/N (closed under k + k'), Gaussian energy delta
+    of width sigma.  The acoustic modes at Gamma (omega = 0) are left out.  m = 1/(N^2 A_c)."""
+    N = int(N)
+    u = np.arange(N) / N
+    U1, U2 = np.meshgrid(u, u, indexing="ij")
+    lat = dyn.lattice
+    k = (U1[..., None] * lat.b1 + U2[..., None] * lat.b2).reshape(-1, 2)
+    st, om, e = _states(dyn, k, 1.0 / (N * N * lat.cell_area), "grid", sigma, omega_min, cutoff)
+    st.N, st.grid_omega, st.grid_e, st.grid_k = N, om, e, k
+    st.grid = (N, N, st.ik, st.band)
+    return st
+
+
+def box_states(dyn, K, n, sigma=None, cutoff=5.0):
+    """Modes on the midpoints of an n x n Cartesian grid of the box [-K, K]^2 around Gamma (Gamma itself excluded):
+    low temperatures need k ~ T / c only.  m = (2K/n)^2 / (2 pi)^2.  Not closed under k + k' (no three-phonon)."""
+    x = -K + (np.arange(n) + 0.5) * 2 * K / n
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    k = np.c_[X.ravel(), Y.ravel()]
+    st, _, _ = _states(dyn, k, (2 * K / n) ** 2 / (2 * np.pi) ** 2, "grid", sigma or 1.0, None, cutoff)
+    return st
+
+
+def shell_states(dyn, omega, branch, n_phi=256, k_max=np.pi, center=(0.0, 0.0)):
+    """States on the contour omega_branch(k) = omega (exact angular quadrature; the measure m contains
+    delta(omega_k - omega), m = kappa dphi / ((2 pi)^2 |v . n|)).  branch: an index or a list of indices."""
+    st = _lt_shell(dyn.D, omega ** 2, branch, n_phi=n_phi, dH=dyn.dD, center=center, k_max=k_max, stats="bose")
+    w = np.sqrt(st.E)
+    out = States(k=st.k, band=st.band, E=w, v=st.v / (2 * w[:, None]), u=st.u, w=st.w, R=st.R, r=st.r,
+                 m=st.m * 2 * omega, stats="bose", mode="shell", energy=omega)
+    out.cell_area = dyn.lattice.cell_area
+    out.q = dyn.fold(out.k)
+    return out
+
+
+# ====================================================================== mass disorder (Tamura)
+def isotope_g(masses, abundances):
+    """Tamura's mass-variance parameter g = sum_i f_i (1 - m_i / mbar)^2, mbar = sum_i f_i m_i."""
+    m = np.asarray(masses, float); f = np.asarray(abundances, float) / np.sum(abundances)
+    mbar = float(f @ m)
+    return float(f @ (1 - m / mbar) ** 2)
+
+
+class TamuraChannel(Channel):
+    """Mass-disorder (isotope) scattering, Tamura PRB 27, 858 (1983).  g: one value or one per site."""
+
+    def __init__(self, dyn, g, name="isotopes", chunk=2048):
+        self.name, self.chunk = name, int(chunk)
+        g = np.broadcast_to(np.asarray(g, float), (dyn.n_sites,))
+        self.g, self.nd, self.cell_area = g.copy(), dyn.nd, dyn.lattice.cell_area
+
+    def _overlap(self, ua, ub):
+        """sum_b g_b |e_b(a)^* . e_b(b)|^2  (len(a), len(b))."""
+        out = 0.0
+        for b, gb in enumerate(self.g):
+            if gb:
+                sl = slice(b * self.nd, (b + 1) * self.nd)
+                out = out + gb * np.abs(np.conj(ua[:, sl]) @ ub[:, sl].T) ** 2
+        return out if np.ndim(out) else np.zeros((len(ua), len(ub)))
+
+    def _kernel_rows(self, st, idx):
+        if st.mode == "shell":
+            return np.ones((len(idx), st.P))
+        x = st.E[idx, None] - st.E[None, :]
+        s = st.sigma
+        return np.where(np.abs(x) < st.cutoff * s, np.exp(-0.5 * (x / s) ** 2) / (np.sqrt(2 * np.pi) * s), 0.0)
+
+    def _rows(self, st, idx):
+        return 0.5 * np.pi * self.cell_area * np.outer(st.E[idx], st.E) * self._overlap(st.u[idx], st.u) \
+            * self._kernel_rows(st, idx)
+
+    def pair_rates(self, states):
+        return self._rows(states, np.arange(states.P))
+
+    def rates(self, states):
+        out = np.empty(states.P)
+        for i0 in range(0, states.P, self.chunk):
+            idx = np.arange(i0, min(i0 + self.chunk, states.P))
+            out[idx] = self._rows(states, idx) @ states.m
+        return out
+
+
+def tamura_debye_2d(omega, g, cell_area, velocities):
+    """Low-frequency Tamura rate of a monatomic 2D lattice with isotropic in-plane sound velocities c_s:
+    1/tau = (pi/2) g omega^2 DOS(omega)/2,  DOS = A_c omega/(2 pi) sum_s 1/c_s^2  ->  (g A_c/8) omega^3 sum_s 1/c_s^2."""
+    return g * cell_area / 8 * np.asarray(omega, float) ** 3 * float(np.sum(1.0 / np.asarray(velocities) ** 2))
+
+
+# ====================================================================== boundary (Casimir)
+class BoundaryScattering(Channel):
+    """Casimir boundary scattering 1/tau = (1 - p)/(1 + p) |v| / L (p: specularity of the surfaces)."""
+
+    def __init__(self, L, specularity=0.0, name="boundary"):
+        if not 0 <= specularity < 1:
+            raise ValueError("specularity p must be in [0, 1)")
+        self.L, self.p, self.name = float(L), float(specularity), name
+
+    def rates(self, states):
+        return (1 - self.p) / (1 + self.p) * np.linalg.norm(states.v, axis=1) / self.L
+
+    def operator(self, states):
+        return np.diag(self.rates(states))
+
+
+def casimir_kappa_2d(T, L, velocities, specularity=0.0):
+    """Boundary-limited kappa_xx of an isotropic 2D Debye solid (per unit area, k_B = hbar = 1):
+    sum_s int d^2k/(2 pi)^2 C(w) v_x^2 L_eff/c_s = (3 zeta(3)/2 pi) L_eff T^2 sum_s 1/c_s,  L_eff = L (1+p)/(1-p)."""
+    Leff = L * (1 + specularity) / (1 - specularity)
+    return 3 * zeta(3) / (2 * np.pi) * Leff * np.asarray(T, float) ** 2 * float(np.sum(1.0 / np.asarray(velocities)))
+
+
+# ====================================================================== three-phonon scattering
+def cubic_bonds(lattice, shells):
+    """Cubic bond-stretching constants on neighbour shells, every physical bond once: {shell: lambda} ->
+    [(i, j, n1, n2, lambda)]  (V3 = sum lambda s^3 / 6 per bond)."""
+    out = []
+    for sh, lam in dict(shells).items():
+        for i, j, n1, n2, _ in lattice.shell(int(sh)):
+            if (i < j) or (i == j and (n1 > 0 or (n1 == 0 and n2 > 0))):
+                out.append((int(i), int(j), int(n1), int(n2), float(lam)))
+    return out
+
+
+def bond_factors(dyn, bonds, k, e):
+    """f_b(k, s) = e_b . [e_j(k, s) e^{i k.R_b}/sqrt(m_j) - e_i(k, s)/sqrt(m_i)]  ->  (n_bonds, P, d)."""
+    if "x" not in dyn.directions or "y" not in dyn.directions:
+        raise NotImplementedError("three-phonon bond stretching needs in-plane displacements ('xy' or 'xyz')")
+    lat, nd = dyn.lattice, dyn.nd
+    k = np.atleast_2d(k)
+    out = np.zeros((len(bonds), len(k), dyn.d), complex)
+    for ib, (i, j, n1, n2, _) in enumerate(bonds):
+        d = lat.bond_vector(i, j, n1, n2)
+        eb = np.zeros(3); eb[:2] = d / np.linalg.norm(d)
+        eb = eb[dyn.comp]
+        ej = np.einsum("a,pas->ps", eb, e[:, j * nd:(j + 1) * nd, :])
+        ei = np.einsum("a,pas->ps", eb, e[:, i * nd:(i + 1) * nd, :])
+        ph = np.exp(1j * k @ lat.R(n1, n2))
+        out[ib] = ej * ph[:, None] / np.sqrt(dyn.masses[j]) - ei / np.sqrt(dyn.masses[i])
+    return out
+
+
+def cubic_vertex(dyn, bonds, ks, branches, conjugate=(False, False, False)):
+    """Psi = sum_b lambda_b f_b(1) f_b(2) f_b(3) for three modes (k_i, s_i) (f^* where conjugate[i])."""
+    lam = np.array([b[4] for b in bonds])
+    out = lam.astype(complex)
+    for kq, s, c in zip(ks, branches, conjugate):
+        om, e, _ = dyn.modes(np.atleast_2d(kq))
+        f = bond_factors(dyn, bonds, np.atleast_2d(kq), e)[:, 0, s]
+        out = out * (np.conj(f) if c else f)
+    return complex(out.sum())
+
+
+def _log2sinh(x):
+    """log(2 sinh(x/2)), x > 0."""
+    return 0.5 * x + np.log(-np.expm1(-x))
+
+
+class ThreePhononTriples:
+    """Every ordered decay triple (a -> b + c) of grid_states with k_a = k_b + k_c (+ G) inside the Gaussian energy
+    window, its weight A_abc (module text; frequency units) and its umklapp label.  T independent: build once."""
+
+    def __init__(self, states, dyn, bonds, sigma=None, cutoff=None):
+        if not hasattr(states, "N"):
+            raise ValueError("three-phonon scattering needs grid_states (a Gamma-centred grid closed under k + k')")
+        self.states, self.dyn, self.bonds = states, dyn, list(bonds)
+        N = states.N; Nq = N * N
+        sigma = states.sigma if sigma is None else float(sigma)
+        cutoff = states.cutoff if cutoff is None else float(cutoff)
+        self.sigma, self.Nq = sigma, Nq
+        om, e, k = states.grid_omega, states.grid_e, states.grid_k
+        F = bond_factors(dyn, self.bonds, k, e)                               # (nb, Nq, d)
+        lam = np.array([b[4] for b in self.bonds], float)
+        index = -np.ones((Nq, dyn.d), int)
+        index[states.ik, states.band] = np.arange(states.P)
+        kf = dyn.fold(k)
+        i1, i2 = np.divmod(np.arange(Nq), N)
+        tol = 1e-8 * np.linalg.norm(dyn.lattice.b1)
+        L_a, L_b, L_c, W, U = [], [], [], [], []
+        pref = np.pi / (4 * Nq)
+        for a in range(Nq):
+            c = ((i1[a] - i1) % N) * N + (i2[a] - i2) % N                  # k_c = k_a - k_b
+            psi = np.einsum("b,bs,bpt,bpu->pstu", lam, F[:, a, :], np.conj(F), np.conj(F[:, c, :]))
+            wa, wb, wc = om[a][None, :, None, None], om[:, None, :, None], om[c][:, None, None, :]
+            delta = wa - wb - wc
+            mask = (np.abs(delta) < cutoff * sigma) & (index[a][None, :, None, None] >= 0) \
+                & (index[:, None, :, None] >= 0) & (index[c][:, None, None, :] >= 0)
+            if not mask.any():
+                continue
+            p, s, t, u = np.nonzero(mask)
+            g = np.exp(-0.5 * (delta[p, s, t, u] / sigma) ** 2) / (np.sqrt(2 * np.pi) * sigma)
+            A = pref * np.abs(psi[p, s, t, u]) ** 2 / (om[a, s] * om[p, t] * om[c[p], u]) * g
+            G = kf[a] - kf[p] - kf[c[p]]
+            L_a.append(index[a, s]); L_b.append(index[p, t]); L_c.append(index[c[p], u]); W.append(A)
+            U.append(np.linalg.norm(G, axis=1) > tol)
+        cat = lambda x, dt: np.concatenate(x).astype(dt) if x else np.zeros(0, dt)
+        self.a, self.b, self.c = cat(L_a, int), cat(L_b, int), cat(L_c, int)
+        self.A, self.umklapp = cat(W, float), cat(U, bool)
+
+    def select(self, processes):
+        if processes == "all":
+            return np.ones(len(self.A), bool)
+        if processes == "normal":
+            return ~self.umklapp
+        if processes == "umklapp":
+            return self.umklapp.copy()
+        raise ValueError("processes must be 'all', 'normal' or 'umklapp'")
+
+    def _entries(self, T, processes, symmetric):
+        """Rows, columns and values of C (symmetric=False) or Omega~ = S C S^-1 (symmetric=True)."""
+        sel = self.select(processes)
+        a, b, c, A = self.a[sel], self.b[sel], self.c[sel], self.A[sel]
+        ls = _log2sinh(self.states.E / T)
+        base = -(ls[a] + ls[b] + ls[c])
+        rows, cols, vals = [], [], []
+        # (row, column, coefficient): decay seen from a, coalescence b + c -> a seen from b
+        for r, cc, coef in ((a, a, 0.5), (a, b, -0.5), (a, c, -0.5), (b, b, 1.0), (b, c, 1.0), (b, a, -1.0)):
+            ex = base + (ls[r] + ls[cc] if symmetric else 2 * ls[r])
+            rows.append(r); cols.append(cc); vals.append(coef * A * np.exp(ex))
+        return np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
+
+    def matrix(self, T, processes="all", symmetric=False):
+        P = self.states.P
+        r, c, v = self._entries(T, processes, symmetric)
+        M = np.zeros((P, P))
+        np.add.at(M, (r, c), v)
+        return M
+
+    def rates(self, T, processes="all"):
+        """Single-mode relaxation rates C_ll (= the diagonal of Omega / n0(n0 + 1)).  A coalescence b + b -> a of two
+        equal phonons enters twice (it changes n_b by two), as in the diagonal of the collision matrix."""
+        sel = self.select(processes)
+        a, b, c, A = self.a[sel], self.b[sel], self.c[sel], self.A[sel]
+        ls = _log2sinh(self.states.E / T)
+        out = np.zeros(self.states.P)
+        np.add.at(out, a, 0.5 * A * np.exp(ls[a] - ls[b] - ls[c]))
+        np.add.at(out, b, np.where(b == c, 2.0, 1.0) * A * np.exp(ls[b] - ls[a] - ls[c]))
+        return out
+
+
+class ThreePhononChannel(Channel):
+    """Three-phonon scattering at temperature T on the states of `triples` ('normal', 'umklapp' or 'all'
+    processes; scale multiplies the rates, i.e. lambda^2).  at(T) gives the channel at another temperature."""
+    inelastic = True
+
+    def __init__(self, triples, T=None, processes="all", scale=1.0, name=None):
+        self.triples, self.T, self.processes, self.scale = triples, T, processes, float(scale)
+        self.name = name or f"three-phonon ({processes})"
+
+    def at(self, T):
+        return ThreePhononChannel(self.triples, T, self.processes, self.scale, self.name)
+
+    def _check(self, states):
+        if states is not self.triples.states:
+            raise ValueError("ThreePhononChannel: use the states its triples were built on")
+        if self.T is None:
+            raise ValueError("ThreePhononChannel: give the temperature (channel.at(T))")
+
+    def rates(self, states):
+        self._check(states)
+        return self.scale * self.triples.rates(self.T, self.processes)
+
+    def operator(self, states):
+        self._check(states)
+        return self.scale * self.triples.matrix(self.T, self.processes, symmetric=False)
+
+    def symmetric_operator(self, states, T=None):
+        self._check(states)
+        return self.scale * self.triples.matrix(self.T, self.processes, symmetric=True)
+
+
+def three_phonon_channels(states, dyn, bonds, T=None, sigma=None):
+    """{'normal': ..., 'umklapp': ...} channels sharing one set of triples."""
+    tr = ThreePhononTriples(states, dyn, bonds, sigma)
+    return {"normal": ThreePhononChannel(tr, T, "normal", name="normal"),
+            "umklapp": ThreePhononChannel(tr, T, "umklapp", name="umklapp")}
+
+
+# ====================================================================== thermal conductivity
+def _at(channels, T):
+    if not isinstance(channels, dict):
+        channels = {getattr(c, "name", f"channel{i}"): c for i, c in enumerate(channels)}
+    return {n: (c.at(T) if hasattr(c, "at") else c) for n, c in channels.items()}
+
+
+def _similarity(states, T):
+    """S_l = sqrt(m_l / mbar) / (2 sinh(w_l / 2T)):  Omega~ = S C S^-1 is symmetric."""
+    return np.sqrt(states.m / np.mean(states.m)) * np.exp(-_log2sinh(states.E / T))
+
+
+def symmetric_operator(states, channels, T):
+    """Omega~ = S (sum_c C^c) S^-1 of all channels at temperature T (exactly symmetric for the three-phonon channel,
+    symmetrized for the others)."""
+    chs = _at(channels, T)
+    S = _similarity(states, T)
+    out = np.zeros((states.P, states.P))
+    for ch in chs.values():
+        if hasattr(ch, "symmetric_operator"):
+            out += ch.symmetric_operator(states)
+        else:
+            C = np.asarray(ch.operator(states), float)
+            M = S[:, None] * C / S[None, :]
+            out += 0.5 * (M + M.T)
+    return out
+
+
+def _solve_symmetric(Om, B, rtol=1e-12):
+    """y with Om y = B for a symmetric positive semi-definite Om; inf columns when B overlaps an exact zero mode."""
+    try:
+        fac = sla.cho_factor(Om)
+        piv = np.diag(fac[0]) ** 2
+        if piv.min() > 1e-9 * max(float(np.max(np.diag(Om))), 1e-300):     # no (numerically) exact zero mode
+            return sla.cho_solve(fac, B)
+    except np.linalg.LinAlgError:
+        pass
+    lam, V = np.linalg.eigh(Om)
+    lmax = max(float(np.max(np.abs(lam))), 1e-300)
+    keep = lam > rtol * lmax
+    proj = V.T @ B
+    y = V[:, keep] @ (proj[keep] / lam[keep, None])
+    zero = np.linalg.norm(proj[~keep], axis=0) > 1e-8 * np.maximum(np.linalg.norm(B, axis=0), 1e-300)
+    if np.any(zero):
+        warnings.warn("collision operator with conserved currents (e.g. normal processes only): kappa is infinite")
+        y[:, zero] = np.inf
+    return y
+
+
+def _rates(states, chs):
+    return {n: np.asarray(c.rates(states), float) for n, c in chs.items()}
+
+
+def _rta_psi(X, v, rate):
+    v2 = np.sum(v ** 2, axis=1)
+    if np.any((rate <= 0) & (v2 > 0)):
+        warnings.warn("modes with zero scattering rate and nonzero velocity: kappa is infinite")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(v2[:, None] > 0, (X / rate)[:, None] * v, 0.0)
+
+
+def thermal_conductivity(states, channels, T, method="full", normal=("normal",)):
+    """Lattice thermal conductivity tensor kappa_ab (per unit area) at temperature T.
+    channels: {name: channel} (channels with .at(T) are taken at T).  method 'rta', 'full' or 'callaway'
+    (normal: the names of the momentum-conserving channels)."""
+    chs = _at(channels, T)
+    st = states
+    w = minus_df0("bose", st.E, T)
+    Q, X = st.E, st.E / T
+    if method == "rta":
+        psi = _rta_psi(X, st.v, sum(_rates(st, chs).values()))
+    elif method == "full":
+        S = _similarity(st, T)
+        y = _solve_symmetric(symmetric_operator(st, chs, T), S[:, None] * X[:, None] * st.v)
+        psi = y / S[:, None]
+    elif method == "callaway":
+        psi = _callaway_psi(st, _rates(st, chs), T, normal)
+    else:
+        raise ValueError("method must be 'rta', 'full' or 'callaway'")
+    infinite = np.any(~np.isfinite(psi), axis=0)                  # a conserved current: kappa diverges
+    psi = np.where(np.isfinite(psi), psi, 0.0)
+    kappa = np.einsum("l,la,lb->ab", st.m * w * Q, st.v, psi)
+    kappa[:, infinite] = np.inf
+    return kappa
+
+
+def _callaway_psi(st, rates, T, normal):
+    w = minus_df0("bose", st.E, T)
+    X = st.E / T
+    GN = sum((r for n, r in rates.items() if n in normal), np.zeros(st.P))
+    GR = sum((r for n, r in rates.items() if n not in normal), np.zeros(st.P))
+    GC = GN + GR
+    psi0 = _rta_psi(X, st.v, GC)
+    if not np.any(GN > 0):
+        return psi0
+    q = st.q
+    mw = st.m * w
+    with np.errstate(divide="ignore", invalid="ignore"):
+        f = np.where(GC > 0, GN / GC, 0.0)
+    M = np.einsum("l,la,lc->ac", mw * f * GR, q, q)
+    Nm = np.einsum("l,la,lb->ab", mw * f * X, q, st.v)
+    beta = np.linalg.solve(M, Nm)                                          # (2, 2): beta_c for the force b
+    return psi0 + f[:, None] * (q @ beta)
+
+
+def callaway_conductivity(states, channels, T, normal=("normal",)):
+    return thermal_conductivity(states, channels, T, "callaway", normal)
+
+
+def drift_conductivity(states, resistive_channels, T, offdiagonal=True):
+    """The limit of dominant normal processes: the distribution is the drifting one, psi = q . beta, and the
+    resistive processes fix beta through the crystal-momentum balance
+        M beta = Nm,   Nm_ab = sum_l m w q_a (w/T) v_b,   kappa_ab = sum_l m w w v_a (q . beta)_b,
+    offdiagonal=True:  M_ac = sum_l m w q_a (C_R q_c)_l  with the full resistive operator (the exact limit of the
+                       linearized Boltzmann equation when q_x, q_y are the only odd conserved quantities of the normal
+                       processes; a U process loses only its G: q.Omega.q = sum B G^2);
+    offdiagonal=False: M_ac = sum_l m w q_a q_c Gamma_R  (resistive processes relax to equilibrium: the limit of the
+                       Callaway model, which ignores what the resistive processes give back to the drift)."""
+    chs = _at(resistive_channels, T)
+    st = states
+    w = minus_df0("bose", st.E, T)
+    X = st.E / T
+    if offdiagonal:
+        S = _similarity(st, T)
+        Sq = S[:, None] * st.q
+        M = np.mean(st.m) / T * Sq.T @ symmetric_operator(st, chs, T) @ Sq
+    else:
+        GR = sum(_rates(st, chs).values())
+        M = np.einsum("l,la,lc->ac", st.m * w * GR, st.q, st.q)
+    Nm = np.einsum("l,la,lb->ab", st.m * w * X, st.q, st.v)
+    beta = np.linalg.solve(M, Nm)
+    return np.einsum("l,la,lb->ab", st.m * w * st.E, st.v, st.q @ beta)
+
+
+def heat_capacity(states, T):
+    """Phonon heat capacity per unit area sum_l m_l w_l^2 (-dn0/dw)_l / T (k_B = 1)."""
+    return float(np.sum(states.m * states.E ** 2 * minus_df0("bose", states.E, T) / T))

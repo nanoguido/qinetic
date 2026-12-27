@@ -159,6 +159,38 @@ r.close(f"ac Josephson frequency, Delta B = {dB} (lattice GP)", w_ac, np.hypot(t
         rtol=2e-4, source="sqrt(Delta mu^2 + 4K^2)")
 r.close("  the same / Delta B", w_ac / dB, 1.0, atol=0.03, source="omega_J = g mu_B Delta B / hbar")
 
+# ------------------------------------------------------------------------------------------------ 4. `qkt run` [bec]
+out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "results", "tutorial_34")
+if os.path.isfile(os.path.join(out, "bec.json")):
+    import json
+    run = json.load(open(os.path.join(out, "bec.json")))
+    pb = cfg["bec"]
+    gf = B.MagnonGas(film, pb["N"])
+    Tb = pb["temperatures"][0]
+    r.close("qkt run: film E_min", run["E_min"], GAP, atol=1e-12, source="B - K(2S - 1)")
+    for d, nr in zip(pb["delta"], run["per_T"][0]["density_at_delta"]):
+        r.close(f"qkt run: film density, E_min - mu = {d}", nr, gf.density_below(d, Tb), rtol=1e-12,
+                source="B.MagnonGas(film)")
+    r.close("qkt run: film density per layer, delta/T = 0.1", run["per_T"][0]["density_at_delta"][1] / L, nfilm,
+            rtol=1e-12, source="section 2 (subband sum)")
+    cd = gf.condensate(pb["density"][0], Tb)
+    r.close(f"qkt run: condensate fraction, n = {pb['density'][0]}", run["per_T"][0]["condensate"][0]["fraction"],
+            cd["fraction"], rtol=1e-10, source="B.MagnonGas.condensate")
+    pj = pb["josephson"]
+    wlf = B.weak_link_chain(film, pj["n_left"], pj["n_left"], link=pj["link"])
+    tmf, _ = B.two_mode_from_lattice(wlf["H"], wlf["left"], U)
+    jo = run["josephson"]
+    r.close("qkt run: two-mode K of the film link", jo["K"], tmf.K, rtol=1e-12, source="B.two_mode_from_lattice")
+    NTf = tmf.NT_for_Lambda(pj["Lambda"])
+    r.close("qkt run: plasma frequency (two-mode ODE)", jo["oscillation_frequency"], tmf.plasma_frequency(NTf),
+            rtol=1e-4, source="2K sqrt(1 + Lambda)")
+    wlf_ac = B.weak_link_chain(film, pj["n_left"], pj["n_left"], link=pj["link"], offset_right=pj["delta_B"])
+    tmfa, _ = B.two_mode_from_lattice(wlf_ac["H"], wlf_ac["left"], U, H_modes=wlf["H"])
+    r.close("qkt run: ac Josephson frequency / delta_B", jo["ac_frequency"] / pj["delta_B"],
+            np.hypot(tmfa.E1 - tmfa.E2, 2 * tmfa.K) / pj["delta_B"], rtol=1e-12, source="sqrt(Delta mu^2 + 4K^2)")
+else:
+    print(f"no {os.path.join(out, 'bec.json')}: run `qkt run` first for the [bec] rows")
+
 # ------------------------------------------------------------------------------------------------ figure
 try:
     import matplotlib

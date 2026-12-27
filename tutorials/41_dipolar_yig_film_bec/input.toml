@@ -1,0 +1,32 @@
+# Tutorial 41: dipolar spin waves of a YIG film and the two minima +-k_min where pumped magnons condense.
+#
+# One layer of the coarse-grained YIG film (qinetic.models.dipolar.yig_film with cell = 4: a simple-cubic lattice of
+# cells of 4^3 YIG unit cells, l = 4 x 12.376 A = 4.95 nm, Kreisel, Sauli, Bartosch and Kopietz, EPJ B 71, 59 (2009)):
+# spin per cell S = M_s l^3 / (g mu_B), exchange J chosen so that the exchange stiffness of YIG is kept, field
+# gamma H = 2.80 GHz (H = 1000 Oe) along the in-plane magnetization x.  Energies in GHz (h x 1 GHz), lengths in l.
+# check.py checks these numbers against yig_film, stacks L layers into a film (L = d / l) and adds the
+# magnetic dipole-dipole interaction with Ewald sums (qinetic.models.dipolar.add_dipolar); `qkt bands` shows the
+# exchange-only layer.  [film] is read by check.py only (qkt check reports it as an unknown table).
+
+[model]
+name = "YIG film, one coarse-grained layer (cell = 4)"
+S = 910.86                          # M_s l^3 / (2 mu_B), 4 pi M_s = 1750 G
+
+[lattice]
+a1 = [1.0, 0.0]
+a2 = [0.0, 1.0]
+sites = [[0.0, 0.0]]
+directions = [[1.0, 0.0, 0.0]]      # in-plane magnetization along x
+
+[[interaction]]                     # +J S_i.S_j (J < 0: ferromagnet); |J| S = 59.05 GHz = rho_ex / l^2
+type = "heisenberg"
+J = -0.064834
+shell = 1
+
+[field]
+B = [2.7992, 0.0, 0.0]              # gamma H, H = 1000 Oe along x (GHz)
+
+[film]
+thickness_nm = 50.0                 # d: L = 10 layers of this cell, L = 20 with cell = 2
+field_Oe = 1000.0
+cells = [4, 2]                      # two discretizations: 1/L extrapolation to the continuum film

@@ -262,5 +262,139 @@ def test_errors(fm):
     gas = B.MagnonGas(fm, 20)
     with pytest.raises(ValueError):
         gas.density(gas.E0 + 0.01, 0.5)
+    neel_bdg = copy.deepcopy(NEEL)
+    neel_bdg["lattice"].pop("spins")
+    neel_bdg["lattice"]["directions"] = [[0, 0, 1], [0, 0, -1]]
     with pytest.raises(ValueError):
-        B.weak_link_chain(film(2), 4, 4)                         # BdG model: not a number-conserving ferromagnet
+        B.weak_link_chain(C.model_from_config(neel_bdg), 4, 4)  # anomalous terms: not number conserving
+
+
+def test_weak_link_of_bdg_ferromagnet(fm):
+    """A collinear ferromagnet in BdG form (a [layers] film, as in tutorial 34's [bec.josephson]) has no anomalous
+    blocks: its weak link is that of the number-conserving model (one layer: identical)."""
+    a = B.weak_link_chain(film(1), 4, 5, link=0.1, offset_right=0.02)
+    b = B.weak_link_chain(fm, 4, 5, link=0.1, offset_right=0.02)
+    assert film(1).bdg and np.allclose(a["H"], b["H"], atol=1e-12)
+    two = B.weak_link_chain(film(2), 4, 4)
+    assert two["d"] == 2 and np.allclose(two["H"], two["H"].conj().T)
+
+
+# --------------------------------------------------------------------------------------------- antiferromagnet
+NEEL = {"model": {"S": 1.0}, "lattice": {"a1": [1.0, 1.0], "a2": [1.0, -1.0], "sites": [[0, 0], [1, 0]],
+                                         "spins": [1, -1]},
+        "interaction": [{"type": "heisenberg", "J": 1.0, "shell": 1}], "anisotropy": {"K": -0.05}, "field": {"Bz": 0.1}}
+KA_N, B_N = 0.05, 0.1                                         # Ka = -K (2S - 1)
+
+
+@pytest.fixture(scope="module")
+def neel():
+    return C.model_from_config(copy.deepcopy(NEEL))
+
+
+def test_neel_spin_resolved_branches(neel):
+    """Spin -1 and +1 branches against eps(k) +- B; the spin +1 gap eps(0) - B closes at the spin-flop field."""
+    k = np.random.default_rng(3).uniform(-np.pi, np.pi, (50, 2))
+    Em, Ep = B.spin_resolved_energies(neel, k)
+    rm, rp = B.neel_square_energies(k, 1.0, KA_N, B_N)
+    assert np.allclose(Em[:, 0], rm, atol=1e-12) and np.allclose(Ep[:, 0], rp, atol=1e-12)
+    assert B.neel_gap(1.0, KA_N) == pytest.approx(np.sqrt(KA_N * (8 + KA_N)))
+    gas = B.SpinResolvedGas(neel, 60)
+    assert gas.branch[+1].E0 == pytest.approx(B.neel_gap(1.0, KA_N) - B_N, abs=1e-12)
+    assert gas.branch[-1].E0 == pytest.approx(B.neel_gap(1.0, KA_N) + B_N, abs=1e-12)
+
+
+def test_neel_two_chemical_potentials(neel):
+    """Branch densities at their own chemical potentials against the closed-form dispersion summed on a fine grid;
+    s = n_+ - n_-; the band minimum and mass m = 2 eps(0) / (4JS)^2 of the softer branch."""
+    T = 0.05
+    e0 = B.neel_gap(1.0, KA_N)
+    mum, mup = e0 + B_N - 0.5 * T, e0 - B_N - T              # pockets resolved by the grid: exponential convergence
+    gas = B.SpinResolvedGas(neel, 300)
+    d = gas.density(mum, mup, T)
+    x = (np.arange(1200) + 0.5) / 1200 * 2 * np.pi - np.pi          # the square-lattice zone, area 4 pi^2
+    K = np.stack(np.meshgrid(x, x, indexing="ij"), -1)
+    rm, rp = B.neel_square_energies(K, 1.0, KA_N, B_N)
+    ref = lambda E, mu: np.sum(B.bose_occupation(E, mu, T)) / 1200 ** 2 / 2       # per area: cell area 2
+    assert d["n_minus"] == pytest.approx(ref(rm, mum), rel=1e-6)
+    assert d["n_plus"] == pytest.approx(ref(rp, mup), rel=1e-6)
+    assert d["s"] == pytest.approx(d["n_plus"] - d["n_minus"])
+    bm = B.band_minimum(neel)                                    # the lowest band is the spin +1 branch
+    assert bm["E0"] == pytest.approx(e0 - B_N, abs=1e-9)
+    assert bm["m"] == pytest.approx(B.neel_mass(1.0, KA_N), rel=1e-4)    # m = 2 eps(0) / (4JS)^2
+
+
+def test_neel_branch_condensation(neel):
+    """Above its finite-grid critical density the spin +1 branch condenses: n_th <= n_c, so the fraction is at least
+    1 - n_c / n, on every grid.  Below it (spin -1 branch, n fixed) mu stays a finite distance below E_0, the lowest
+    mode keeps O(1) magnons and its fraction falls as the number of k points, 1/N^2 (no macroscopic occupation; a
+    1/N fall would mean a condensate in a pocket under-resolved by the grid)."""
+    T = 0.05
+    frac = {}
+    for N in (100, 200):
+        gas = B.SpinResolvedGas(neel, N)
+        if N == 100:
+            n_plus = 3 * gas.branch[+1].critical_density(T)
+            n_minus = 0.5 * gas.branch[-1].critical_density(T)
+        c = gas.condensate(n_minus, n_plus, T)
+        assert 1 - gas.branch[+1].critical_density(T) / n_plus <= c[+1]["fraction"] < 1
+        frac[N] = c[-1]["fraction"]
+    assert frac[200] / frac[100] < 0.35                          # ~ 1/4
+
+
+# --------------------------------------------------------------------------------------------- two minima
+J1J2 = {"model": {"S": 1.0}, "lattice": {"a1": [1.0, 0.0], "a2": [0.0, 1.0], "sites": [[0, 0]], "spins": [1]},
+        "interaction": [{"type": "heisenberg", "J": -1.0, "shell": 1},
+                        {"type": "heisenberg", "J": 0.5, "bonds": [[0, 0, 2, 0]]}], "field": {"Bz": 1.0}}
+
+
+def test_window_and_condensate_distribution():
+    """Minima at kx = +-pi/3: a window over the whole zone reproduces the full grid; the condensate of the ideal
+    gas is shared equally by the two minima."""
+    m = C.model_from_config(copy.deepcopy(J1J2))
+    T = 0.05
+    full = B.MagnonGas(m, 120, shift=0.5)
+    win = B.MagnonGas.window(m, (0.0, 2 * np.pi), (0.0, 2 * np.pi), N=120)
+    assert win.density_below(0.3 * T, T) == pytest.approx(full.density_below(0.3 * T, T), rel=1e-10)
+    gas = B.MagnonGas(m, 300)                                    # contains kx = +-pi/3 (50 / 300 of the zone)
+    assert gas.g == 2
+    dist = gas.condensate_distribution(5 * gas.critical_density(T), T)
+    top = dist[:2]
+    assert top[0]["n"] == pytest.approx(top[1]["n"], rel=1e-12)
+    kx = sorted((t["k"][0] + np.pi) % (2 * np.pi) - np.pi for t in top)
+    assert np.allclose(kx, [-np.pi / 3, np.pi / 3], atol=1e-12)
+
+
+def test_two_condensate_split():
+    """Contact interaction between condensates at +-k_min of a Bravais lattice: A = B = 1, C = 0, so W = 4 > 2A:
+    a single condensate for U > 0, an equal split for U < 0; the minimizer against a brute-force scan."""
+    m = C.model_from_config(copy.deepcopy(J1J2))
+    A1, A2, Bc, Cc = B.contact_coefficients(m, [np.pi / 3, 0], [-np.pi / 3, 0])
+    assert (A1, A2, Bc, Cc) == (pytest.approx(1.0), pytest.approx(1.0), pytest.approx(1.0), 0.0)
+    assert not B.two_condensate_split(1.0, A1, A2, Bc, Cc, U=1.0)["shared"]
+    r = B.two_condensate_split(1.0, A1, A2, Bc, Cc, U=-1.0)
+    assert r["shared"] and r["n1"] == pytest.approx(0.5)
+    # k1 - k2 = pi/2: 2 (k1 - k2) = pi is no reciprocal vector; with k = +-pi/2, 2 (k1 - k2) = 2 pi: umklapp C = 1
+    assert abs(B.contact_coefficients(m, [np.pi / 2, 0], [-np.pi / 2, 0])[3]) == pytest.approx(1.0)
+    for A1, A2, Bc, Cc, U in ((1.0, 0.7, 0.2, 0.0, 1.0), (1.0, 1.3, 0.1, 0.3, 1.0), (0.5, 0.6, 0.4, 0.0, -1.0)):
+        x = np.linspace(0, 2.0, 200001)
+        W = 4 * Bc - 2 * abs(Cc) * np.sign(U)
+        e = 0.5 * U * (A1 * x ** 2 + A2 * (2 - x) ** 2 + W * x * (2 - x))
+        r = B.two_condensate_split(2.0, A1, A2, Bc, Cc, U)
+        assert r["e"] == pytest.approx(e.min(), abs=1e-9)
+
+
+def test_dipolar_film_two_pockets():
+    """Backward-volume minima of a dipolar YIG film (models.dipolar, L = 5 layers): a window with k_y = 0 on the grid
+    finds the two degenerate states at +-k (g = 2), which share the condensate equally."""
+    from qinetic.models import dipolar as DP
+    p = DP.yig_film(50e-9, 1000.0, cell=8)
+    m = DP.film_ferromagnet(p["L"], p["S"], p["J"], B=p["h"], Ed=p["Ed"])
+    pk = DP.pocket(m, 4 * DP.backward_volume_minimum(p["d"], p["h"], p["wM"], p["wex"])["k_min"])
+    a, b = 2 * pk["k_min"], 0.5 * pk["k_min"]
+    gas = B.MagnonGas.window(m, (-a, a), (-b, b), N=(40, 21), bands=1, degen_tol=1e-9)
+    assert gas.g == 2
+    T = 0.01
+    top = gas.condensate_distribution(5 * gas.critical_density(T), T)[:2]
+    assert np.allclose(top[0]["k"], -top[1]["k"], atol=1e-14) and abs(top[0]["k"][1]) < 1e-14
+    assert top[0]["n"] == pytest.approx(top[1]["n"], rel=1e-6)
+    assert abs(abs(top[0]["k"][0]) - pk["k_min"]) <= a / 40 + 1e-12

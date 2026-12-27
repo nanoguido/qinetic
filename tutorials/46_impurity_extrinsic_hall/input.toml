@@ -1,0 +1,74 @@
+# Tutorial 46: impurity scattering and the extrinsic anomalous Hall effect, for fermions and magnons with the same
+# engine (qinetic.engines.impurity).  The model below is the honeycomb ferromagnet with next-nearest-neighbour DMI
+# (the topological magnon bands of tutorials 01-02); `qkt check` and `qkt bands` read it.  The [impurity] tables
+# are read by check.py, which does the transport calculation in Python (no `qkt run` table).
+# Units: hbar = k_B = 1; energies in J (magnons) or in the Dirac energy unit (fermions), lengths in the
+# nearest-neighbour distance (lattice) or in hbar v / energy (continuum Dirac model).
+
+[model]
+name = "honeycomb ferromagnet, NNN DMI, with substitutional defects"
+S = 1.0
+
+[lattice]
+a1 = [1.7320508075688772, 0.0]
+a2 = [-0.8660254037844386, 1.5]
+sites = [[0.0, 0.0], [0.0, -1.0]]
+names = ["A", "B"]
+spins = [1, 1]                      # ferromagnet: number-conserving magnons (metric 1)
+
+[[interaction]]
+type = "heisenberg"
+J = -1.0
+shell = 1
+
+[[interaction]]                     # DMI: magnon Haldane model, Berry curvature near K
+type = "dmi"
+D = 0.2
+shell = 2
+
+[anisotropy]
+K = -0.1                            # easy axis: magnon gap
+
+[calculation]
+temperatures = [0.4, 0.7, 1.0]      # J / k_B, for the honeycomb magnons
+
+# ---------------------------------------------------------------- 1. massive Dirac fermions (Sinitsyn et al. 2007)
+# H = v k.sigma + Delta sigma_z, delta impurities U = 1:  n V0^2 = nV2 (energy^2 x area), n V1^3 = nV3.
+[impurity.dirac]
+v = 1.0
+Delta = 0.1
+nV2 = 0.01
+nV3 = 0.0005
+fermi_energies = [0.11, 0.125, 0.15, 0.2, 0.3, 0.5, 0.8, 1.2, -0.3]   # from the Dirac point; -0.3: lower band
+fermi_energy_mass_scan = 0.4
+masses = [0.02, 0.05, 0.1, 0.2, 0.3, 0.38]
+n_phi = 128                         # points on the Fermi circle (the quadrature is spectral in the angle)
+
+# ---------------------------------------------------------------- 2. a magnon Dirac cone (continuum, bosons)
+# H = eps0 + v k.sigma + Delta sigma_z, magnon energies in [eps0 - W, eps0 + W]; thermal Hall from the energy
+# integral of the elastic kernels with Bose weights.
+[impurity.magnon_cone]
+eps0 = 1.0
+Delta = 0.1
+W = 0.6
+nV2 = 0.01
+nV3 = 0.0005
+temperatures = [0.1, 0.2, 0.3, 0.5]
+n_energy = 24                       # Gauss-Legendre nodes per band segment
+n_phi = 64
+
+# ---------------------------------------------------------------- 3. the honeycomb ferromagnet above
+# Substitutional defects: a foreign spin on site A changes the exchange to its three neighbours,
+#   H' = V sum_{j = 1..3} (a^dag - b_j^dag)(a - b_j),
+# and its own anisotropy, kappa V a^dag a: profile U = sum_bonds [[1, -1], [-1, 1]] + kappa e_A e_A^T on the cluster
+# (A, B_1, B_2, B_3), C3 symmetric.  Every defect has strength V0 (V1 = V0); concentrations per cell.
+# check.py also shows two simpler defects: single-site impurities (rank 1: no skew scattering) and bond defects
+# (each bond orientation has a third-order skew, but the three orientations cancel).
+[impurity.lattice]
+densities = [0.01, 0.02, 0.04]
+V0 = 0.5
+V1 = 0.5
+kappa = 1.0
+N = 48                              # k grid of the extrinsic (on-shell) terms
+sigma = 0.15                        # Gaussian width of the energy delta (> |v| dk)
+N_intrinsic = 120                   # k grid of the intrinsic (Matsumoto-Murakami) term

@@ -35,13 +35,17 @@ two-mode reduction.
 
 ```bash
 qkt check tutorials/34_magnon_bec_josephson/input.toml       # film of 4 layers, gap 0.15
-python tutorials/34_magnon_bec_josephson/check.py            # Python API only, ~20 s
+qkt run tutorials/34_magnon_bec_josephson/input.toml -o results/tutorial_34      # [bec]: the film
+python tutorials/34_magnon_bec_josephson/check.py results/tutorial_34            # ~30 s
 ```
 
 ## Input
 
 Square-lattice ferromagnetic film: |J|S = 1 within a layer, |J_z|S = 0.5 between layers, K = 0.05 (hard axis, so the
-magnons repel with U = 2K), B_z = 0.2 (gap 0.15). From Python:
+magnons repel with U = 2K), B_z = 0.2 (gap 0.15). The `[bec]` table makes `qkt run` compute the film's gas (densities
+at given E_min − μ, condensate fraction at a total density) and, in `[bec.josephson]`, two film condensates through a
+weak link (two-mode parameters, Λ, plasma frequency, self-trapping threshold, ac frequency of a field step):
+`bec.json`, `bec.png`. From Python:
 
 ```python
 from qinetic.analysis import bec as B
@@ -77,6 +81,7 @@ B.lattice_gp(wl["H"], U, B.lattice_initial(info, NT, z0, phi0), t)
 | Λ_c, z₀ = 0.6, φ₀ = 0, π (ODE) | 10, 1.11111 | 10, 10/9 |
 | min z at 0.8 Λ_c, 1.25 Λ_c (z₀ = 0.9; lattice) | −0.899, 0.446 | oscillation, self-trapped |
 | ac ω_J, ΔB = 0.02 (lattice) | 0.0202846 | √(Δμ² + 4K²) = 0.0202883; ΔB = 0.02 |
+| `qkt run` [bec]: film densities, condensate fraction, two-mode K, ω_p, ac frequency | = Python API | — |
 
 **Try next:** two minima at ±k_min, as in YIG (add an antiferromagnetic exchange two cells apart along x in a strong
 field; `band_minimum` finds g = 2); an attractive interaction (K_a < 0, easy axis); a longer weak link.

@@ -25,8 +25,15 @@ Wyder, PRL 95, 155901 (2005); Sheng, Sheng and Ting, PRL 96, 155901 (2006); Zhan
 In the (a, a^dag) basis h L^z = a^dag (-i h J) a (no pairing).  For an isotropic site (D = w^2 on x, y) the
 frequencies are sqrt(w^2 + h^2) +- h, carrying angular momentum +-1.
 
-Phonon angular momentum (Zhang and Niu, PRL 112, 085503 (2014)): L^z = sum_i a_i^dag sigma_y a_i on the in-plane
-components, stored as model.extra['angular_momentum'] (BdG matrix diag(C, C^T)); analysis.phonon_angular_momentum.
+Phonon angular momentum (Zhang and Niu, PRL 112, 085503 (2014)): the mechanical one, J = sum_i u_i x p_i with
+p = m du/dt, i.e. L^z_mech = sum_i (q_x qdot_y - q_y qdot_x)_i in mass-weighted coordinates.  With the Raman term the
+velocity is qdot = pi - A q, so it differs from the canonical L^z = q x pi:
+    L^z_mech = L^z + sum_i h_i (q_x^2 + q_y^2)_i.
+Both are stored as BdG matrices X with L = (1/2) Psi^dag X Psi, Psi = (a, a^dag):
+    model.extra['angular_momentum']            canonical, diag(C, C^T), C = sigma_y on (x, y) of every site;
+    model.extra['angular_momentum_mechanical'] canonical + h_i [[Q, Q], [Q, Q]], Q = 1/w0 on (x, y) of site i
+                                               (q^2 = (a + a^dag)^2 / (2 w0)); equal to the canonical one when h = 0.
+analysis.phonon_angular_momentum uses the mechanical one by default.
 """
 import numpy as np
 
@@ -109,7 +116,15 @@ def build_phonons(lat: Lattice, masses, blocks, directions="xyz", w0=1.0, name="
     model = QuadraticModel(lattice=lat, hoppings=dict(zip(Rs, mats)), positions=np.vstack([pos, pos]),
                            species=species, name=name, bdg=True)
     if inplane:
-        model.extra["angular_momentum"] = np.block([[Lz, np.zeros_like(Lz)], [np.zeros_like(Lz), Lz.T]])
+        Lc = np.block([[Lz, np.zeros_like(Lz)], [np.zeros_like(Lz), Lz.T]])
+        Q = np.zeros((dim, dim))                              # sum_i h_i (q_x^2 + q_y^2)_i, coefficient of a a, ...
+        if raman is not None:
+            hq = np.broadcast_to(np.asarray(raman, float), (n,))
+            for i in range(n):
+                for c in (ix, iy):
+                    Q[i * nd + c, i * nd + c] = hq[i] / w0
+        model.extra["angular_momentum"] = Lc
+        model.extra["angular_momentum_mechanical"] = Lc + np.block([[Q, Q], [Q, Q]])
     model.extra.update(masses=m.copy(), displacements=directions, w0=w0, raman=raman,
                        force_blocks=[(int(i), int(j), int(a), int(b), np.asarray(X, float)) for i, j, a, b, X in blocks])
     return model

@@ -12,6 +12,14 @@ nonlinear magnon thermal Hall effect in PT-symmetric antiferromagnets" (2026):
 
 Drives: 'gradient' (real temperature gradient, statistical drive; reproduces the Boltzmann equation) or
 'force' (Luttinger gravitational potential, mechanical drive).
+
+Mode-resolved relaxation times: linear(..., tau=...) and second_order(..., tau=...) accept tau_n(k) (a number, an
+array of the shape of g.L, a callable tau(k, E) or a lifetimes.Lifetimes built on the same grid; lifetimes.tau_grid)
+and return, in addition to the coefficients of tau^n, the contributions with tau included.  The relaxation term
+becomes Gamma o (rho - rho_loc) in the eigenbasis of K, Gamma_nm = (1/tau_n + 1/tau_m)/2 (a coherence relaxes at the
+mean rate of its two bands), so that the band-diagonal part of rho is tau_n times its source and the expansion in
+powers of tau keeps its form: R = W o Pd + G - (1/W) o G^2 + ..., W_nm = 1/Gamma_nm.  For a constant tau the
+contributions are tau^n times the coefficients (returned as exactly that product).
 """
 import itertools
 import numpy as np
@@ -71,7 +79,7 @@ def magnetization(g, T, observable="heat", dT=False):
     return float(np.sum(s * rho * m - Omu * integ)) * g.meas * g.cell_area * g.nambu
 
 
-def drude_magnetization_dT(g, T, observable="heat"):
+def drude_magnetization_dT(g, T, observable="heat", tau=None):
     """
     dG_a/dT for a = x, y: G_a is the equilibrium magnetization formula (magnetization()) evaluated on the
     tau-linear Drude distribution of a gradient along a, per unit (-tau d_aT):  rho -> v_a d_T rho, so that
@@ -83,6 +91,8 @@ def drude_magnetization_dT(g, T, observable="heat"):
       d^2 I1/dT^2  = 2 I1/T^2 + x^2 rho + x^3 rho (1 + rho).
     The curl of this non-equilibrium magnetization is the tau^1 counterpart of the dM/dT term of the linear Hall
     coefficient (Kondo and Akagi, PRR 4, 013186 (2022), Eq. 10, for spin).  Per cell.
+    tau (an array of the shape of g.L): the Drude distribution of a mode-resolved tau_n(k), rho -> tau_n v_a d_T rho;
+    the result is then the full tau-linear quantity (not per tau).
     """
     L, Om, _ = geometry(g)
     Lm, Ln = L[..., :, None], L[..., None, :]
@@ -96,13 +106,16 @@ def drude_magnetization_dT(g, T, observable="heat"):
     out = np.zeros(2)
     for a in (0, 1):
         v = np.real(np.diagonal(g.to_qp(g.V[a]), axis1=-2, axis2=-1))
+        if tau is not None:
+            v = v * tau
         out[a] = float(np.sum(s * v * d2rho * m - Omu * v * integ)) * g.meas * g.cell_area * g.nambu
     return out
 
 
-def tau1_magnetization_tensor(g, T, observable="heat"):
-    """Correction to kappa^(1)_{c;ab} from the curl of the Drude magnetization: -(eps_cb G'_a + eps_ca G'_b)/2."""
-    dG = drude_magnetization_dT(g, T, observable)
+def tau1_magnetization_tensor(g, T, observable="heat", tau=None):
+    """Correction to kappa^(1)_{c;ab} from the curl of the Drude magnetization: -(eps_cb G'_a + eps_ca G'_b)/2
+    (tau: the mode-resolved tau_n(k), see drude_magnetization_dT)."""
+    dG = drude_magnetization_dT(g, T, observable, tau)
     eps = np.array([[0.0, 1.0], [-1.0, 0.0]])
     out = np.zeros((2, 2, 2))
     for c, a, b in itertools.product((0, 1), repeat=3):
@@ -111,7 +124,52 @@ def tau1_magnetization_tensor(g, T, observable="heat"):
 
 
 # ------------------------------------------------------------------ linear response
-def linear(g, T, observable="heat", drive="gradient"):
+# ------------------------------------------------------------------ mode-resolved tau_n(k)
+def _tau_weights(tau):
+    """W_nm = 2 tau_n tau_m / (tau_n + tau_m) = 1/Gamma_nm on the eigenbasis (W_nn = tau_n), tau (..., d)."""
+    tn, tm = tau[..., :, None], tau[..., None, :]
+    s = tn + tm
+    return np.where(s > 0, 2 * tn * tm / np.where(s > 0, s, 1.0), 0.0)
+
+
+def _pd_tau(g, X, W):
+    """Band-diagonal (degenerate-block) part of X weighted by W: the tau-proportional (Drude) solution."""
+    Xt = g.to_qp(X)
+    return g.from_qp(np.where(g.offmask, 0.0, Xt * W))
+
+
+def _c_tau(g, X, W):
+    """Order-1/tau interband part -Gamma o G^2(X), Gamma = 1/W (the constant-tau -G(X, 2)/tau)."""
+    Xt = g.to_qp(X)
+    den = np.where(g.offmask, 1j * g.Lqp, 1.0) ** 2
+    return g.from_qp(np.where(g.offmask, -Xt / (den * np.where(g.offmask, W, 1.0)), 0.0))
+
+
+def _linear_source(g, T, c, observable, drive):
+    """(source S of the first-order density matrix for a unit drive along c, factor f) such that the Drude current
+    along a is f * current(Pd(S), a): gradient -T (per E_T, as linear_realgrad), mechanical drives 1."""
+    e = np.eye(2)[c]
+    if drive == "gradient":
+        return g._drift(g._dT_N0(T)[0], e), -T
+    form = "luttinger" if drive == "force" else drive
+    return g.DT(g.N0(T), e, form), 1.0
+
+
+def _realgrad_series_tau(g, T, gradT, W):
+    """realgrad_series (kinetic.QKTGrid) with the mode-resolved relaxation W = 1/Gamma (module text): the second-order
+    density matrix split by the power of tau it carries (tau2, tau1, tau0), tau included."""
+    gv = np.asarray(gradT, float)
+    _, d2 = g._dT_N0(T)
+    S1p = g._drift(d2, gv)                                         # d_T of the first-order source
+    A1p, B1p, C1p = _pd_tau(g, S1p, W), g.G(S1p), _c_tau(g, S1p, W)
+    DA, DB, DC = g._drift(A1p, gv), g._drift(B1p, gv), g._drift(C1p, gv)
+    M = g._moyal2(d2, gv)
+    return dict(tau2=_pd_tau(g, DA, W),
+                tau1=_pd_tau(g, DB, W) + g.G(DA) + _pd_tau(g, M, W),
+                tau0=_pd_tau(g, DC, W) + g.G(DB) + _c_tau(g, DA, W) + g.G(M))
+
+
+def linear(g, T, observable="heat", drive="gradient", tau=None):
     """
     Linear coefficients per cell (drive 'gradient' or 'force': response to grad T; 'zeeman': response to a field
     gradient, j_c = -sigma_cb d_b B, with sigma^heat_xy = T alpha^spin_xy by Onsager):
@@ -119,6 +177,12 @@ def linear(g, T, observable="heat", drive="gradient"):
                    (nan for spin when S^z is not conserved, a non-collinear order)
       hall_local : the same before removing it
       drude_xx   : longitudinal coefficient per tau (kappa_xx / tau)
+    tau (optional; a number, an array tau_n(k) of the shape of g.L, a callable tau(k, E) or a Lifetimes on the same
+    grid) adds
+      drude_tau    : the Drude (tau-linear) tensor [a, c] with tau_n(k) included (kappa_ac, j_a = -kappa_ac d_c T)
+      drude_xx_tau : its xx element (a constant tau: exactly tau * drude_xx)
+    The Hall coefficient is of order tau^0 (intrinsic) and does not depend on tau; the extrinsic (disorder) Hall
+    parts are in engines.impurity.
     """
     sg = _sign(observable); A = g.cell_area
     conv = lambda v: (v / T) * sg * A
@@ -170,7 +234,28 @@ def linear(g, T, observable="heat", drive="gradient"):
             raise ValueError(f"drive '{drive}' needs a conserved {src} charge")
     else:
         raise ValueError("drive must be 'gradient', 'force', 'zeeman' or 'electric'")
-    return dict(hall=hall_local + corr, hall_local=hall_local, drude_xx=conv(dxx))
+    out = dict(hall=hall_local + corr, hall_local=hall_local, drude_xx=conv(dxx))
+    if tau is not None:
+        from .lifetimes import tau_grid
+        tg = tau_grid(g, tau)
+        D = np.zeros((2, 2))
+        if np.ndim(tg) == 0:
+            D[0, 0] = conv(dxx)
+            for a, c in ((0, 1), (1, 0), (1, 1)):
+                S, f = _linear_source(g, T, c, observable, drive)
+                D[a, c] = conv(f * g.current(g.Pd(S), a, observable))
+            out["drude_tau"] = tg * D
+            out["drude_xx_tau"] = tg * conv(dxx)
+        else:
+            W = _tau_weights(tg)
+            for c in (0, 1):
+                S, f = _linear_source(g, T, c, observable, drive)
+                X = _pd_tau(g, S, W)
+                for a in (0, 1):
+                    D[a, c] = conv(f * g.current(X, a, observable))
+            out["drude_tau"] = D
+            out["drude_xx_tau"] = D[0, 0]
+    return out
 
 
 # ------------------------------------------------------------------ second order
@@ -216,7 +301,7 @@ def _force_tau0_correction(g, T, e, c, tau_inf=TAU_INF, relaxation="same", obser
 
 
 def second_order(g, T, observable="heat", drive="gradient", transport=True, relaxation="same", ordering="luttinger",
-                 tau1_magnetization=None):
+                 tau1_magnetization=None, tau=None):
     """
     Second-order coefficients per cell, kappa^(n)_{c;ab} (or alpha), n = 2 (Drude), 1 (Berry-curvature dipole),
     0 (intrinsic), as arrays [c, a, b] symmetric in (a, b).  transport=True adds to n = 0 the current of the
@@ -231,7 +316,12 @@ def second_order(g, T, observable="heat", drive="gradient", transport=True, rela
     ordering (force drive only): 'luttinger' (default, K_psi = K + (1/2){K, psi}) or 'varshney' (the source term of
     Varshney et al., PRB 108, 165412 (2023), Eq. 2, with the interband Berry connection).  The force's own current
     (transport=True) is derived for the Luttinger ordering; with 'varshney' use transport=False (state only).
-    Returns dict {2: (2,2,2), 1: ..., 0: ...}.
+    tau (gradient drive; a number, an array tau_n(k) of the shape of g.L, a callable tau(k, E) or a Lifetimes on the
+    same grid, see the module text) adds the key "tau": {2, 1, 0: the contributions with tau_n(k) included, and
+    "total": their sum}, the current j_c = -sum_ab total_cab d_aT d_bT.  A constant tau gives exactly tau^n times the
+    coefficients; a k-dependent tau also changes the tau^0 part (the 1/tau interband terms then weigh the bands
+    differently), and needs tau > 0 on every grid point.
+    Returns dict {2: (2,2,2), 1: ..., 0: ...} (and "tau").
     """
     sg = _sign(observable); A = g.cell_area
     out = {n: np.zeros((2, 2, 2)) for n in (2, 1, 0)}
@@ -246,12 +336,15 @@ def second_order(g, T, observable="heat", drive="gradient", transport=True, rela
                 out[n][c] = -A * sg * np.array([[xx, xy], [xy, yy]])
         if transport:
             out[0] += -A * sg * moyal_tensor(g, T, observable)
-        if transport if tau1_magnetization is None else tau1_magnetization:
+        use_mag = transport if tau1_magnetization is None else tau1_magnetization
+        if use_mag:
             try:
                 out[1] += tau1_magnetization_tensor(g, T, observable)
             except ValueError:                     # charge not conserved (non-collinear order): no magnetization term
                 if observable != "heat":
                     out[1][:] = np.nan
+        if tau is not None:
+            out["tau"] = _second_order_tau(g, T, observable, out, tau, transport, use_mag)
     elif drive == "force":
         for n in (2, 1, 0):
             for c, a, b in itertools.product((0, 1), repeat=3):
@@ -266,6 +359,9 @@ def second_order(g, T, observable="heat", drive="gradient", transport=True, rela
                 cx, cy, cs = fc(ex), fc(ey), fc(ex + ey)
                 cxy = 0.5 * (cs - cx - cy)
                 out[0][c] += -A * sg * np.array([[cx, cxy], [cxy, cy]]) / T ** 2
+        if tau is not None:
+            raise NotImplementedError("second_order: a mode-resolved tau is implemented for the gradient drive (with "
+                                      "the force drive d_k acts on tau_n(k))")
     elif drive == "electric":
         # uniform electric field (a mechanical drive: no magnetization correction), j_c = sum_n tau^n chi^(n)_cab E_a E_b
         for n in (2, 1, 0):
@@ -274,9 +370,44 @@ def second_order(g, T, observable="heat", drive="gradient", transport=True, rela
                     continue
                 X = g.nonlinear(T, c, a, b, kind=observable, form="electric", relaxation=relaxation)[key[n]]
                 out[n][c, a, b] = out[n][c, b, a] = A * sg * X
+        if tau is not None:
+            raise NotImplementedError("second_order: a mode-resolved tau is implemented for the gradient drive")
     else:
         raise ValueError("drive must be 'gradient', 'force' or 'electric'")
     return out
+
+
+def _second_order_tau(g, T, observable, coef, tau, transport, use_mag):
+    """Contributions {2, 1, 0, 'total'} of the gradient drive with tau_n(k) (second_order)."""
+    from .lifetimes import tau_grid
+    tg = tau_grid(g, tau)
+    if np.ndim(tg) == 0:
+        res = {n: tg ** n * coef[n] for n in (2, 1, 0)}
+    else:
+        if np.any(tg <= 0):
+            raise ValueError("second_order: tau must be positive on every grid point (fill the states outside the "
+                             "energy window with a finite tau, e.g. Lifetimes.on_grid(fill=...))")
+        sg = _sign(observable); A = g.cell_area
+        W = _tau_weights(tg)
+        dirs = {"x": (1.0, 0.0), "y": (0.0, 1.0), "s": (1.0, 1.0)}
+        ser = {k: _realgrad_series_tau(g, T, np.array(v), W) for k, v in dirs.items()}
+        res = {n: np.zeros((2, 2, 2)) for n in (2, 1, 0)}
+        key = {2: "tau2", 1: "tau1", 0: "tau0"}
+        for n in (2, 1, 0):
+            for c in (0, 1):
+                cur = {k: g.current(ser[k][key[n]], c, observable) for k in dirs}
+                xx, yy = cur["x"], cur["y"]; xy = 0.5 * (cur["s"] - xx - yy)
+                res[n][c] = -A * sg * np.array([[xx, xy], [xy, yy]])
+        if transport:
+            res[0] += -A * sg * moyal_tensor(g, T, observable)
+        if use_mag:
+            try:
+                res[1] += tau1_magnetization_tensor(g, T, observable, tau=tg)
+            except ValueError:
+                if observable != "heat":
+                    res[1][:] = np.nan
+    res["total"] = res[2] + res[1] + res[0]
+    return res
 
 
 # ------------------------------------------------------------------ light

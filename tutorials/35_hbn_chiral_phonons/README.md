@@ -12,7 +12,9 @@ pseudo angular momentum, and check that time reversal makes the total angular mo
 * the **pseudo angular momentum** l_ph is the C₃ eigenvalue, C₃u = e^{−i2πl_ph/3}u. It combines the spin part
   (circular polarization: +1 for counter-clockwise motion) and the orbital part (the Bloch phase, which depends on
   the rotation centre). About the hexagon centre it is 0, 1, −1, 0 at K and 0, −1, 1, 0 at K′ (bands 1–4). About an atom it shifts by ∓τ (mod 3);
-* a Raman (spin-phonon) term h L^z breaks time reversal: J ≠ 0, odd in h (tutorial 21).
+* a Raman (spin-phonon) term h L^z breaks time reversal: J ≠ 0, odd in h (tutorial 21). J is the mechanical
+  angular momentum Σ u × u̇ (Zhang and Niu 2014, Eq. (1)), the default. With the Raman term the velocity is
+  u̇ = p − A u, so the canonical Σ u × p (`definition="canonical"`) differs from it by h⟨u²⟩.
 
 The force constants are illustrative, in units of the nearest-neighbour longitudinal spring k_L1. The ratio
 k_T/k_L = 0.25 is the one of Zhang and Niu's Fig. 1, and next-nearest neighbours are added. The masses are the
@@ -59,6 +61,7 @@ From Python:
 from qinetic import QKTGrid, analysis as AN
 g = QKTGrid(model, N=36, shift=0.5)          # shift 1/2: symmetric under k -> -k, avoids Gamma
 r = AN.phonon_angular_momentum(g, T=0.3)     # r["l"] per band and k; r["J"] = J_thermal + J_zero_point
+AN.phonon_angular_momentum(g, T=0.3, definition="canonical")   # u x p instead of u x du/dt (differ when h != 0)
 ```
 
 The pseudo angular momentum is computed in `check.py` (function `pseudo`). The rotation acts as
@@ -82,5 +85,6 @@ centre c is the hexagon centre (√3/2, −1/2), Zhang and Niu's choice.
 | `phonon_angular_momentum` vs explicit formula | identical | |
 | l_n(−k) + l_n(k) on the grid | 3·10⁻¹³ | 0 |
 | J / Σ\|l\|(n_B + ½), T = 0.1, 0.3 | 4·10⁻¹⁷, 1·10⁻¹⁶ | 0 |
-| Raman h = ±0.02, T = 0.3: J | ∓0.529; J(−h)/J(h) = −1 | ≠ 0, odd in h |
+| Raman h = ±0.02, T = 0.3: J (mechanical) | ±0.04167; J(−h)/J(h) = −1 | ≠ 0, odd in h |
+| same, mechanical and canonical J vs equations of motion | +0.04167, −0.5288 (identical) | q̈ + 2Aq̇ + Dq = 0 |
 | xyz: flexural modes at K, l | 2·10⁻³² | 0 (no L^z) |

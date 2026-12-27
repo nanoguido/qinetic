@@ -1,0 +1,23 @@
+# Tutorial 39: magnon-magnon interactions beyond linear spin waves.  The square-lattice Heisenberg antiferromagnet,
+# H = J sum_<ij> S_i.S_j, J = 1, S = 1/2, Neel order along z: its LSWT bands from this file, and in check.py the
+# Hartree-Fock (quartic, order 1/S) renormalization of the same model (qinetic.engines.magnon_interactions):
+# Z_c = 1 + r/2S, r = 0.157947 (Oguchi, Phys. Rev. 117, 117 (1960)) and its low-temperature T^3 decrease.
+# check.py adds the cubic ferromagnet (Dyson's T^{5/2} softening), the four-magnon Born rate of the square-lattice
+# ferromagnet and the spontaneous three-magnon decay of the 120-degree triangular antiferromagnet (Chernyshev and
+# Zhitomirsky, PRB 79, 144416 (2009)).  The interaction parameters (T, meshes) are set in check.py for now.
+
+[model]
+name = "square-lattice Heisenberg antiferromagnet"
+S = 0.5
+
+[lattice]
+type = "square_neel"                # two-site checkerboard cell, nearest-neighbour distance 1
+spins = [1, -1]
+
+[[interaction]]
+type = "heisenberg"
+J = 1.0                             # antiferromagnetic
+shell = 1
+
+[output]
+plots = true

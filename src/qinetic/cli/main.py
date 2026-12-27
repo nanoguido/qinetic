@@ -4,7 +4,7 @@ Command line interface.
     qkt check  input.toml     model summary, bonds per shell, magnon gap, stability
     qkt bands  input.toml     magnon bands along a high-symmetry path (Gamma-M-K-Gamma, Gamma-X-M-Gamma, ...)
     qkt run    input.toml     every calculation table present in the file ([bulk], [ribbon], [flake], [heater], [light],
-                           [[experiment]])
+                           [viscosity], [bec], [collisions], [[experiment]])
     qkt symmetry input.toml   magnetic (and spin) point group; allowed response components per power of tau
     qkt schema                the reference of the input file (every table and key)
 
@@ -23,7 +23,7 @@ from .. import analysis as AN
 from .common import XY, POL, _log, _TK, tstr, tlist, parse_comp, _comp, _jsonable   # noqa: F401
 from .runners import (run_bulk, run_units, run_torus, run_ribbon, run_flake, run_heater, run_light,  # noqa: F401
                       run_pump, run_finite, run_transport, run_josephson, run_hallbar, run_meanfield,
-                      _make_flake, _reversed_config)
+                      run_viscosity, run_bec, run_collisions, _make_flake, _reversed_config)
 
 
 def cmd_check(cfg):
@@ -262,14 +262,15 @@ def cmd_run(cfg, folder):
     for name, fn in (("bulk", run_bulk), ("ribbon", run_ribbon), ("torus", run_torus), ("flake", run_flake),
                      ("heater", run_heater), ("light", run_light), ("pump", run_pump),
                      ("finite", run_finite), ("transport", run_transport), ("josephson", run_josephson),
-                     ("hallbar", run_hallbar), ("meanfield", run_meanfield)):
+                     ("hallbar", run_hallbar), ("meanfield", run_meanfield), ("viscosity", run_viscosity),
+                     ("bec", run_bec), ("collisions", run_collisions)):
         if name in cfg:
             fn(model, cfg, Ts, folder); done = True
     if "experiment" in cfg:                                   # virtual experiments ([[experiment]] tables)
         from ..experiments.runners import run_all
         run_all(model, cfg, folder, log=_log); done = True
     if not done:
-        _log("nothing to run: add a [bulk], [ribbon], [torus], [flake], [heater], [light], [pump], [finite], [transport], [josephson], [hallbar] or [[experiment]] "
+        _log("nothing to run: add a [bulk], [ribbon], [torus], [flake], [heater], [light], [pump], [finite], [transport], [josephson], [hallbar], [viscosity], [bec], [collisions] or [[experiment]] "
              "table to the input file")
 
 

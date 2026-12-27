@@ -91,7 +91,7 @@ def test_raman_frequencies_and_angular_momentum_are_exact():
     w0 = g0.L[..., 0]
     wp, wm = np.sqrt(w0 ** 2 + h ** 2) + h, np.sqrt(w0 ** 2 + h ** 2) - h
     assert np.allclose(g.L[..., :2], np.stack([wp, wm], -1), atol=1e-12)
-    r = AN.phonon_angular_momentum(g, T)
+    r = AN.phonon_angular_momentum(g, T, definition="canonical")
     assert np.allclose(r["l"], [1.0, -1.0], atol=1e-12)
     nb = lambda w: 1.0 / np.expm1(w / T)
     assert abs(r["J_thermal"] - np.mean(nb(wp) - nb(wm))) < 1e-12 and abs(r["J_zero_point"]) < 1e-12

@@ -251,3 +251,94 @@ def josephson_plot(out, folder):
     b.legend(fontsize=7)
     fig.tight_layout()
     return _save(fig, folder, "josephson")
+
+
+def viscosity_plot(out, folder):
+    """[viscosity]: (a) collisional eta, zeta_B, eta_R vs T (when computed) or the RTA coefficients per tau;
+    (b) the intrinsic Hall viscosity |eta_H| vs T; (c) the table F(z, zeta) of every channel (when asked)."""
+    rows = out["rows"]
+    T = np.array([r["T"] for r in rows])
+    panels = 2 + ("F_table" in out)
+    fig, ax = plt.subplots(1, panels, figsize=(3.4 * panels, 3))
+    a = ax[0]
+    coll = [(k, lab, ls) for k, lab, ls in (("eta", r"shear $\eta$", "-"), ("zeta_B", r"bulk $\zeta_B$", "--"),
+                                             ("eta_R", r"rotational $\eta_R$", ":")) if k in rows[0]]
+    if coll:
+        for k, lab, ls in coll:
+            a.semilogy(T, [abs(r[k]) for r in rows], ls, marker="o", ms=3, color=COLOR["spin"], label=lab)
+        a.set_title("two-magnon collisions", fontsize=9)
+    elif "rta_eta" in rows[0]:
+        for k, lab, ls in (("rta_eta", r"$\eta$", "-"), ("rta_zeta_B", r"$\zeta_B$", "--"), ("rta_eta_R", r"$\eta_R$", ":")):
+            v = np.array([abs(r[k]) for r in rows])
+            if np.any(v > 0):
+                a.semilogy(T, v, ls, marker="o", ms=3, color=COLOR["spin"], label=lab)
+        a.set_title(rf"relaxation time, $\tau$ = {out['tau']:g}", fontsize=9)
+    a.set_xlabel(r"$k_BT$"); a.set_ylabel(r"viscosity  ($\hbar/a^2$)"); a.legend(fontsize=7)
+    a = ax[1]
+    if "intrinsic_eta_H" in rows[0]:
+        a.plot(T, [r["intrinsic_eta_H"] for r in rows], "-", marker="o", ms=3, color=COLOR["heat"],
+               label=r"$\eta_H$ (interband Kubo)")
+        a.plot(T, [r["intrinsic_eta_A"] for r in rows], "--", marker="s", ms=3, mfc="none", color=COLOR["heat"],
+               label=r"$\eta^A$")
+        a.axhline(0, color=MUTED, lw=0.6)
+        a.legend(fontsize=7)
+    a.set_xlabel(r"$k_BT$"); a.set_ylabel(r"odd viscosity  ($\hbar/a^2$)"); a.set_title("intrinsic", fontsize=9)
+    if "F_table" in out:
+        a = ax[2]
+        tab = out["F_table"]
+        zg = np.asarray(tab["zeta"])
+        styles = {"2": "-", "0": "--", "4": ":", "6": ":"}
+        for key, F in tab.items():
+            if key == "zeta":
+                continue
+            l = key.split("_")[1].split("=")[1]
+            a.semilogy(zg, np.abs(F), styles.get(l, "-."), color=COLOR["spin"], label=key.replace("_", " "))
+        a.set_xlabel(r"$\zeta = k_BT/2S\kappa_z$"); a.set_ylabel(r"$F(z,\zeta)$"); a.legend(fontsize=6)
+        a.set_title("Galerkin channels", fontsize=9)
+    fig.tight_layout()
+    return _save(fig, folder, "viscosity")
+
+
+def bec_plot(out, folder):
+    """[bec]: (a) density vs E_min - mu at every temperature (when delta is given) or the finite-grid critical density
+    vs T; (b) [bec.josephson] two-mode imbalance z(t) and current I(t)."""
+    jo = out.get("josephson")
+    fig, ax = plt.subplots(1, 2 if jo else 1, figsize=(7 if jo else 3.6, 3))
+    ax = np.atleast_1d(ax)
+    a = ax[0]
+    styles = ["-", "--", ":", "-."]
+    if out["delta"]:
+        for j, r in enumerate(out["per_T"]):
+            a.semilogx(out["delta"], r["density_at_delta"], styles[j % 4], marker="o", ms=3, color=COLOR["spin"],
+                       label=f"T = {r['T']:g}")
+        a.set_xlabel(r"$E_{\min}-\mu$"); a.set_ylabel("magnon density"); a.legend(fontsize=7)
+    else:
+        a.plot([r["T"] for r in out["per_T"]], [r["critical_density"] for r in out["per_T"]], "o-", ms=3,
+               color=COLOR["spin"])
+        a.set_xlabel(r"$k_BT$"); a.set_ylabel(r"critical density $n_c(N)$")
+    a.set_title(f"{out['dimension']} magnon gas", fontsize=9)
+    if jo:
+        b = ax[1]
+        t = 2 * jo["K"] * np.asarray(jo["t"])
+        b.plot(t, jo["z"], "-", color=COLOR["spin"], label=r"$z = (N_1-N_2)/N_T$")
+        b.plot(t, np.asarray(jo["I"]) / jo["critical_current"], "--", color=COLOR["heat"], label=r"$I/I_c$")
+        b.set_xlabel(r"$2Kt/\hbar$"); b.legend(fontsize=7)
+        b.set_title(rf"two-mode Josephson, $\Lambda$ = {jo['Lambda']:.3g}", fontsize=9)
+    fig.tight_layout()
+    return _save(fig, folder, "bec")
+
+
+def collisions_plot(out, folder):
+    """[collisions]: golden-rule rate of every carrier state vs temperature (absorption, emission, total)."""
+    fig, a = plt.subplots(figsize=(3.8, 3))
+    T = np.asarray(out["T"])
+    tot = np.asarray(out["rates"]["total"])
+    styles = ["-", "--", ":", "-."]
+    col = COLOR["spin"] if out["partner"] == "electrons" else COLOR["heat"]
+    for i, k in enumerate(out["points"]):
+        a.loglog(T, tot[:, i], styles[i % 4], marker="o", ms=3, color=col,
+                 label=f"k = ({k[0]:.3g}, {k[1]:.3g})")
+    a.set_xlabel(r"$k_BT$"); a.set_ylabel(r"$\hbar/\tau$")
+    a.set_title(f"magnons + {out['partner']} ({out['vertex']})", fontsize=9); a.legend(fontsize=7)
+    fig.tight_layout()
+    return _save(fig, folder, "collisions")

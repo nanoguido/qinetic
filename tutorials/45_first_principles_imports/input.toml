@@ -1,0 +1,37 @@
+# Tutorial 45: first-principles imports.  This file is the tight-binding model behind the shipped Wannier90 files in
+# data/ (graphene_tb_hr.dat, graphene_tb_centres.xyz, graphene_tb.win, written by data/make_files.py): a
+# graphene-like honeycomb lattice (nearest-neighbour distance 1.42 A) with a staggered potential +-0.4 eV,
+# nearest-neighbour hopping -2.7 eV and Haldane next-nearest-neighbour hopping 0.1 exp(+-i pi/2) eV.
+# check.py reads the Wannier90 files back and compares the bands, Chern numbers and shift current with this model.
+# The phonopy files in data/ (phonopy.yaml, FORCE_CONSTANTS) hold illustrative nearest-neighbour springs of a
+# graphene-like carbon sheet on a 4 x 4 x 1 supercell.  Energies in eV, lengths in Angstrom.
+
+[model]
+name = "Haldane-like honeycomb (graphene_tb)"
+hamiltonian = "quadratic"
+statistics = "fermi"
+mu = 0.0
+
+[lattice]
+a1 = [2.4595121467478056, 0.0]
+a2 = [1.2297560733739028, 2.13]
+sites = [[0.0, 0.0], [0.0, -1.42]]
+names = ["C1", "C2"]
+
+[[onsite]]
+site = 0
+eps = 0.4
+
+[[onsite]]
+site = 1
+eps = -0.4
+
+[[hopping]]                         # nearest neighbours
+bonds = [[0, 1, 0, 0, -2.7], [0, 1, -1, 1, -2.7], [0, 1, 0, 1, -2.7]]
+
+[[hopping]]                         # next-nearest neighbours, t2 e^{+i phi} on C1 and e^{-i phi} on C2 (phi = pi/2)
+bonds = [[0, 0, 1, 0, 0.0, 0.1], [0, 0, -1, 1, 0.0, 0.1], [0, 0, 0, -1, 0.0, 0.1],
+         [1, 1, 1, 0, 0.0, -0.1], [1, 1, -1, 1, 0.0, -0.1], [1, 1, 0, -1, 0.0, -0.1]]
+
+[charges]
+charge = [1, 1]

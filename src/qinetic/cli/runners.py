@@ -695,3 +695,307 @@ def run_josephson(model, cfg, Ts, folder):
     if cfg.get("output", {}).get("plots", True):
         _log(f"  figure -> {P.josephson_plot(out, folder)}")
     return out
+
+
+# ===================================================================================================== hydrodynamics
+def _span(v, default=None):
+    """A number, a list or {start, stop, num} -> list of floats (None -> default)."""
+    if v is None:
+        return default
+    return C.temperatures(v)
+
+
+def run_viscosity(model, cfg, Ts, folder):
+    """
+    [viscosity]: viscosity tensor eta_ijkl of the quasiparticle gas (qinetic.engines.viscosity; G. Saez and R. E.
+    Troncoso, "Viscosity of two-dimensional magnon fluids", in preparation).  At every temperature:
+      * lattice tensors of the band structure (any quadratic model, Bogoliubov included): the relaxation-time tensor
+        (lifetime tau) and the intrinsic interband Kubo bubble (Hall viscosity eta_H, odd eta^A), both reduced to
+        the isotropic coefficients zeta_B, eta, eta_R, eta_x, eta_H, eta_A (exact for C_3, C_4 symmetric tensors);
+      * two-magnon collisions (number-conserving ferromagnets with an easy axis kappa_z > 0): shear eta, bulk zeta_B
+        and rotational eta_R viscosities from the Galerkin solution of every angular channel, with the sources read
+        from the lowest band (band_expansion);
+      * the table F(z, zeta) of every channel on the grid `zeta` for the fugacities `z`.
+    Writes viscosity.json, viscosity.csv and viscosity.png."""
+    from ..engines import viscosity as V
+    from ..exporters.tables import write_csv
+    p = cfg["viscosity"]
+    S = float(p.get("S", cfg.get("model", {}).get("S", 1.0)))
+    K = cfg.get("anisotropy", {}).get("K") if isinstance(cfg.get("anisotropy"), dict) else None
+    kz = p.get("kappa_z", -float(K) if isinstance(K, (int, float)) else None)
+    tau = float(p.get("tau", 1.0))
+    mu = float(p.get("mu", 0.0))
+    N = p.get("N", 240)
+    N = tuple(int(x) for x in N) if isinstance(N, (list, tuple)) else int(N)
+    channels = list(p.get("channels", ["shear", "bulk", "rotation"]))
+    bad = [c for c in channels if c not in ("shear", "bulk", "rotation")]
+    if bad:
+        raise C.ConfigError(f"[viscosity] channels: 'shear', 'bulk', 'rotation' (got {bad})")
+    grid = dict(n_radial=int(p.get("n_radial", 32)), n_angle=int(p.get("n_angle", 48)))
+    number_conserving = np.allclose(np.asarray(model.species.metric, float), np.eye(model.dim))
+    collide = bool(p.get("collisions", True))
+    if collide and (not number_conserving or model.species.statistics != "bose"):
+        _log("  [viscosity] two-magnon collisions: number-conserving magnons (ferromagnets) only; skipped")
+        collide = False
+    if collide and (kz is None or float(kz) <= 0):
+        _log("  [viscosity] two-magnon collisions need an easy-axis kappa_z > 0 ([viscosity] kappa_z, or [anisotropy] "
+             "K < 0); skipped")
+        collide = False
+    out = dict(T=list(Ts), tau=tau, S=S, kappa_z=None if kz is None else float(kz), N=N, channels=channels,
+               conventions="eta_ijkl per unit area (hbar = k_B = 1, lattice length unit); <T_ij> = P delta_ij - "
+                           "eta_ijkl d_k v_l; tau basis 0 dilation, 1-2 shears, 3 rotation; isotropic coefficients "
+                           "zeta_B, eta, eta_R, eta_x, eta_H, eta_A [ST SM Eq. (iso)]")
+    _log(f"[viscosity] T = {tlist(Ts)}" + (f", kappa_z = {float(kz):g}, S = {S:g}" if kz is not None else "")
+         + f"; lattice tensors on a {N} k grid, tau = {tau:g}" + ("; collisions: " + ", ".join(channels) if collide else ""))
+    rows = []
+    if bool(p.get("lattice_tensors", True)):
+        sh = C.grid_shift(model)
+        g = QKTGrid(model, N=N, shift=sh)
+        vac = bool(p.get("vacuum", False))
+        rta, intr = [], []
+        for T in Ts:
+            er, ei = V.rta_tensor(g, T, tau, mu=mu), V.intrinsic_tensor(g, T, mu=mu, vacuum=vac)
+            rta.append(er); intr.append(ei)
+            cr, ci = V.isotropic_coefficients(er), V.isotropic_coefficients(ei)
+            row = dict(T=T, **{f"rta_{k}": v for k, v in cr.items()}, **{f"intrinsic_{k}": v for k, v in ci.items()},
+                       rta_anisotropy=V.anisotropy_residual(er))
+            rows.append(row)
+            _log(f"  T = {tstr(T)}: RTA eta = {cr['eta']:.6g}, zeta_B = {cr['zeta_B']:.4g}, eta_R = {cr['eta_R']:.4g}; "
+                 f"intrinsic eta_H = {ci['eta_H']:.6g}, eta_A = {ci['eta_A']:.6g}")
+        out.update(rta_tensor=np.array(rta), intrinsic_tensor=np.array(intr))
+    else:
+        rows = [dict(T=T) for T in Ts]
+    try:
+        from .. import symmetry as SY
+        cs = dict(cfg); cs["model"] = dict(cfg.get("model", {}), bdg=True)
+        for nm, fn in (("magnetic_point_group", SY.magnetic_point_group), ("spin_point_group", SY.spin_point_group)):
+            al = V.allowed_components(fn(C.model_from_config(cs)))
+            out[nm] = dict(n_even=al["n_even"], n_odd=al["n_odd"], even=al["even"], odd=al["odd"])
+        _log(f"  allowed coefficients (magnetic point group): even {out['magnetic_point_group']['even']}, odd "
+             f"{out['magnetic_point_group']['odd']}; spin point group: {out['spin_point_group']['n_even']} + "
+             f"{out['spin_point_group']['n_odd']}")
+    except Exception as e:                                          # noqa: BLE001  (symmetry is a bonus)
+        _log(f"  symmetry analysis skipped: {type(e).__name__}: {e}")
+    if collide:
+        kz = float(kz)
+        ex = V.band_expansion(model)
+        up = V.universal_parameters(model, kz, S)
+        e0T = up["eta0_over_T"]
+        if "c_L" in p:
+            J = float(p.get("J", abs(next((it["J"] for it in cfg.get("interaction", []) if it.get("type") == "heisenberg"), 1.0))))
+            e0T = float(p["c_L"]) * J * S / (float(p.get("a", 1.0)) ** 2 * kz ** 2)
+        out["band"] = dict(E0=ex["E0"], m=ex["m"], lambda_T=ex["lambda_T"], rotation_l=ex["rotation_l"],
+                           a_rotation=ex["rotation"], harmonics={str(l): v for l, v in ex["harmonics"].items()},
+                           mass_anisotropy=ex["mass_anisotropy"], g=up["g"], A_s=up["A_s"], eta0_over_T=e0T,
+                           c_L_band=up["eta0_over_T"] * kz ** 2)
+        _log(f"  lowest band: E0 = {ex['E0']:.6g}, m = {ex['m']:.6g}, lambda_T = {ex['lambda_T']:.6g} (bulk source), "
+             f"rotation l = {ex['rotation_l']}; eta_0/T = {e0T:.6g}")
+        cache = {}
+        for row, T in zip(rows, Ts):
+            cv = V.collisional_viscosities(model, T, kz, S, mu=mu, channels=channels, expansion=ex,
+                                           eta0_over_T=e0T, grid=grid, cache=cache)
+            row.update({k: v for k, v in cv.items() if k != "T"})
+            _log(f"  T = {tstr(T)}: z = {cv['z']:.4g}, zeta = {cv['zeta']:.4g}: "
+                 + ", ".join(f"{k} = {cv[k]:.6g}" for k in ("eta", "zeta_B", "eta_R") if k in cv))
+        zg = _span(p.get("zeta"))
+        if zg is not None:
+            tab = {}
+            for z in [float(x) for x in p.get("z", [0.0])]:
+                for ch, l in (("shear", 2), ("bulk", 0), ("rotation", ex["rotation_l"])):
+                    if ch in channels and l is not None:
+                        gg = dict(grid, x_max=8.0) if l == 6 else grid
+                        G = V.MagnonGalerkin(z, l=l, **gg)
+                        tab[f"F_l={l}_z={z:g}"] = [G.F(x) for x in zg]
+            out["F_table"] = dict(zeta=zg, **tab)
+    out["rows"] = rows
+    write_csv(rows, os.path.join(folder, "viscosity.csv"))
+    T_.write_json(out, os.path.join(folder, "viscosity.json"))
+    if cfg.get("output", {}).get("plots", True):
+        _log(f"  figure -> {P.viscosity_plot(out, folder)}")
+    return out
+
+
+def _subtable(p, name, where):
+    """A nested table ([bec.josephson]) checked against its schema description (the validator sees top-level
+    tables only)."""
+    from ..inputs.schema import TABLES, suggest
+    sub = p.get(name, {})
+    if not isinstance(sub, dict):
+        raise C.ConfigError(f"[{where}] must be a table")
+    known = TABLES[where].keys
+    for k in sub:
+        if k not in known:
+            raise C.ConfigError(f"[{where}]: unknown key '{k}'{suggest(k, known)}")
+    return sub
+
+
+def run_bec(model, cfg, Ts, folder):
+    """
+    [bec]: Bose-Einstein condensation of a pumped magnon gas (qinetic.analysis.bec).  Band minimum and mass;
+    at every temperature the density at the given E_min - mu (`delta`) or chemical potentials (`mu`), the finite-grid
+    critical density, and the split of every total density (`density`) into condensate and thermal parts.  JzS adds a
+    periodic ferromagnetic stacking (a 3D gas, densities per volume).  [bec.josephson]: two condensates through a weak
+    link cut from the model along a1: two-mode parameters, Smerzi's Lambda, plasma frequency, critical current,
+    self-trapping threshold, the two-mode dynamics z(t), phi(t), I(t) from (z0, phi0), and the ac Josephson frequency
+    of a field step delta_B.  Writes bec.json, bec.png."""
+    from ..analysis import bec as B
+    p = cfg["bec"]
+    Tb = _span(p.get("temperatures"), list(Ts))
+    N = p.get("N", 100)
+    N = tuple(int(x) for x in N) if isinstance(N, (list, tuple)) else int(N)
+    perp, Nz, c = None, 1, float(p.get("c", 1.0))
+    if "JzS" in p:
+        perp, Nz = B.ferromagnetic_stacking(float(p["JzS"]), c), int(p.get("Nz", N if np.ndim(N) == 0 else N[0]))
+    bm = B.band_minimum(model)
+    gas = B.MagnonGas(model, N, shift=float(p.get("shift", 0.0)), perpendicular=perp, Nz=Nz, c=c)
+    dim = "3D (periodic stacking)" if perp is not None else "2D"
+    out = dict(T=Tb, N=N, dimension=dim, JzS=p.get("JzS"), Nz=Nz if perp is not None else None,
+               E_min=bm["E0"], mass=bm["m"], degenerate_minima=bm["g"], E0_grid=float(gas.E0),
+               minima=[dict(k=m_["k"], E=m_["E"], M=m_["M"]) for m_ in bm["minima"]],
+               units="densities per unit cell area (2D) or per unit volume (3D); hbar = k_B = 1")
+    _log(f"[bec] {dim} magnon gas on a {N} grid: E_min = {bm['E0']:.6g}, m = {bm['m']:.6g}, {bm['g']} minimum(a); "
+         f"T = {tlist(Tb)}")
+    deltas = [float(x) for x in p.get("delta", [])]
+    mus = [float(x) for x in p.get("mu", [])]
+    dens = [float(x) for x in p.get("density", [])]
+    per_T = []
+    for T in Tb:
+        r = dict(T=T, critical_density=gas.critical_density(T))
+        r["density_at_delta"] = [gas.density_below(d, T) for d in deltas]
+        r["density_at_mu"] = [gas.density(m_, T) for m_ in mus]
+        r["condensate"] = [gas.condensate(n, T) for n in dens]
+        per_T.append(r)
+        _log(f"  T = {tstr(T)}: finite-grid n_c = {r['critical_density']:.6g}"
+             + "".join(f"; n = {n:g}: mu = {cd['mu']:.6g}, condensate fraction {cd['fraction']:.4g}"
+                       for n, cd in zip(dens, r["condensate"])))
+    out.update(delta=deltas, mu=mus, density=dens, per_T=per_T)
+    if dens and bool(p.get("critical_temperature", False)):
+        out["critical_temperature"] = [gas.critical_temperature(n) for n in dens]
+        _log("  finite-grid T_c: " + ", ".join(f"n = {n:g}: {t:.6g}" for n, t in zip(dens, out["critical_temperature"])))
+    if "josephson" in p:
+        j = _subtable(p, "josephson", "bec.josephson")
+        nL = int(j.get("n_left", 10)); nR = int(j.get("n_right", nL)); link = float(j.get("link", 0.02))
+        K = cfg.get("anisotropy", {}).get("K", 0.0) if isinstance(cfg.get("anisotropy"), dict) else 0.0
+        U = float(j.get("U", B.hartree_U_from_anisotropy(float(K)) if isinstance(K, (int, float)) else 0.0))
+        dB = float(j.get("delta_B", 0.0))
+        wl = B.weak_link_chain(model, nL, nR, link=link)
+        tm, info = B.two_mode_from_lattice(wl["H"], wl["left"], U)
+        NT = float(j["NT"]) if "NT" in j else (tm.NT_for_Lambda(float(j.get("Lambda", 2.0))) if U != 0 else 1.0)
+        z0, phi0 = float(j.get("z0", 0.1)), np.pi * float(j.get("phi0", 0.0))
+        wp = tm.plasma_frequency(NT)
+        tt = np.linspace(0.0, float(j.get("periods", 8.0)) * 2 * np.pi / wp, int(j.get("points", 2000)))
+        ev = tm.evolve(NT, z0, phi0, tt)
+        jo = dict(n_left=nL, n_right=nR, link=link, U=U, E1=tm.E1, E2=tm.E2, U1=tm.U1, U2=tm.U2, K=tm.K, NT=NT,
+                  Lambda=tm.Lambda(NT), DeltaE=tm.DeltaE(NT), plasma_frequency=wp, critical_current=tm.critical_current(NT),
+                  lambda_c=float(B.TwoMode.lambda_c(z0, phi0)) if z0 != 0 else None, z0=z0, phi0=phi0,
+                  gap=info["gap"], levels=info["levels"], t=tt, z=ev["z"], phi=ev["phi"], I=ev["I"],
+                  oscillation_frequency=B.oscillation_frequency(tt, ev["z"]))
+        jo["self_trapped"] = bool(np.min(ev["z"]) > 0) if z0 > 0 else None
+        if dB:
+            wl_ac = B.weak_link_chain(model, nL, nR, link=link, offset_right=dB)
+            tma, _ = B.two_mode_from_lattice(wl_ac["H"], wl_ac["left"], U, H_modes=wl["H"])
+            jo.update(delta_B=dB, ac_frequency=float(np.hypot(tma.E1 - tma.E2, 2 * tma.K)), ac_E1=tma.E1, ac_E2=tma.E2)
+        out["josephson"] = jo
+        _log(f"  [bec.josephson] {nL} | link {link:g} | {nR} cells: K = {tm.K:.6g}, U_1 = {tm.U1:.6g}, N_T = {NT:.6g}, "
+             f"Lambda = {jo['Lambda']:.6g}; omega_p = {wp:.6g} (two-mode ODE {jo['oscillation_frequency']:.6g}), "
+             f"I_c = {jo['critical_current']:.6g}" + (f", Lambda_c(z0) = {jo['lambda_c']:.6g}" if jo["lambda_c"] else "")
+             + (f"; ac Josephson frequency {jo['ac_frequency']:.6g} for delta_B = {dB:g}" if dB else ""))
+    T_.write_json(out, os.path.join(folder, "bec.json"))
+    if cfg.get("output", {}).get("plots", True):
+        _log(f"  figure -> {P.bec_plot(out, folder)}")
+    return out
+
+
+def run_collisions(model, cfg, Ts, folder):
+    """
+    [collisions]: collisions between the magnons of the model and a partner species (qinetic.engines.interspecies,
+    qinetic.models.vertices): electrons on the magnet's sites (nearest-neighbour hopping t, chemical potential mu,
+    spin split by the mean-field s-d exchange) with the s-d vertex, or phonons (springs k_L, k_T, mass) with the
+    exchange-striction vertex.  Golden-rule rates of the carriers at the given k points (electrons for 'sd', magnons
+    for 'striction') at every temperature, and on a common grid the linearized collision operator (symmetry,
+    positivity) and the coupled-Boltzmann Onsager matrix with intrinsic relaxation times tau_A (carriers) and tau_B
+    (bosons): the drag coefficients and their weak-coupling closed form.  Writes collisions.json, collisions.png."""
+    from ..engines import interspecies as IS
+    from ..models import partners as PT
+    p = cfg["collisions"]
+    partner = p.get("partner")
+    if partner not in ("electrons", "phonons"):
+        raise C.ConfigError("[collisions] partner = \"electrons\" or \"phonons\"")
+    vertex = p.get("vertex", "sd" if partner == "electrons" else "striction")
+    if (partner, vertex) not in (("electrons", "sd"), ("phonons", "striction")):
+        raise C.ConfigError("[collisions] vertex: \"sd\" (electrons) or \"striction\" (phonons)")
+    S = float(p.get("S", cfg.get("model", {}).get("S", 1.0)))
+    shell = int(p.get("shell", 1))
+    Tc = _span(p.get("temperatures"), list(Ts))
+    try:
+        if partner == "electrons":
+            # the exchanged magnon must be in a basis with plain boson columns: an antiferromagnet in the reduced
+            # (a, b^dag) basis is converted to its BdG form (same spectrum; vertices.nambu_doubled)
+            from ..models.vertices import nambu_doubled
+            reduced = not model.bdg and not np.allclose(np.asarray(model.species.metric, float), np.eye(model.dim))
+            mag = nambu_doubled(model) if reduced else model
+            el, resolve, v = PT.sd_electrons(mag, t=float(p.get("t", 1.0)), mu=float(p.get("mu", 0.0)),
+                                             J_sd=float(p.get("J_sd", 0.0)), S=S, shell=shell)
+            A_model, B_model, sym = el, mag, "electrons (s-d exchange)"
+        else:
+            ph = PT.lattice_phonons(model, k_L=float(p.get("k_L", 0.0)), k_T=float(p.get("k_T", 0.0)),
+                                    mass=float(p.get("mass", 1.0)), shell=shell)
+            v = PT.striction_vertex(model, ph, float(p.get("dJ", 0.0)), S, shell=shell)
+            A_model, B_model, resolve, sym = model, ph, None, "phonons (exchange striction)"
+    except (ValueError, NotImplementedError) as e:
+        raise C.ConfigError(f"[collisions] {e}")
+    sigma, sig_r = float(p.get("sigma", 0.02)), float(p.get("sigma_rate", 1e-4))
+    adaptive = p.get("adaptive")
+    adaptive = None if adaptive is None else float(adaptive)
+    band = int(p.get("band", 0))
+    pts = [np.asarray(k, float) for k in p.get("points", [])]
+    Nr = int(p.get("N_rate", 400))
+    _log(f"[collisions] magnons + {sym}; rates of {len(pts)} carrier state(s) on a {Nr}^2 boson grid "
+         f"(sigma {sig_r:g}, adaptive {adaptive}), T = {tlist(Tc)}")
+    out = dict(partner=partner, vertex=vertex, T=Tc, points=[k.tolist() for k in pts], band=band, N_rate=Nr,
+               units="rates hbar/tau in energy units; Onsager matrix per unit area (charges: electrons -1, heat E)")
+    if pts:
+        Bb = IS.Bands(B_model, Nr)
+        rates = np.zeros((len(Tc), len(pts), 4))
+        for a, T in enumerate(Tc):
+            for i, k in enumerate(pts):
+                r = IS.carrier_rate_at(A_model, k, band, Bb, v, T, sigma=sig_r, resolve=resolve, adaptive=adaptive)
+                rates[a, i] = (r["absorption"], r["emission"], r.get("pair", 0.0), r["total"])
+            _log(f"  T = {tstr(T)}: 1/tau = " + ", ".join(f"{x:.6g}" for x in rates[a, :, 3]))
+        out["rates"] = dict(absorption=rates[..., 0], emission=rates[..., 1], total=rates[..., 3])
+        if IS._is_bogoliubov(A_model):                    # antiferromagnetic magnons: pair (confluence) channel
+            out["rates"]["pair"] = rates[..., 2]
+    if bool(p.get("drag", True)):
+        Ng = int(p.get("N", 32))
+        Td = float(p.get("T_drag", Tc[0]))
+        tA, tB = float(p.get("tau_A", 10.0)), float(p.get("tau_B", 5.0))
+        A = IS.Bands(A_model, Ng, shift=0.5, resolve=resolve)         # carriers off k = 0; bosons on the plain grid
+        Bg = IS.Bands(B_model, Ng)
+        coll = IS.Interspecies(A, Bg, v, sigma=sigma, adaptive=adaptive, normal_only=bool(p.get("normal_only", True)))
+        Cop = coll.operator(Td)
+        Cd = Cop.toarray() if Cop.shape[0] <= 6000 else None
+        if partner == "electrons":
+            ch = {"charge": coll.stack(-1.0, None), "heat_A": coll.stack(A.E, None), "heat_B": coll.stack(None, Bg.E)}
+            QA, QB = -np.ones_like(A.E), Bg.E
+        else:
+            ch = {"heat_A": coll.stack(A.E, None), "heat_B": coll.stack(None, Bg.E)}
+            QA, QB = A.E, Bg.E
+        names, L = IS.coupled_response(coll, Td, tA, tB, ch)
+        i0, iB = 0, names.index("heat_B")
+        lo = IS.drag_leading_order(coll, Td, tA, tB, QA, QB)
+        dr = dict(N=Ng, T=Td, tau_A=tA, tau_B=tB, sigma=sigma, names=names, L=L, drag=float(L[i0, 0, iB, 0]),
+                  drag_reverse=float(L[iB, 0, i0, 0]), drag_leading_order=lo, n_processes=int(len(coll.ia)))
+        if Cd is not None:
+            sc = np.abs(Cd).max()
+            dr.update(asymmetry=float(np.abs(Cd - Cd.T).max() / sc), min_eigenvalue=float(np.linalg.eigvalsh(Cd).min() / sc))
+        if partner == "electrons":
+            dr["drag_thermopower"] = float(L[i0, 0, iB, 0] / (Td * L[i0, 0, i0, 0]))
+        out["drag"] = dr
+        _log(f"  operator on a {Ng}^2 grid at T = {tstr(Td)}: {dr['n_processes']} processes"
+             + (f", asymmetry {dr['asymmetry']:.1e}, min eigenvalue {dr['min_eigenvalue']:.1e} (relative)" if Cd is not None else "")
+             + f"; drag L[{names[i0]}, heat_B]_xx = {dr['drag']:.6g} (reverse {dr['drag_reverse']:.6g}, weak-coupling "
+             f"closed form {lo:.6g})" + (f"; drag thermopower {dr['drag_thermopower']:.6g} k_B/e" if partner == "electrons" else ""))
+    T_.write_json(out, os.path.join(folder, "collisions.json"))
+    if cfg.get("output", {}).get("plots", True) and pts:
+        _log(f"  figure -> {P.collisions_plot(out, folder)}")
+    return out

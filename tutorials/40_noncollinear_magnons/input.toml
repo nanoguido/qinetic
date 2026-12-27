@@ -1,0 +1,24 @@
+# Tutorial 40: non-collinear magnons.  The 120-degree state of the triangular Heisenberg antiferromagnet in its
+# sqrt3 x sqrt3 magnetic cell (three sites, laboratory frame).  Linear spin waves (Chernyshev and Zhitomirsky,
+# PRB 79, 144416 (2009)): omega_k = 3JS sqrt((1 - g_k)(1 + 2 g_k)),
+# g_k = (1/3) sum_{delta = a1, a2, a2 - a1} cos(k.delta), folded into the magnetic zone (k, k + Q, k - Q).
+# Package convention: H = sum_<ij> J S_i.S_j, J > 0 antiferromagnetic.
+# check.py adds the spiral in the rotating frame, the J1-J2 helix, a canted antiferromagnet in a tilted field
+# and the skyrmion crystal of Roldan-Molina, Nunez and Fernandez-Rossier, NJP 18, 045015 (2016).
+
+[model]
+name = "triangular 120-degree antiferromagnet"
+S = 1.0
+
+[lattice]
+a1 = [1.5, 0.8660254037844386]            # sqrt3 x sqrt3 cell of the triangular lattice (nearest neighbours at 1)
+a2 = [0.0, 1.7320508075688772]
+sites = [[0.0, 0.0], [1.0, 0.0], [0.5, 0.8660254037844386]]
+names = ["A", "B", "C"]
+angles = [[90, 10], [90, 130], [90, 250]]  # coplanar guess [theta, phi] in degrees (any common rotation is fine)
+relax = true                              # relaxed to the nearest classical stationary point
+
+[[interaction]]
+type = "heisenberg"
+J = 1.0
+shell = 1

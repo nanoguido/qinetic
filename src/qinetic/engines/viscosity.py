@@ -26,20 +26,33 @@ WHAT IS HERE
 2. Symmetry: magnetic Neumann principle (unitary g: eta = R^{x4} eta) and Onsager-Casimir relations (antiunitary
    g T: eta_ijkl = R R R R eta_klij) for any list of operations (qinetic.symmetry.magnetic_point_group or
    spin_point_group of a model, or the abstract 2D classes of point_group_2d).                [ST SM Sec. I]
-3. Lattice band structure (any number-conserving quadratic model of the package, QKTGrid):
+3. Lattice band structure (any quadratic model of the package, QKTGrid: number-conserving, e.g. ferromagnets, or
+   bosonic Bogoliubov, e.g. the Neel antiferromagnet in its reduced (a_k, b^dag_-k) or full BdG basis):
      * relaxation-time approximation (free particle-hole bubble with lifetime tau = 1/2 Gamma):
            eta_ijkl = tau beta sum_n int d^2k/(2pi)^2 n(1+n) gamma^ij_n gamma^kl_n,  gamma^ij = v_i p_j
                                                                                        [ST MT, Step 3]
      * intrinsic (interband, collisionless) part of the Kubo formula of free quasiparticles:
            eta_ijkl = -i sum_k sum_{n != m} (n_n - n_m) (Pi_ij)_nm (Pi_kl)_mn / (eps_n - eps_m)^2
                     = -sum_kn n_n Omega_n eps_ik k_j k_l     (Berry-curvature form)        [ST SM, Sec. odd viscosity]
+   Bogoliubov models: the stress of the Nambu spinor, Pi_ij = (nambu) sum_k Psi^dag k_j D_{k_i}H Psi, in the
+   para-unitary (Colpa) quasiparticle basis of K = eta H, with the signed energies L and the vacuum-subtracted Bose
+   function sign(L) n(|L|) of the package (Matsumoto, Shindou and Murakami, PRB 89, 054420 (2014), for the
+   bosonic Kubo formula in this form).  A hole band (L < 0) is the physical quasiparticle at -k with energy -L.
 4. Two-magnon collisions: the linearized Uehling-Uhlenbeck equation of the lowest magnon band with the universal
-   Born amplitude M = 2 g [1 + zeta x1.x2], solved in a Galerkin basis x^k sin 2theta.         [ST MT Eqs. (M)-(BEdim)]
-           eta = eta_0 F_eta(z, zeta),  eta_0 = 2 hbar^3 k_B T / (m g^2) = c_L hbar J S k_B T / (a^2 kappa_z^2)
+   Born amplitude M = 2 g [1 + zeta x1.x2], solved in a Galerkin basis x^k e^{i l theta} of every angular channel:
+           l = 2 shear:     eta   = eta_0 F_eta(z, zeta),  eta_0 = 2 hbar^3 k_B T / (m g^2)  [ST MT Eqs. (M)-(BEdim)]
+           l = 0 bulk:      zeta_B = (lambda_L t)^2 eta_0 F_zeta(z, zeta)                     [ST MT Eq. (zetaB)]
+           l = 4, 6 rotation: eta_R = (t/24)^2 eta_0 F_4 (square), t^4 [1/120 - (D/J)^2]^2 eta_0 F_6 (honeycomb)
+                                                                                              [ST MT Eq. (etaR)]
+   For any number-conserving lattice the sources of the l = 0 and l = 4, 6 channels are read from the lowest band
+   (band_expansion: the isotropic k^4 term breaks scale invariance, the k^l cos(l theta) warping drives rotations),
+   so the bulk and rotational viscosities follow from the model alone (collisional_viscosities).
 5. Honeycomb ferromagnet with next-nearest-neighbour DMI: closed form of the intrinsic Hall viscosity, and the
    skew-scattering Hall viscosity from the third-order T matrix (dilute limit, functions g_0, g_1 computed here).
    The thermal weight of the Berry curvature (berry_thermal_weight) is the quantity of the comparison with
    Ferreiros and Vozmediano, PRB 97, 054404 (2018).
+6. Kagome ferromagnet (nearest-neighbour DMI): intrinsic Hall viscosity in closed form, from Omega ~ k^2 near Gamma
+   [ST SM Sec. Kagome]; eta_H_intrinsic_lowband gives it for any Omega ~ k^p.
 """
 import itertools
 from dataclasses import dataclass
@@ -201,58 +214,107 @@ def _label(part, A, B):
 # ============================================================================ 3. lattice band structure
 def folded_k(g):
     """Crystal momenta of the grid folded into the Wigner-Seitz cell around Gamma (the momentum p = hbar k of a
-    quasiparticle near Gamma; the fold is ambiguous only on the zone boundary, which is empty at k_B T << bandwidth)."""
+    quasiparticle near Gamma).  On the zone boundary, where two or three images are equally short, the image with the
+    largest |k.e| (e a fixed generic direction) is taken: a choice odd under k -> -k, so that a grid point and its
+    partner -k (the PT partner of a magnon in the reduced (a_k, b^dag_-k) basis of an antiferromagnet) keep opposite
+    momenta and the PT-forbidden components cancel exactly; physically these points carry only the weight e^{-E/k_B T}
+    of the zone boundary."""
     k = g.k
-    best = k.copy(); nb = np.sum(k ** 2, -1)
-    for n1, n2 in itertools.product(range(-2, 3), repeat=2):
-        kk = k - n1 * g.b1 - n2 * g.b2
-        nn = np.sum(kk ** 2, -1)
-        sel = nn < nb - 1e-12
-        best[sel] = kk[sel]; nb = np.where(sel, nn, nb)
+    shifts = [n1 * g.b1 + n2 * g.b2 for n1, n2 in itertools.product(range(-2, 3), repeat=2)]
+    nmin = np.min([np.sum((k - G) ** 2, -1) for G in shifts], axis=0)
+    tol = 1e-9 * max(float(np.sum(np.asarray(g.b1) ** 2)), 1e-300)
+    e = np.array([np.cos(0.3141), np.sin(0.3141)])
+    best, score = np.zeros_like(k), np.full(k.shape[:-1], -1.0)
+    for G in shifts:
+        kk = k - G
+        sc = np.abs(kk @ e)
+        sel = (np.sum(kk ** 2, -1) <= nmin + tol) & (sc > score)
+        best[sel] = kk[sel]; score = np.where(sel, sc, score)
     return best
 
 
 def _check_number_conserving(g):
-    if not g.herm:
-        raise NotImplementedError("viscosity: number-conserving quadratic models only (metric = identity, e.g. "
-                                  "ferromagnetic magnons, electrons, tight-binding models); Bogoliubov-de Gennes "
-                                  "models (antiferromagnets) are not implemented")
+    """Kept for earlier code: every quadratic model of the package is supported now (number-conserving, or bosonic
+    Bogoliubov in the reduced or full BdG basis).  Only a fermionic BdG (superconductor) is not: its stress needs the
+    Nambu hole charge conjugation of fermions, which is not done here."""
+    if not g.herm and g.stats.name != "bose":
+        raise NotImplementedError("viscosity: fermionic Bogoliubov-de Gennes models (superconductors) are not "
+                                  "implemented; number-conserving models and bosonic Bogoliubov models are")
 
 
-def _occupations(g, T, mu):
-    """n(eps - mu) and n(1 +- n) = -T dn/d eps for every band of the grid (Bose or Fermi, from the species)."""
+def _occupations(g, T, mu, vacuum=False):
+    """n(eps - mu) and n(1 +- n) = -T dn/d eps for every band of the grid (Bose or Fermi, from the species).
+    Bosonic Bogoliubov: the vacuum-subtracted sign(L) n(|L|); vacuum=True restores the vacuum term of the hole bands,
+    n_B(L) = -1 - n(|L|) for L < 0 (the zero-point part of an interband bubble)."""
     L = g.L - mu
-    return g.stats.occ(L, T), -T * g.stats.docc_dE(L, T)
+    occ = g.stats.occ(L, T)
+    if vacuum and g.stats.name == "bose" and not g.herm:
+        occ = occ - (L < 0)
+    return occ, -T * g.stats.docc_dE(L, T)
 
 
 def stress_vertex(g):
-    """P[i][j] = k_j D_{k_i} H(k) in the eigenbasis (bands n, m): the matrix of the total stress Pi_ij of [ST SM
-    Eq. (stress)], with k folded into the Wigner-Seitz cell.  Returns an array (2, 2, ..., d, d)."""
+    """P[i][j] = k_j D_{k_i} K(k) in the quasiparticle basis (bands n, m): the matrix of the total stress Pi_ij of
+    [ST SM Eq. (stress)], with k folded into the Wigner-Seitz cell.  K = eta H, so for a Bogoliubov model this is the
+    para-unitary (Colpa) representation of the stress of the Nambu spinor (the strain rescales every Bloch phase of
+    H(k), particle and hole blocks alike).  Returns an array (2, 2, ..., d, d)."""
     _check_number_conserving(g)
     k = folded_k(g)
     Vt = [g.to_qp(g.V[i]) for i in (0, 1)]
     return np.array([[k[..., j, None, None] * Vt[i] for j in (0, 1)] for i in (0, 1)])
 
 
-def rta_tensor(g, T, tau, mu=0.0, project_conserved=True):
+def conserved_charges(g, names=None, mu=0.0):
+    """Per-band values of the collision invariants of the l = 0 channel, in the representation of the grid (a hole
+    band L < 0 stands for the physical quasiparticle at -k, so an even charge enters with the sign of L):
+        'energy' -> L - mu,   'number' -> 1 (number conserving) or sign(L) (Bogoliubov),
+        'spin'   -> the S^z of the band, Re (T^-1 eta S^z T)_nn (needs a spin charge).
+    Default: ('number', 'energy') for a number-conserving model; ('energy', 'spin') for a Bogoliubov magnet, whose
+    magnon number is not conserved by the quadratic Hamiltonian (only the total S^z is), or ('energy',) without
+    a spin charge."""
+    if names is None:
+        names = ("number", "energy") if g.herm else (("energy", "spin") if g.has_spin else ("energy",))
+    out = []
+    for nm in names:
+        if nm == "energy":
+            out.append(g.L - mu)
+        elif nm == "number":
+            out.append(np.ones_like(g.L) if g.herm else np.sign(g.L))
+        elif nm == "spin":
+            out.append(np.real(np.diagonal(g.to_qp(np.broadcast_to(g.Q, g.K.shape)), axis1=-2, axis2=-1)))
+        else:
+            raise ValueError(f"conserved charge {nm!r}: 'energy', 'number' or 'spin'")
+    return out
+
+
+def rta_tensor(g, T, tau, mu=0.0, project_conserved=True, conserved=None):
     """Relaxation-time viscosity of the band structure (free particle-hole bubble, lifetime tau = 1/(2 Gamma)):
         eta_ijkl = tau beta sum_n int d^2k/(2pi)^2 n(1+n) gamma^ij_n gamma^kl_n,   gamma^ij_n = v_{n,i} k_j.
-    project_conserved: remove from gamma its projection on the collision invariants of the l = 0 channel, number
-    (1) and energy (eps), with the weight n(1+n): the bulk-viscosity source of [ST SM Sec. Bulk viscosity].  It does
-    not change the shear and rotation components of a C_3 or C_4 symmetric band.  Per unit area."""
+    project_conserved: remove from gamma its projection on the collision invariants of the l = 0 channel
+    (conserved_charges: number and energy, or energy and S^z for a Bogoliubov magnet; `conserved` overrides), with
+    the weight n(1+n): the bulk-viscosity source of [ST SM Sec. Bulk viscosity].  It does not change the shear and
+    rotation components of a C_3 or C_4 symmetric band.  Exactly degenerate bands (e.g. the two magnon branches of a
+    PT-symmetric antiferromagnet in the full BdG basis) also contribute their off-diagonal intraband vertex.
+    Per unit area."""
     P = stress_vertex(g)
     gam = np.array(np.real(np.diagonal(P, axis1=-2, axis2=-1)))    # (2, 2, ..., d): v_i k_j of every band
     _, nn = _occupations(g, T, mu)
     w = nn * g.meas * g.nambu / T
     if project_conserved:
-        phis = [np.ones_like(g.L), g.L - mu]
+        phis = conserved_charges(g, conserved, mu)
         G = np.array([[np.sum(w * a * b) for b in phis] for a in phis])
         for i, j in itertools.product(range(2), repeat=2):
             r = np.array([np.sum(w * gam[i, j] * a) for a in phis])
-            c = np.linalg.solve(G, r)
-            gam[i, j] = gam[i, j] - c[0] * phis[0] - c[1] * phis[1]
+            c = np.linalg.lstsq(G, r, rcond=1e-12)[0]
+            gam[i, j] = gam[i, j] - sum(ci * a for ci, a in zip(c, phis))
     gf, wf = gam.reshape(2, 2, -1), w.reshape(-1)
-    return tau * np.einsum("ijp,klp->ijkl", gf * wf, gf)
+    eta = tau * np.einsum("ijp,klp->ijkl", gf * wf, gf)
+    d = g.d
+    deg = ~g.offmask & ~np.eye(d, dtype=bool)                       # degenerate partners n != m
+    if np.any(deg):
+        Pd = np.where(deg, P, 0.0).reshape(2, 2, -1, d, d)
+        eta = eta + tau * np.real(np.einsum("ijpnm,klpmn,pn->ijkl", Pd, Pd, w.reshape(-1, d)))
+    return eta
 
 
 def xi_eta_quadratic(T, m, z):
@@ -261,30 +323,35 @@ def xi_eta_quadratic(T, m, z):
     return m * T ** 2 * polylog(2, z) / (2 * np.pi)
 
 
-def intrinsic_tensor(g, T, mu=0.0):
+def intrinsic_tensor(g, T, mu=0.0, vacuum=False):
     """Interband (collisionless) part of the Kubo formula for free quasiparticles, all 16 components:
         eta_ijkl = -i sum_k sum_{n != m} (n_n - n_m) (Pi_ij)_nm (Pi_kl)_mn / (eps_n - eps_m)^2        (per area).
-    The intraband (n = m) terms are the pinched, collision-limited part (rta_tensor or the Boltzmann solution)."""
+    The intraband (n = m) terms are the pinched, collision-limited part (rta_tensor or the Boltzmann solution).
+    Bogoliubov models: the sum runs over the particle and hole bands of the para-unitary basis (signed energies);
+    vacuum=True adds the zero-point (T = 0) part of the particle-hole (pair) terms, which the vacuum-subtracted
+    occupations of the package leave out."""
     P = stress_vertex(g)
-    nocc, _ = _occupations(g, T, mu)
+    nocc, _ = _occupations(g, T, mu, vacuum)
     dn = nocc[..., :, None] - nocc[..., None, :]
     den = np.where(g.offmask, g.Lqp, 1.0) ** 2
     W = np.where(g.offmask, dn / den, 0.0)
     d = g.d
     Pf, Wf = P.reshape(2, 2, -1, d, d), W.reshape(-1, d, d)                     # flatten the k grid
     eta = -1j * np.einsum("pnm,ijpnm,klpmn->ijkl", Wf, Pf, Pf) * g.meas * g.nambu
-    if np.max(np.abs(eta.imag)) > 1e-8 * max(np.max(np.abs(eta.real)), 1e-30):
+    scale = np.einsum("pnm,ijpnm->", np.abs(Wf), np.abs(Pf) ** 2) * g.meas * g.nambu     # size of the terms
+    if np.max(np.abs(eta.imag)) > 1e-8 * max(np.max(np.abs(eta.real)), 1e-6 * scale, 1e-300):
         raise RuntimeError("intrinsic viscosity: imaginary part (should be real)")
     return eta.real
 
 
-def intrinsic_tensor_berry(g, T, mu=0.0):
+def intrinsic_tensor_berry(g, T, mu=0.0, vacuum=False):
     """The same from the band Berry curvature [ST SM Sec. odd viscosity]:
-        eta_ijkl = -sum_kn n_n Omega_n eps_ik k_j k_l    (per area; Omega_n = -2 Im <d_x u_n | d_y u_n>)."""
+        eta_ijkl = -sum_kn n_n Omega_n eps_ik k_j k_l    (per area; Omega_n = -2 Im <d_x u_n | d_y u_n>);
+    for a Bogoliubov model the sum runs over all bands of the para-unitary basis with the signed occupations."""
     from .kinetic import band_curvature
     _check_number_conserving(g)
     k = folded_k(g)
-    nocc, _ = _occupations(g, T, mu)
+    nocc, _ = _occupations(g, T, mu, vacuum)
     Om = band_curvature(g)
     kf = k.reshape(-1, 2)
     M = np.einsum("pn,pj,pl->jl", (nocc * Om).reshape(len(kf), -1), kf, kf) * g.meas * g.nambu   # sum n Omega k_j k_l
@@ -360,29 +427,49 @@ def universal_amplitude(x1, x2, zeta, g):
 
 
 BASIS = (0, 1, 2, 3, 4, 5, 6, 8)                    # powers k of the Galerkin functions x^k sin 2theta [ST SM]
+# Galerkin powers of every angular channel l (functions |x|^{k-l} x^l = x^k e^{i l theta}):
+#   l = 0 (bulk): no 1 and x^2 (the number and energy zero modes), as the SM basis x^{1,3,4,5,6,8} [SM Table Fz];
+#   l = 4, 6 (rotation): the SM bases x^{4,5,6,8,10} and x^{6,7,8,10,12} [SM Tables F4, F6]
+BASES = {0: (1, 3, 4, 5, 6, 8), 2: BASIS, 4: (4, 5, 6, 8, 10), 6: (6, 7, 8, 10, 12)}
+# extra functions x^l / (x^2 + c^2) (widths c): the bulk source does not vanish at x = 0 while the exchange rate of a
+# soft magnon does, so the l = 0 solution is peaked at small x for zeta >> 1 [SM Sec. Bulk (c); the SM adds one such
+# function; with c = 0.25, 0.5, 1 the SM Table Fz is reproduced to <= 3e-4 up to |zeta| = 4]
+EXTRA = {0: (0.25, 0.5, 1.0)}
 
 
 class MagnonGalerkin:
     """
-    Reduced shear problem of [ST MT Eq. (BEdim), SM Sec. 'Dimensionless transport problem'] at fugacity z:
-        n_1(1+n_1) x_1^2 sin 2theta_1 = (1/2pi^2) int d^2x_2 int dphi/2pi w D_{12;34} Delta[X]_{12;34},
+    Reduced transport problem of [ST MT Eq. (BEdim), SM Sec. 'Dimensionless transport problem'] at fugacity z, in
+    the angular channel l (l = 2: shear, the default; l = 0: bulk; l = 4, 6: rotation):
+        n_1(1+n_1) S(x_1) e^{i l theta_1} = (1/2pi^2) int d^2x_2 int dphi/2pi w D_{12;34} Delta[X]_{12;34},
         w = (1 + zeta x_1.x_2)^2 = |M / 2g|^2,  D = n_1 n_2 (1+n_3)(1+n_4),  n(x) = 1/(z^-1 e^{x^2} - 1),
-    x_{3,4} = (x_1 + x_2)/2 +- |x_1 - x_2|/2 e_phi.  Galerkin in psi_n = x^{k_n} sin 2theta:
-        b_m  = pi int dx x^{k_m+3} n(1+n),
-        A_mn = (1/8pi) int x_1 dx_1 x_2 dx_2 dalpha dphi/2pi w D Re(Z_m Z_n^*),  Z_n = sum_i s_i |x_i|^{k_n-2} x_i^2
+    x_{3,4} = (x_1 + x_2)/2 +- |x_1 - x_2|/2 e_phi.  Sources: S = x^l for l >= 1 (x^2 sin 2theta of the shear,
+    x^4 sin 4theta and x^6 sin 6theta of the rotations [SM Secs. antisym, rot4]); for l = 0 the bulk source
+    [x^4]_perp, x^4 minus its projection on the zero modes 1 and x^2 with the weight n(1+n) x dx [SM Sec. Bulk].
+    Galerkin in psi_n = x^{k_n} e^{i l theta} (sin l theta for l > 0), plus x^l/(x^2 + c^2) e^{i l theta} for the widths
+    c of `extra` (default EXTRA[l]: the bulk channel):
+        b_m  = c_l int dx x^{k_m+1} n(1+n) S(x),   c_l = pi (l > 0) or 2 pi (l = 0),
+        A_mn = (c_l / 8 pi^2) int x_1 dx_1 x_2 dx_2 dalpha dphi/2pi w D Re(Z_m Z_n^*),  Z_n = sum_i s_i |x_i|^{k_n-l} x_i^l
     (x_i as complex numbers, s = (+,+,-,-), the global rotation integrated exactly), A(zeta) = A0 + 2 zeta A1 +
     zeta^2 A2, and
-        F_eta = b^T A^{-1} b / (4 pi^2),    G_eta = lim zeta^2 F_eta = b^T A2^{-1} b / (4 pi^2).
+        F = b^T A^{-1} b / (4 pi^2)   (= <S, C^-1 S> / 4 pi^2: F_eta, F_zeta, F_4, F_6 of [ST]),
+        G = lim zeta^2 F = b^T A2^{-1} b / (4 pi^2).
     z = 0 is the dilute limit (b and A divided by z and z^2).  Quadrature: Gauss-Legendre in x = x_max u^p, periodic
     trapezoid in alpha and phi.  The angular grid converges slowest (the k = 0 function e^{2i theta} is not smooth
     where x_3 or x_4 passes through 0): F_eta(0+, 1) = 1.67518, 1.67471, 1.67456, 1.67454 for 32, 48, 80, 96 angles
     (SM: 1.6745); the radial grid is converged at 40 nodes.
     """
 
-    def __init__(self, z, basis=BASIS, n_radial=40, n_angle=64, x_max=7.0, p=3):
+    def __init__(self, z, basis=None, n_radial=40, n_angle=64, x_max=7.0, p=3, l=2, extra=None):
         if not 0.0 <= z < 1.0:
             raise ValueError("fugacity z must be in [0, 1) (normal phase, [ST SM] A1)")
-        self.z, self.basis = float(z), tuple(basis)
+        if l not in BASES and basis is None:
+            raise ValueError(f"angular channel l = {l}: give the Galerkin powers (basis)")
+        self.l = int(l)
+        self.z, self.basis = float(z), tuple(BASES[self.l] if basis is None else basis)
+        self.extra = tuple(EXTRA.get(self.l, ()) if extra is None else extra)
+        if self.l == 0 and any(k in (0, 2) for k in self.basis):
+            raise ValueError("bulk channel (l = 0): the powers 0 and 2 are zero modes (number, energy)")
         u, wu = np.polynomial.legendre.leggauss(n_radial)
         u = 0.5 * (u + 1.0); wu = 0.5 * wu
         self.x = x_max * u ** p
@@ -399,18 +486,37 @@ class MagnonGalerkin:
         n = e / (1.0 - e)
         return n, 1.0 + n
 
+    def _radial(self, r):
+        """Radial parts f_n(r) of the basis: r^k for the powers, then r^l / (r^2 + c^2) for the extra functions."""
+        r = np.asarray(r, float)
+        return np.stack([r ** k for k in self.basis] + [r ** self.l / (r ** 2 + c ** 2) for c in self.extra], -1)
+
     def _Z(self, xc):
-        """|x|^{k-2} x^2 for every basis power k (complex x); the k = 0 function is e^{2 i theta}."""
+        """f_n(|x|) e^{i l theta} for every basis function (complex x); for l = 2 and k = 0 the function
+        e^{2 i theta}."""
         r = np.abs(xc)
-        x2 = xc ** 2
         rs = np.where(r > 1e-300, r, 1.0)
-        return np.stack([np.where(r > 1e-300, rs ** (k - 2) * x2, 0.0) for k in self.basis], -1)
+        ph = np.where(r > 1e-300, (xc / rs) ** self.l, 0.0 if self.l > 0 else 1.0)
+        return self._radial(r) * ph[..., None]
+
+    def source(self, x):
+        """Radial source S(x): x^l (l >= 1), or [x^4]_perp (l = 0), on the radial grid's weight n(1+n) x dx."""
+        x = np.asarray(x, float)
+        if self.l > 0:
+            return x ** self.l
+        return x ** 4 - self._perp[0] - self._perp[1] * x ** 2
 
     def _build(self):
         x, wx, ks = self.x, self.wx, np.array(self.basis)
         n, n1p = self._occ(x ** 2)
-        self.b = np.pi * np.sum((wx * x ** 3 * n * n1p)[:, None] * x[:, None] ** ks[None, :], 0)
-        K = len(ks)
+        cl = np.pi if self.l > 0 else 2 * np.pi
+        wr = wx * x * n * n1p                                            # weight n(1+n) x dx
+        if self.l == 0:                                                  # [x^4]_perp: project out 1 and x^2
+            phis = [np.ones_like(x), x ** 2]
+            Gm = np.array([[np.sum(wr * a * b) for b in phis] for a in phis])
+            self._perp = np.linalg.solve(Gm, [np.sum(wr * x ** 4 * a) for a in phis])
+        self.b = cl * np.sum((wr * self.source(x))[:, None] * self._radial(x), 0)
+        K = len(self.b)
         A = np.zeros((3, K, K))
         ca, ea = np.cos(self.alpha), np.exp(1j * self.alpha)
         eph = np.exp(1j * self.phi)
@@ -426,7 +532,7 @@ class MagnonGalerkin:
             _, p3 = self._occ(np.abs(x3) ** 2)
             _, p4 = self._occ(np.abs(x4) ** 2)
             D = n[i] * n2 * p3 * p4                                      # (r2, alpha, phi)
-            wt = (wx[i] * r1) * (wx * x)[:, None, None] * dang / (8 * np.pi) * D
+            wt = (wx[i] * r1) * (wx * x)[:, None, None] * dang * cl / (8 * np.pi ** 2) * D
             Z = self._Z(np.array(r1 + 0j)) + Z2 - self._Z(x3) - self._Z(x4)   # (r2, alpha, phi, K)
             dot = (r1 * x[:, None, None] * ca[None, :, None]) * np.ones_like(wt)
             Zf = Z.reshape(-1, K)
@@ -444,20 +550,20 @@ class MagnonGalerkin:
         return s * np.linalg.solve(A * s[:, None] * s[None, :], b * s)
 
     def F(self, zeta):
-        """F_eta(z, zeta) = eta / eta_0."""
+        """F(z, zeta) = <S, C^-1 S> / 4 pi^2: F_eta = eta / eta_0 for l = 2, F_zeta (l = 0), F_4, F_6."""
         return float(self.b @ self._solve(self.matrix(zeta), self.b) / (4 * np.pi ** 2))
 
     def G(self):
-        """G_eta(z) = lim_{zeta -> inf} zeta^2 F_eta (exchange-only amplitude, w = (x1.x2)^2)."""
+        """G(z) = lim_{zeta -> inf} zeta^2 F (exchange-only amplitude, w = (x1.x2)^2)."""
         return float(self.b @ self._solve(self.A2, self.b) / (4 * np.pi ** 2))
 
     def chi(self, zeta, x):
-        """chi(x) of Phi^xy = (hbar^5/m^2 g^2) chi(x) sin 2theta (dilute: chi / z is returned for z = 0)."""
+        """chi(x) of Phi = (hbar^5/m^2 g^2) chi(x) sin(l theta) (dilute: chi / z is returned for z = 0)."""
         c = self._solve(self.matrix(zeta), self.b)
-        return np.asarray(x)[..., None] ** np.array(self.basis) @ c
+        return self._radial(np.abs(np.asarray(x, float))) @ c
 
     def F_max(self, lo=0.3, hi=1.2, n=91):
-        """max_zeta F_eta(z, zeta) on a grid refined by a parabola through the best three points."""
+        """max_zeta F(z, zeta) on a grid refined by a parabola through the best three points."""
         zs = np.linspace(lo, hi, n)
         Fs = np.array([self.F(s) for s in zs])
         i = int(np.clip(np.argmax(Fs), 1, n - 2))
@@ -512,6 +618,136 @@ def temperature_of_maximum(J, S, kappa_z, B=0.0, c_L=1.0, a=1.0, T_lo=None, T_hi
             lo, c, fc = c, d, fd; d = lo + gr * (hi - lo); fd = f(d)
     Tm = 0.5 * (lo + hi)
     return float(Tm), float(-f(Tm))
+
+
+# ============================================================================ 4b. bulk and rotational channels
+# Tables of the supplemental material of [ST]: rows z = 0+, 0.5, 0.8, 0.9; columns the zeta of each table.
+SM_F_ZETA = dict(zeta=(0.0, 0.5, 1.0, 2.0, 4.0), z=(0.0, 0.5, 0.8, 0.9),          # [SM Table Fz], F(z, |zeta|)
+                 F=((8.000, 6.071, 3.949, 1.962, 0.792), (6.979, 5.582, 3.852, 2.045, 0.874),
+                    (5.812, 4.903, 3.614, 2.079, 0.957), (5.057, 4.397, 3.377, 2.048, 0.994)))
+SM_F4 = dict(zeta=(0.0, 0.5, 1.0, 2.0, 4.0, -1.0), z=(0.0, 0.5, 0.8, 0.9),         # [SM Table F4]
+             F=((6.857, 5.850, 3.385, 1.209, 0.317, 2.059), (4.036, 3.482, 2.131, 0.841, 0.237, 1.417),
+                (2.239, 1.978, 1.288, 0.553, 0.170, 0.923), (1.553, 1.397, 0.951, 0.430, 0.138, 0.707)))
+SM_F6 = dict(zeta=(0.0, 0.5, 1.0, 2.0, 4.0, -1.0), z=(0.0, 0.5, 0.8, 0.9),         # [SM Table F6]
+             F=((185.79, 112.30, 51.30, 16.22, 4.305, 45.57), (109.57, 71.93, 35.36, 11.80, 3.208, 31.93),
+                (60.46, 43.68, 23.64, 8.497, 2.390, 21.43), (41.57, 31.83, 18.45, 7.036, 2.036, 16.72)))
+LAMBDA_L = {"square": 1 / 16, "honeycomb": 1 / 12, "kagome": 1 / 12, "triangular": 1 / 24}   # [ST MT Eq. (zetaB)]
+
+
+def lowest_band_energy(model, k):
+    """Lowest band of a number-conserving model at the k points k (shape (..., 2))."""
+    eta = np.asarray(model.species.metric, float)
+    if not np.allclose(eta, np.eye(eta.shape[0])):
+        raise NotImplementedError("band expansion: number-conserving lowest band (ferromagnets) only")
+    return np.linalg.eigvalsh(model.H(np.asarray(k, float)))[..., 0]
+
+
+def band_expansion(model, k_max=0.3, n_k=14, n_theta=48, max_power=12):
+    """
+    Small-k expansion of the lowest band about Gamma, from its angular harmonics on rings |k| <= k_max:
+        eps(k) = E_0 + k^2/2m + beta_4 k^4 + ... + sum_l beta_l k^l cos[l (theta - theta_l)] + ...
+    (each harmonic F_l(k) of the ring is fitted by k^l (c_0 + c_1 k^2 + ...) up to k^max_power).  In the reduced
+    variables x = p / sqrt(2 m k_B T) of the collision problem this gives the sources of the two channels that a
+    quadratic band leaves empty [ST MT, 'Bulk and rotational viscosities']:
+        bulk      sigma / k_B T = -lambda_T T [x^4]_perp,        lambda_T = -4 m^2 beta_4,
+        rotation  sigma_R / k_B T = a_l T^{l/2 - 1} x^l sin l theta,   a_l = (l/2) beta_l (2m)^{l/2}
+    (sigma_R = -(1/2) d_theta eps, the source of the stress Pi_[xy] of definition D1 [ST SM Sec. antisym]).  For the
+    nearest-neighbour ferromagnets lambda_T JS = 1/16, 1/12, 1/24 (square, honeycomb, triangular) [MT Eq. (zetaB)].
+    Returns dict(E0, m, beta4, lambda_T, mass_anisotropy, harmonics {l: (beta_l, theta_l)}, rotation {l: a_l},
+    rotation_l: the lowest l in (4, 6) present (None if neither))."""
+    E0 = float(lowest_band_energy(model, np.zeros((1, 2)))[0])
+    ks = k_max * np.arange(1, n_k + 1) / n_k
+    th = 2 * np.pi * np.arange(n_theta) / n_theta
+    kv = ks[:, None, None] * np.stack([np.cos(th), np.sin(th)], -1)[None]
+    E = lowest_band_energy(model, kv) - E0                                  # (n_k, n_theta)
+    Fh = np.fft.fft(E, axis=1) / n_theta                                    # E = sum_l F_l(k) e^{i l theta}
+
+    def fit(f, l):
+        pw = np.arange(max(l, 2) if l % 2 == 0 else l, max_power + 1, 2)
+        M = (ks[:, None] / k_max) ** pw[None, :]
+        c = np.linalg.lstsq(M.astype(complex), np.asarray(f, complex), rcond=None)[0] / k_max ** pw
+        return c
+    c0 = fit(Fh[:, 0].real, 0).real
+    c2, b4 = c0[0], c0[1]
+    m = 1.0 / (2.0 * c2)
+    harm = {}
+    for l in (2, 3, 4, 5, 6):
+        c = fit(Fh[:, l], l)[0]
+        harm[l] = (2.0 * abs(c), -np.angle(c) / l)
+    rot = {l: 0.5 * l * harm[l][0] * (2 * m) ** (0.5 * l) for l in (4, 6)}
+    tiny = 1e-9 * c2
+    rl = next((l for l in (4, 6) if harm[l][0] * k_max ** (l - 2) > tiny), None)
+    return dict(E0=E0, m=m, beta4=b4, lambda_T=-4.0 * m ** 2 * b4, mass_anisotropy=harm[2][0] / c2,
+                harmonics=harm, rotation=rot, rotation_l=rl)
+
+
+def collisional_viscosities(model, T, kappa_z, S, mu=0.0, channels=("shear", "bulk", "rotation"), expansion=None,
+                            eta0_over_T=None, grid=None, cache=None):
+    """
+    Shear, bulk and rotational viscosities of the magnon gas of a number-conserving model from two-magnon collisions
+    (universal Born amplitude of the lowest band [ST MT Eq. (M)]), in the Galerkin solution of each channel:
+        eta   = eta_0 F_eta(z, zeta),
+        zeta_B = (lambda_T T)^2 eta_0 F_zeta(z, zeta),
+        eta_R = (a_l T^{l/2-1})^2 eta_0 F_l(z, zeta)       (l = 4 square, 6 hexagonal; band_expansion),
+    eta_0 = 2 hbar^3 k_B T / m g^2 (universal_parameters, or eta0_over_T * T), z = e^{-(E_0 - mu)/k_B T} (E_0: band
+    minimum at Gamma, including field and anisotropy), zeta = k_B T / 2 S kappa_z.  On the honeycomb lattice this is
+    lambda_T T = t/12 and a_6 T^2 = t^2 [1/120 - (D/J)^2] of [ST MT Eqs. (zetaB), (etaR)]; on the square lattice
+    a_4 T = t/24.  grid: Galerkin quadrature (n_radial, n_angle, x_max); cache: a dict reused between calls
+    (keys (z, l)).  Returns a dict with T, z, zeta, eta0 and, per channel, F_eta/eta, F_zeta/zeta_B, l_R/F_R/eta_R."""
+    ex = expansion if expansion is not None else band_expansion(model)
+    if eta0_over_T is None:
+        eta0_over_T = universal_parameters(model, kappa_z, S)["eta0_over_T"]
+    grid = dict(n_radial=32, n_angle=48) if grid is None else dict(grid)
+    cache = {} if cache is None else cache
+    z = float(np.exp(-(ex["E0"] - mu) / T))
+    zeta = T / (2.0 * S * kappa_z)
+    e0 = eta0_over_T * T
+
+    def gal(l):
+        key = (round(z, 15), l, tuple(sorted(grid.items())))
+        if key not in cache:
+            g = dict(grid)
+            if l == 6:
+                g.setdefault("x_max", 8.0)                 # x^12 sources: a longer radial range
+            cache[key] = MagnonGalerkin(z, l=l, **g)
+        return cache[key]
+    out = dict(T=T, z=z, zeta=zeta, eta0=e0)
+    if "shear" in channels:
+        F = gal(2).F(zeta)
+        out.update(F_eta=F, eta=e0 * F)
+    if "bulk" in channels:
+        F = gal(0).F(zeta)
+        out.update(F_zeta=F, zeta_B=(ex["lambda_T"] * T) ** 2 * e0 * F)
+    if "rotation" in channels and ex["rotation_l"] is not None:
+        l = ex["rotation_l"]
+        F = gal(l).F(zeta)
+        out.update(l_R=l, F_R=F, eta_R=(ex["rotation"][l] * T ** (0.5 * l - 1)) ** 2 * e0 * F)
+    return out
+
+
+def bulk_viscosity(T, J, S, kappa_z, lam_L, B=0.0, c_L=1.0, a=1.0, mu=0.0, **grid):
+    """zeta_B(T, B) = (lambda_L t)^2 eta_0 F_zeta(z, zeta), t = k_B T / JS   [ST MT Eq. (zetaB), SM Sec. Bulk];
+    lam_L from LAMBDA_L.  Returns (zeta_B, F_zeta, z, zeta)."""
+    z = fugacity(T, S, kappa_z, B, mu)
+    zeta = T / (2 * S * kappa_z)
+    F = MagnonGalerkin(z, l=0, **grid).F(zeta)
+    return (lam_L * T / (J * S)) ** 2 * eta0(T, J, S, kappa_z, c_L, a) * F, F, z, zeta
+
+
+def rotational_viscosity_square(T, J, S, kappa_z, B=0.0, a=1.0, mu=0.0, **grid):
+    """eta_R = (t/24)^2 eta_0 F_4(z, zeta), c_L = 1   [ST SM Sec. 'Rotational viscosity of the square lattice']."""
+    z, zeta = fugacity(T, S, kappa_z, B, mu), T / (2 * S * kappa_z)
+    F = MagnonGalerkin(z, l=4, **grid).F(zeta)
+    return (T / (J * S) / 24) ** 2 * eta0(T, J, S, kappa_z, 1.0, a) * F, F, z, zeta
+
+
+def rotational_viscosity_honeycomb(T, J, S, kappa_z, D, B=0.0, a=1.0, mu=0.0, **grid):
+    """eta_R = t^4 [1/120 - (D/J)^2]^2 eta_0 F_6(z, zeta), c_L = 4/9   [ST MT Eq. (etaR), SM Sec. antisym]."""
+    z, zeta = fugacity(T, S, kappa_z, B, mu), T / (2 * S * kappa_z)
+    g = dict(grid); g.setdefault("x_max", 8.0)
+    F = MagnonGalerkin(z, l=6, **g).F(zeta)
+    t = T / (J * S)
+    return t ** 4 * (1 / 120 - (D / J) ** 2) ** 2 * eta0(T, J, S, kappa_z, C_L["honeycomb"], a) * F, F, z, zeta
 
 
 # ============================================================================ 5. honeycomb closed forms
@@ -622,3 +858,23 @@ def eta_H_skew_honeycomb(T, J, S, D, kappa_z, skew=None):
         g0 = np.interp(zeta, SKEW_TABLE["zeta"], SKEW_TABLE["g0"])
         g1 = np.interp(zeta, SKEW_TABLE["zeta"], SKEW_TABLE["g1"])
     return -0.25 * (D / (J * S)) * t ** 3 * eta0(T, J, S, kappa_z, C_L["honeycomb"]) * (g0 + kappa_z / J * g1)
+
+
+# ============================================================================ 6. kagome and general low-band forms
+def eta_H_intrinsic_lowband(T, m, omega, power, z):
+    """Intrinsic Hall viscosity of a dilute gas in a band eps = Delta + k^2/2m with Berry curvature
+    Omega = omega k^power near Gamma (C_3 or C_4 symmetric):  eta_H = -hbar I / 4 [ST SM Sec. odd viscosity],
+        I = int d^2k/(2pi)^2 n_B Omega k^2 = omega (2 m T)^s Gamma(s) Li_s(z) / (4 pi),   s = power/2 + 2.
+    Honeycomb: power 4 (Li_4, t^4); kagome: power 2 (Li_3, t^3)."""
+    from scipy.special import gamma
+    s = 0.5 * power + 2.0
+    I = omega * (2.0 * m * T) ** s * gamma(s) * polylog(s, z) / (4.0 * np.pi)
+    return -0.25 * I
+
+
+def eta_H_intrinsic_kagome(T, J, S, D, z, a=1.0):
+    """eta_H^(0) = -eta^A(0) = -(1 / 36 sqrt3 pi) (hbar/a^2) (D/J) t^3 Li_3(z)   [ST MT, SM Sec. Kagome],
+    from Omega_1 = (2 / 9 sqrt3) (D/J) a^2 (ka)^2 and eps_1 = Delta + JS (ka)^2 (a: nearest-neighbour distance;
+    D: the DMI of [ST], for which the Chern numbers are (+1, 0, -1) at D > 0)."""
+    t = T / (J * S)
+    return -1.0 / (36 * np.sqrt(3) * np.pi) / a ** 2 * (D / J) * t ** 3 * polylog(3, z)

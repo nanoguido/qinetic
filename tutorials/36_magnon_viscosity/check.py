@@ -24,7 +24,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, ROOT, inputs  # noqa: E402
+from checks import Report, ROOT, inputs, results_folder, load  # noqa: E402
 
 from qinetic.engines import viscosity as V                    # noqa: E402
 from qinetic.engines.kinetic import QKTGrid                   # noqa: E402
@@ -172,6 +172,31 @@ gf = QKTGrid(C.model_from_config(cf), N=600, shift=0.5)
 for T, ref in ((0.05, -3.237e-06), (0.12, -5.441e-05), (0.3, -2.212e-03), (1.0, -1.274e-01)):
     r.close(f"thermal Berry weight C(t = {T})", V.berry_thermal_weight(gf, T), ref, rtol=1e-3,
             source="paper/checks/ferreiros_C.py")
+
+# ------------------------------------------------------------------ 8. `qkt run` ([viscosity]) against the Python API
+out = results_folder("tutorial_36")
+if os.path.isfile(os.path.join(out, "viscosity.json")):
+    run = load(out, "viscosity.json")
+    vc = cfg["viscosity"]
+    gq = dict(n_radial=vc["n_radial"], n_angle=vc["n_angle"])                # the Galerkin grid of the run
+    for row in run["rows"]:
+        T = row["T"]
+        r.close(f"qkt run: shear eta, T = {T}", row["eta"], V.shear_viscosity(T, J, S, kz, B, 4 / 9, **gq)[0],
+                rtol=1e-6, source="V.shear_viscosity")
+        r.close(f"qkt run: bulk zeta_B, T = {T}", row["zeta_B"],
+                V.bulk_viscosity(T, J, S, kz, V.LAMBDA_L["honeycomb"], B, 4 / 9, **gq)[0], rtol=1e-6,
+                source="V.bulk_viscosity, lambda_L = 1/12")
+        r.close(f"qkt run: rotational eta_R, T = {T}", row["eta_R"],
+                V.rotational_viscosity_honeycomb(T, J, S, kz, D, B, **gq)[0], rtol=1e-6,
+                source="V.rotational_viscosity_honeycomb")
+        r.close(f"qkt run: intrinsic eta_H, T = {T}", row["intrinsic_eta_H"],
+                V.isotropic_coefficients(V.intrinsic_tensor(g, T))["eta_H"], rtol=1e-10, source="V.intrinsic_tensor")
+    r.close("qkt run: RTA eta / tau, T = 0.02", next(x for x in run["rows"] if x["T"] == 0.02)["rta_eta"],
+            V.isotropic_coefficients(eR)["eta"], rtol=1e-10, source="V.rta_tensor")
+    r.equal("qkt run: odd coefficients allowed", " ".join(sorted(run["magnetic_point_group"]["odd"])), "eta_A eta_H",
+            source="magnetic point group")
+else:
+    print(f"no {os.path.join(out, 'viscosity.json')}: run `qkt run` first for the [viscosity] rows")
 
 # ------------------------------------------------------------------ figure
 try:

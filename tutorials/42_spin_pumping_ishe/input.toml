@@ -1,0 +1,28 @@
+# Tutorial 42: spin pumping into a heavy metal and inverse spin Hall detection, ferromagnet and antiferromagnet.
+# The antiferromagnet of this file is an MnF2 stand-in: a square-lattice Neel antiferromagnet (S = 5/2) with the
+# exchange and anisotropy fields of MnF2, H_E = 526 kOe and H_A = 8.2 kOe, i.e. w_E = gamma H_E = 4 J S and
+# w_A = gamma H_A = -K (2S - 1) with gamma = 2.80 GHz/kOe.  Energies in GHz (h x 1 GHz); package convention
+# +J S_i.S_j (J > 0 antiferromagnetic), K (S^z)^2 (K < 0: easy axis).
+# check.py adds the ferromagnets (a driven permalloy film with the Py|Pt data of Mosendz et al., PRL 104, 046601
+# (2010), and a dipolar ferromagnetic film from qinetic.models.dipolar) and the Pt detector.
+
+[model]
+name = "MnF2 stand-in: square-lattice Neel antiferromagnet"
+S = 2.5
+
+[lattice]
+a1 = [1.0, 1.0]                     # two-site (checkerboard) magnetic cell, nearest-neighbour distance 1
+a2 = [1.0, -1.0]
+sites = [[0.0, 0.0], [1.0, 0.0]]
+spins = [1, -1]                     # Neel order along z
+
+[[interaction]]                     # w_E = 4 J S = 1472.8 GHz (H_E = 526 kOe)
+type = "heisenberg"
+J = 147.28
+shell = 1
+
+[anisotropy]
+K = -5.7400                         # w_A = -K (2S - 1) = 22.96 GHz (H_A = 8.2 kOe)
+
+[field]
+Bz = 28.0                           # 10 kOe along the easy axis (gamma B = 28 GHz): splits the two modes

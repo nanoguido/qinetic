@@ -434,6 +434,96 @@ DC photocurrents and absorption.
 | `observables` | list | `["spin"]` |  |  |
 | `N` | any | `120` |  |  |
 
+## `[viscosity]`
+
+Viscosity tensor of the quasiparticle gas (engines/viscosity.py; Saez and Troncoso, in preparation): lattice relaxation-time and intrinsic (Hall) tensors at every temperature of [calculation]; for ferromagnets with an easy axis also the shear, bulk and rotational viscosities from two-magnon collisions. Writes viscosity.json/.csv/.png.
+
+| key | type | default | unit | meaning |
+|---|---|---|---|---|
+| `kappa_z` | number |  | energy (`"meV"`, `"K"`, `"THz"`) | easy-axis anisotropy of the collisions, -kappa_z (S^z)^2 (default: -K of [anisotropy]) |
+| `S` | number |  |  | spin length (default: [model] S) |
+| `c_L` | number |  |  | eta_0 = c_L J S T / (a^2 kappa_z^2) instead of 2 T / (m g^2) from the band |
+| `J` | number |  | energy (`"meV"`, `"K"`, `"THz"`) | exchange |J| of c_L (default: |J| of the first heisenberg interaction) |
+| `a` | number | `1.0` |  | nearest-neighbour distance of c_L |
+| `tau` | number | `1.0` | time (`"ps"`) | relaxation time of the RTA tensor |
+| `N` | any | `240` |  | k grid of the lattice tensors (N x N or [N1, N2]) |
+| `mu` | number | `0.0` | energy (`"meV"`, `"K"`, `"THz"`) | chemical potential of the quasiparticles |
+| `channels` | list | `["shear", "bulk", "rotation"]` |  | collisional channels: "shear" (l = 2), "bulk" (l = 0), "rotation" (l = 4 or 6) |
+| `collisions` | bool | `true` |  | two-magnon Galerkin solution (number-conserving, kappa_z > 0) |
+| `lattice_tensors` | bool | `true` |  | RTA and intrinsic Kubo tensors of the band structure |
+| `vacuum` | bool | `false` |  | Bogoliubov models: add the zero-point part of the intrinsic bubble |
+| `zeta` | span |  |  | zeta = k_B T / 2 S kappa_z grid of a table F(z, zeta) of every channel |
+| `z` | list | `[0.0]` |  | fugacities of that table (0: dilute limit) |
+| `n_radial` | int | `32` |  | Galerkin radial nodes |
+| `n_angle` | int | `48` |  | Galerkin angles |
+
+## `[bec]`
+
+Bose-Einstein condensation of a pumped magnon gas (analysis/bec.py): band minimum and mass, densities, finite-grid critical density, condensate fraction. Writes bec.json/.png.
+
+| key | type | default | unit | meaning |
+|---|---|---|---|---|
+| `temperatures` | span |  |  | temperatures, code units (default: [calculation] temperatures) |
+| `N` | any | `100` |  | k grid N x N (each k point one state of an N x N torus) |
+| `shift` | number | `0.0` |  | k-grid offset in grid steps |
+| `delta` | list | `[]` |  | E_min - mu values: density n(mu) at each |
+| `mu` | list | `[]` |  | chemical potentials: density at each (mu < E_min) |
+| `density` | list | `[]` |  | total densities: mu, condensate and thermal parts |
+| `JzS` | number |  |  | periodic ferromagnetic stacking 2 JzS (1 - cos k_z c): a 3D gas (per volume) |
+| `Nz` | int |  |  | k_z points of the stacking (default N) |
+| `c` | number | `1.0` |  | interlayer distance of the stacking |
+| `critical_temperature` | bool | `false` |  | finite-grid T_c at every density |
+| `josephson` | any |  |  | sub-table [bec.josephson] |
+
+## `[bec.josephson]`
+
+Two magnon condensates through a weak link cut from the model along a1 (analysis/bec.py, Smerzi et al. 1997): two-mode parameters, Lambda, plasma frequency, critical current, self-trapping threshold, two-mode dynamics, ac Josephson frequency of a field step.
+
+| key | type | default | unit | meaning |
+|---|---|---|---|---|
+| `n_left` | int | `10` |  | cells of the left block |
+| `n_right` | int |  |  | cells of the right block (default n_left) |
+| `link` | number | `0.02` |  | factor of the bonds across the link |
+| `U` | number |  | energy (`"meV"`, `"K"`, `"THz"`) | on-site magnon interaction (default 2 K of [anisotropy], Hartree) |
+| `Lambda` | number | `2.0` |  | Smerzi's U N_T / 2K (sets N_T) |
+| `NT` | number |  |  | total magnon number (instead of Lambda) |
+| `z0` | number | `0.1` |  | initial imbalance (N_1 - N_2) / N_T |
+| `phi0` | number | `0.0` |  | initial phase difference, units of pi |
+| `delta_B` | number | `0.0` | energy (`"meV"`, `"K"`, `"THz"`) | field step on the right block: ac Josephson frequency |
+| `periods` | number | `8.0` |  | time window in plasma periods |
+| `points` | int | `2000` |  | time points |
+
+## `[collisions]`
+
+Collisions between the magnons and a partner species (engines/interspecies.py): rates of carrier states, linearized collision operator and magnon drag. Ferromagnets and collinear antiferromagnets (Bogoliubov magnons: anomalous and pair processes). Writes collisions.json/.png.
+
+| key | type | default | unit | meaning |
+|---|---|---|---|---|
+| `partner` | str |  |  | the other species. One of `electrons`, `phonons`. |
+| `vertex` | str |  |  | s-d exchange (electrons) or exchange striction (phonons); default from the partner. One of `sd`, `striction`. |
+| `t` | number | `1.0` | energy (`"meV"`, `"K"`, `"THz"`) | electrons: nearest-neighbour hopping (-t) |
+| `mu` | number | `0.0` | energy (`"meV"`, `"K"`, `"THz"`) | electrons: chemical potential |
+| `J_sd` | number | `0.0` | energy (`"meV"`, `"K"`, `"THz"`) | electrons: s-d exchange -J_sd S.s (also the splitting) |
+| `k_L` | number | `0.0` |  | phonons: spring along the bond |
+| `k_T` | number | `0.0` |  | phonons: in-plane spring across the bond |
+| `mass` | number | `1.0` |  | phonons: mass per site |
+| `dJ` | number | `0.0` |  | phonons: exchange striction dJ/dr |
+| `shell` | int | `1` |  | neighbour shell of the partner's bonds |
+| `S` | number |  |  | spin length (default [model] S) |
+| `temperatures` | span |  |  | temperatures of the rates, code units (default [calculation]) |
+| `points` | list | `[]` |  | carrier k points [[kx, ky], ...] of the rates |
+| `band` | int | `0` |  | carrier band of the rates (antiferromagnet: 0 = alpha, S^z = -1; 1 = beta, S^z = +1) |
+| `N_rate` | int | `400` |  | boson k grid of the rates |
+| `sigma_rate` | number | `0.0001` | energy (`"meV"`, `"K"`, `"THz"`) | width of the energy delta of the rates |
+| `sigma` | number | `0.02` | energy (`"meV"`, `"K"`, `"THz"`) | width of the energy delta of the operator |
+| `adaptive` | number |  |  | adaptive width factor (sigma is then its floor) |
+| `drag` | bool | `true` |  | collision operator and coupled-Boltzmann drag |
+| `N` | int | `32` |  | common k grid of the operator |
+| `T_drag` | number |  | temperature (`"K"`) | temperature of the operator (default: the first one) |
+| `tau_A` | number | `10.0` | time (`"ps"`) | intrinsic relaxation time of the carriers |
+| `tau_B` | number | `5.0` | time (`"ps"`) | intrinsic relaxation time of the bosons (0: equilibrium) |
+| `normal_only` | bool | `true` |  | drop umklapp processes (momentum conserved exactly) |
+
 ## `[[experiment]]`
 
 Virtual experiments: type and its parameters (lab units in the key names).
@@ -553,4 +643,3 @@ Common keys: `type`, `N` (k grid). The plain numbers are in the unit named in th
 | `G_s_over_chi` | number |  |  |  |
 | `g_s` | number |  |  |  |
 | `length_mm` | any |  | length |  |
-

@@ -6,7 +6,9 @@
 spin-phonon interaction h·L^z (L^z = q_x p_y − q_y p_x, a magnetic ion's spin coupled to its own rotation) breaks
 time reversal. The bands then acquire Chern numbers and heat flows sideways: the phonon Hall effect, observed in
 Tb₃Ga₅O₁₂. Each phonon also carries an angular momentum l_n(k). Without the Raman term it is odd in k; with it, the
-crystal holds a net phonon angular momentum J in equilibrium.
+crystal holds a net phonon angular momentum J in equilibrium. J is the mechanical angular momentum Σ u × u̇
+(Zhang and Niu 2014, Eq. (1)). With the Raman term the velocity is u̇ = p − A u, so it differs from the canonical
+Σ u × p by h⟨u²⟩ (`definition="canonical"` gives the latter).
 
 **Publications:** Strohm, Rikken and Wyder, PRL **95**, 155901 (2005) (experiment); Zhang, Ren, Wang and Li, PRL
 **105**, 225901 (2010) (Chern numbers); Zhang and Niu, PRL **112**, 085503 (2014) (angular momentum).
@@ -42,7 +44,8 @@ from qinetic import QKTGrid, analysis as AN
 g = QKTGrid(model, N=48, shift=0.37)
 r = AN.phonon_angular_momentum(g, T=0.5)
 r["l"]        # angular momentum of every band at every k (units of hbar)
-r["J"]        # equilibrium angular momentum per cell: thermal + zero-point
+r["J"]        # equilibrium angular momentum per cell: thermal + zero-point (mechanical, u x du/dt)
+AN.phonon_angular_momentum(g, T=0.5, definition="canonical")["J"]      # u x p
 ```
 
 ## Comparison (`check.py`)
@@ -52,6 +55,7 @@ r["J"]        # equilibrium angular momentum per cell: thermal + zero-point
 | Chern numbers | an independent calculation in check.py from the classical equations of motion q̈ + 2A q̇ + D q = 0 |
 | κ_xy | full kinetic response = Matsumoto–Murakami band formula |
 | J | zero at h = 0, odd in h |
+| J at h = 0.1, T = 0.5: mechanical +0.1101, canonical −0.6386 | equal to the equations of motion: l_n = 2ω Re(q_n* × q̇_n) per quantum |
 
 ## Try next
 

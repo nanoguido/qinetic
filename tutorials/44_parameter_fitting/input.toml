@@ -1,0 +1,39 @@
+# Tutorial 44: parameter fitting.  The "true" model that generates the synthetic data of check.py: the Neel
+# honeycomb antiferromagnet of examples/afm_honeycomb.toml in a field along the moments (Bz = 0.2 splits the two
+# branches and switches on the thermal Hall effect).  check.py fits J, D, K and B back from noisy data:
+# an INS dispersion omega(k) along Gamma-M-K-Gamma and kappa_xy(T).
+# Energies in units of J, temperatures in J/k_B, lengths in the nearest-neighbour distance.
+
+[model]
+name = "Neel AFM, honeycomb, in a field"
+S = 1.0
+quantum_anisotropy = true
+
+[lattice]
+a1 = [1.7320508075688772, 0.0]
+a2 = [0.8660254037844386, 1.5]
+sites = [[0.0, 0.0], [0.0, -1.0]]
+names = ["A", "B"]
+spins = [1, -1]
+
+[[interaction]]                    # J S_i.S_j, nearest neighbours
+type = "heisenberg"
+J = 1.0
+shell = 1
+
+[[interaction]]                    # D nu_ij z.(S_i x S_j), next-nearest neighbours
+type = "dmi"
+D = 0.3
+shell = 2
+
+[anisotropy]
+K = -0.1                           # easy axis
+
+[field]
+Bz = 0.2
+
+[calculation]
+temperatures = [0.3, 0.5, 0.8, 1.2, 1.6, 2.0]   # the kappa_xy(T) data set
+
+[output]
+folder = "results/tutorial_44"

@@ -11,6 +11,46 @@
   `Statistics` objects (Bose, Fermi) with analytic derivatives instead of finite differences; any charge of the model
   is an observable (`"number"`, `"charge"`, ...); explicit grid cache. A Hamiltonian override (`model["H"] = f`) now
   drives the velocities too (they came from the stale Bloch table).
+* Microscopic lifetimes (`engines.lifetimes`): Gilbert damping (1/tau = 2 alpha E (|u|^2+|v|^2), exchange-enhanced in
+  antiferromagnets), Callaway normal processes, Bogoliubov magnons in grid states and impurity rates, thermal
+  symmetrization for inelastic channels. `responses.linear` / `second_order(..., tau=...)` accept a mode-resolved
+  tau_n(k) (array, callable or Lifetimes); tau=None or a constant tau give exactly the previous results; tutorial 47.
+* Phonon lifetimes (`engines.phonon_scattering`) as channels of `engines.lifetimes`: Tamura mass disorder, Casimir
+  boundary scattering with specularity, three-phonon normal/umklapp scattering from cubic force constants (symmetric
+  collision matrix); lattice thermal conductivity from the RTA, the Callaway model and the full Boltzmann equation;
+  tutorial 47.
+* Electron-phonon scattering (`engines.electron_phonon`): SSH bond-stretching and deformation-potential vertices for
+  lattice electrons and lattice or continuum phonons; quasi-elastic Fermi-surface channel for `Lifetimes` and a fully
+  inelastic operator on energy shells (detailed balance); Allen's alpha^2F, alpha^2_trF and lambda_tr; Bloch-Grüneisen
+  resistivity of 2D metals (T^4 below T_BG, 2 pi lambda_tr T above), full Boltzmann vs RTA; tutorial 47.
+* Impurity scattering and microscopic lifetimes (`engines.lifetimes`, `engines.impurity`): Born rates with Bloch form
+  factors for point impurities, white noise and impurity clusters; transport times from the linearized Boltzmann
+  equation; a channel API (rates, Matthiessen sum, full operator) for later electron, magnon and phonon channels;
+  k-dependent tau on QKT grids. Extrinsic anomalous Hall of fermions and magnons: side jump, anomalous distribution,
+  third- and fourth-order skew scattering, checked against Sinitsyn et al., PRB 75, 045315 (2007); tutorial 46.
+* Magnon-magnon interactions (`engines.magnon_interactions`): self-consistent Hartree-Fock (quartic Holstein-Primakoff,
+  order 1/S) at finite T (Oguchi Z_c, Dyson T^{5/2} softening), four-magnon Born relaxation rate of ferromagnets, cubic
+  vertex and spontaneous three-magnon decay of the 120-degree triangular AFM (Chernyshev-Zhitomirsky 2009); tutorial 39.
+* Non-collinear magnons (`models.spins.spiral`, `models.spins.textures`): single-q spirals in the rotating frame
+  (Toth-Lake), optimal Q, laboratory branches omega(k +- Q); skyrmion crystals in supercells, skyrmion number, magnon
+  Chern numbers and kappa_xy; tutorial 40.
+* Magnetic dipole-dipole interaction in LSWT (`models.dipolar`): Ewald-summed tensors in 3D and for films of any
+  number of layers; closed forms of Kittel, Herring-Kittel, Damon-Eshbach and Kalinikos-Slavin; backward-volume minima
+  +-k_min and pocket masses; YIG in lattice form; tutorial 41.
+* Magnon BEC: antiferromagnets with two spin-split branches and their own chemical potentials; gases in k windows for
+  the pockets of dipolar films and how degenerate minima share the condensate. Fixed: `weak_link_chain` accepts
+  collinear ferromagnets in BdG form, so `qkt run` with [bec.josephson] works for film models.
+* Spin pumping and inverse spin Hall effect (`experiments.spin_pumping`): Tserkovnyak-Brataas-Bauer pumping, Gilbert
+  damping enhancement, ISHE voltage (Mosendz et al.), pumping from LSWT modes of ferro- and antiferromagnets (Cheng et
+  al. 2014); tutorial 42.
+* Shift and injection photocurrents of fermions in 1-3D (`engines.photogalvanic`; Sipe-Shkrebtii with the
+  tight-binding sum rule including d2H), circular photogalvanic tensor and its Weyl quantum; tutorial 43.
+* Parameter fitting (`analysis.fitting`): least squares of input parameters to INS dispersions and kappa_xy(T), error
+  bars and correlations from the Jacobian; tutorial 44.
+* Imports from first principles (`inputs.wannier90`, `inputs.phonopy`): Wannier90 hr.dat/centres/win and phonopy
+  force constants into models; tutorial 45.
+* Changed: `analysis.phonon_angular_momentum` uses the mechanical angular momentum sum u x du/dt (Zhang-Niu 2014, Eq. 1)
+  by default; `definition="canonical"` gives q x pi (they differ by h<q^2> with the Raman term).
 * Collisions between species (`engines.interspecies`, `models.vertices`): Fermi golden rule on k grids with on-shell
   statistical factors and fixed or adaptive (Yates et al. 2007) Gaussian broadening; mode-resolved rates of both
   species; the linearized two-species collision operator (symmetric, positive semidefinite, conserving number, spin and

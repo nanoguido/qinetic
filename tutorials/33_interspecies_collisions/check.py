@@ -273,6 +273,26 @@ S_drag = L[iC, 0, iM, 0] / (T_GRID * L[iC, 0, iC, 0])
 print(f"magnon-drag thermopower S_drag = {S_drag:.3e} k_B/e (grid {N_GRID}^2, T = {T_GRID}); "
       f"operator and drag: {time.time() - t0:.1f} s")
 
+# ------------------------------------------------------------------ (5) `qkt run` ([collisions]) against the API
+if os.path.isfile(os.path.join(out, "collisions.json")):
+    from checks import load
+    run = load(out, "collisions.json")
+    pc = cfg["collisions"]
+    k_run = np.asarray(pc["points"][0], float)
+    for a, T in enumerate(pc["temperatures"]):
+        api = IS.carrier_rate_at(el, k_run, 0, Bm, v_em, T, sigma=pc["sigma_rate"], resolve=SZ,
+                                 adaptive=pc["adaptive"])["total"]
+        r.close(f"qkt run: 1/tau of the up electron, T = {T:g}", run["rates"]["total"][a][0], api, rtol=1e-10,
+                source="IS.carrier_rate_at")
+    r.close("qkt run: k_F of the input vs the exact Fermi point", k_run[0], kF, atol=1e-5, source="arccos")
+    dr = run["drag"]
+    r.close("qkt run: drag L^{e, Q_m}_xx", dr["drag"], L[iC, 0, iM, 0], rtol=1e-8, source="IS.coupled_response")
+    r.close("qkt run: drag weak-coupling closed form", dr["drag_leading_order"], lo, rtol=1e-10,
+            source="IS.drag_leading_order")
+    r.close("qkt run: drag thermopower", dr["drag_thermopower"], S_drag, rtol=1e-8, source="L^{e,Q_m}/(T L^{ee})")
+else:
+    print(f"no {os.path.join(out, 'collisions.json')}: run `qkt run` first for the [collisions] rows")
+
 # ------------------------------------------------------------------ figure
 try:
     import matplotlib

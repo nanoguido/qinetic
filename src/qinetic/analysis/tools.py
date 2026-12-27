@@ -410,22 +410,33 @@ def thouless_pump(grids, bands=None, direction=0):
     return dict(P=Pu, Q=float(Pu[-1] - Pu[0]))
 
 
-def phonon_angular_momentum(g, T=None):
+def phonon_angular_momentum(g, T=None, definition="mechanical"):
     """
-    Phonon angular momentum (Zhang and Niu, PRL 112, 085503 (2014)), units of hbar:
-        l_n(k) = eps_n^dag Lz eps_n,   Lz = sum_i (q_x pi_y - q_y pi_x)_i  (in-plane displacements of every site),
-    with eps_n the para-unitary eigenvector of band n (eps^dag eta eps = 1), i.e. the angular momentum carried by one
-    phonon of band n at k.  Time reversal gives l_n(-k) = -l_n(k).  With T: the equilibrium angular momentum per cell,
+    Phonon angular momentum (Zhang and Niu, PRL 112, 085503 (2014)), units of hbar, for one quantum of band n at k:
+        l_n(k) = eps_n^dag X eps_n,      L = (1/2) Psi^dag X Psi,   Psi = (a, a^dag),
+    with eps_n the para-unitary eigenvector of band n (eps^dag eta eps = 1).
+    definition = 'mechanical' (default; the literature-standard one, J = sum_i u_i x p_i with p = m du/dt):
+        L^z = sum_i (q_x qdot_y - q_y qdot_x)_i,  qdot = pi - A q;  with the Raman term this is
+        q x pi + sum_i h_i (q_x^2 + q_y^2)_i  (models.phonons);
+    definition = 'canonical': L^z = sum_i (q_x pi_y - q_y pi_x)_i, the generator of rotations of the displacements;
+        it differs from the mechanical one by h <q^2> (gauge form of the Raman term), and equals it when h = 0.
+    Time reversal gives l_n(-k) = -l_n(k).  With T: the equilibrium angular momentum per cell,
         J = (1/N) sum_{k n} l_n(k) [n_B(w_n(k)) + 1/2] = J_thermal + J_zero_point,
     nonzero only when time reversal is broken (e.g. the Raman term).
-    Returns dict(l: (..., n_bands), and with T: J, J_thermal, J_zero_point)."""
-    Lz = g.model.get("angular_momentum")
+    Returns dict(l: (..., n_bands), definition, and with T: J, J_thermal, J_zero_point)."""
+    if definition not in ("mechanical", "canonical"):
+        raise ValueError("phonon angular momentum: definition is 'mechanical' or 'canonical'")
+    key = "angular_momentum_mechanical" if definition == "mechanical" else "angular_momentum"
+    Lz = g.model.get(key)
+    if Lz is None and definition == "mechanical" and g.model.get("angular_momentum") is not None \
+            and not np.any(np.asarray(g.model.get("raman") or 0.0, float)):
+        Lz = g.model.get("angular_momentum")             # older models without the Raman term: identical
     if Lz is None:
         raise ValueError("phonon angular momentum: needs a phonon model with in-plane displacements ('xy' or 'xyz')")
     npart = g.d // 2
     u = _unit_columns(g, range(npart))
     l = np.real(np.einsum("...in,ij,...jn->...n", np.conj(u), Lz, u))
-    out = dict(l=l)
+    out = dict(l=l, definition=definition)
     if T is not None:
         w = g.L[..., :npart]
         nb = 1.0 / np.expm1(w / T)

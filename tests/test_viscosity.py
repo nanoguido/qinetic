@@ -213,3 +213,139 @@ def test_skew_scattering_functions(dilute):
     t = T / (J * S)
     closed = -(1 / 9) * D * J * S / kz ** 2 * t ** 4 * (1 + kz / J)
     assert abs(V.eta_H_skew_honeycomb(T, J, S, D, kz, skew=sk) / closed - 1) < 2e-3
+
+
+# ------------------------------------------------------------------ bulk and rotational channels [ST SM Tables Fz, F4, F6]
+def kagome(D=0.1, K=-0.02):
+    cfg = {"model": {"name": "kag", "S": 1.0}, "lattice": {"type": "kagome", "spins": [1, 1, 1]},
+           "interaction": [{"type": "heisenberg", "J": -1.0, "shell": 1}, {"type": "dmi", "D": D, "shell": 1}],
+           "anisotropy": {"K": K}}
+    return C.model_from_config(cfg)
+
+
+def afm(B=0.0, D=0.1, K=-0.02, bdg=False):
+    """Neel honeycomb antiferromagnet of tutorial 03 (Zyuzin and Kovalev, PRL 117, 217203 (2016)) with an easy
+    axis; bdg=True: full Bogoliubov basis instead of the reduced (a_k, b^dag_-k) one."""
+    cfg = {"model": {"name": "afm", "S": 1.0, "bdg": bdg},
+           "lattice": {"a1": [3 ** 0.5, 0.0], "a2": [3 ** 0.5 / 2, 1.5], "sites": [[0, 0], [0, -1.0]], "spins": [1, -1]},
+           "interaction": [{"type": "heisenberg", "J": 1.0, "shell": 1}, {"type": "dmi", "D": D, "shell": 2}],
+           "anisotropy": {"K": K}, "field": {"Bz": B}}
+    return C.model_from_config(cfg)
+
+
+@pytest.mark.parametrize("l, table", [(0, V.SM_F_ZETA), (4, V.SM_F4), (6, V.SM_F6)])
+def test_channel_tables(l, table):
+    """F_zeta, F_4, F_6 of the Galerkin solution against the SM tables (z = 0+ and 0.5), to the rounding of the
+    printed values (half a unit of the last digit) plus 2e-4 (the SM grid agreement, quadrature of 32 x 32 here)."""
+    for iz, z in enumerate(table["z"][:2]):
+        G = V.MagnonGalerkin(z, l=l, n_radial=32, n_angle=32, **({"x_max": 8.0} if l == 6 else {}))
+        for zeta, ref in zip(table["zeta"], table["F"][iz]):
+            dec = 3 if abs(ref) < 10 else 2                                      # decimals printed in the SM
+            assert abs(G.F(zeta) - ref) <= 0.5 * 10.0 ** -dec + 2e-4 * abs(ref), (l, z, zeta, G.F(zeta), ref)
+
+
+def test_bulk_channel_exact_properties():
+    """F_zeta(0+, 0) = 8 (Maxwellian eigenfunction [x^4]_perp = 2 L_2(x^2)); F_zeta(z, zeta) = F_zeta(z, -zeta)
+    (the interference matrix A1 vanishes in the l = 0 channel) [SM Sec. Bulk (a), (b)]; F_4(0+, 0) = 6.857.
+    The exact eigenfunction lies in the Galerkin space, so only the angular quadrature limits F_zeta(0+, 0):
+    8.00093, 8.000005, 8.00001, 8.0000006 with 32, 48, 64, 96 angles (48 used here)."""
+    G = V.MagnonGalerkin(0.0, l=0, n_radial=32, n_angle=48)
+    assert abs(G.F(0.0) - 8.0) < 2e-4
+    assert np.abs(G.A1).max() < 1e-9 * np.abs(G.A0).max()
+    # F(zeta) - F(-zeta) = 4 zeta b.A^-1 A1 A^-1 b + O(A1^2): the quadrature residual of A1 times the condition
+    # number of the Galerkin matrix (with the three bulk extra functions), ~1e-8 relative
+    assert abs(G.F(1.3) / G.F(-1.3) - 1) < 1e-7
+    assert abs(V.MagnonGalerkin(0.0, l=4, n_radial=32, n_angle=32).F(0.0) - 6.857) < 1e-3
+
+
+def test_band_sources():
+    """Bulk source lambda_L t and rotation sources of the lowest band [ST MT Eqs. (zetaB), (etaR); SM]:
+    lambda_L JS = 1/16, 1/12, 1/24 (square, honeycomb, triangular), a_4 T = t/24 (square), honeycomb warping
+    c_6 = 3/2560 - (9/64)(D/J)^2, i.e. a_6 T^2 = t^2 |1/120 - (D/J)^2|."""
+    tri = C.model_from_config({"model": {"name": "tri", "S": 1.0}, "lattice": {"type": "triangular", "spins": [1]},
+                               "interaction": [{"type": "heisenberg", "J": -1.0, "shell": 1}], "anisotropy": {"K": -0.02}})
+    for m, lam in ((square(), 1 / 16), (honeycomb(D=0.0), 1 / 12), (tri, 1 / 24)):
+        assert abs(V.band_expansion(m)["lambda_T"] / lam - 1) < 1e-8
+    ex = V.band_expansion(square())
+    assert ex["rotation_l"] == 4 and abs(ex["rotation"][4] - 1 / 24) < 1e-9
+    for D in (0.0, 0.05, 0.1):
+        ex = V.band_expansion(honeycomb(D=D))
+        assert ex["rotation_l"] == 6
+        assert abs(ex["harmonics"][6][0] - abs(3 / 2560 - 9 / 64 * D ** 2)) < 1e-9
+        assert abs(ex["rotation"][6] - abs(1 / 120 - D ** 2)) < 1e-8
+
+
+def test_collisional_viscosities_honeycomb():
+    """The model route (band expansion + Galerkin) against the closed-form functions of the honeycomb lattice."""
+    T, kz, D = 0.03, 0.02, 0.1
+    grid = dict(n_radial=24, n_angle=32)
+    cv = V.collisional_viscosities(honeycomb(D=D), T, kz, 1.0, grid=grid)
+    assert abs(cv["eta"] / V.shear_viscosity(T, 1.0, 1.0, kz, c_L=4 / 9, **grid)[0] - 1) < 1e-6
+    assert abs(cv["zeta_B"] / V.bulk_viscosity(T, 1.0, 1.0, kz, 1 / 12, c_L=4 / 9, **grid)[0] - 1) < 1e-6
+    assert abs(cv["eta_R"] / V.rotational_viscosity_honeycomb(T, 1.0, 1.0, kz, D, **grid)[0] - 1) < 1e-6
+    # dilute contact limit: zeta_B / eta = t^2 / 18, eta_R / eta = 0.0129 t^4 [1 - 120 (D/J)^2]^2  [SM]
+    Gb, Gs, G6 = (V.MagnonGalerkin(0.0, l=l, n_radial=32, n_angle=32) for l in (0, 2, 6))
+    assert abs((1 / 12) ** 2 * Gb.F(0) / Gs.F(0) - 1 / 18) < 1e-5
+    assert abs((1 / 120) ** 2 * G6.F(0) / Gs.F(0) - 0.0129) < 1e-4
+
+
+# ------------------------------------------------------------------ kagome intrinsic Hall viscosity
+def test_kagome_intrinsic():
+    """Kagome ferromagnet: Omega_1 = (2/9sqrt3)(D/J) k^2 near Gamma and eta_H^(0) = -(1/36sqrt3 pi)(D/J) t^3 Li_3(z)
+    [ST MT, SM Sec. Kagome], tested at small D (the corrections are O(D^2) and O(t)); D_ms = -D_package (Chern
+    numbers (+1, 0, -1) for D_ms > 0)."""
+    from qinetic.engines.kinetic import band_curvature
+    D = 0.02
+    g = QKTGrid(kagome(D=D), N=600)
+    Om, k = band_curvature(g)[..., 0], V.folded_k(g)
+    kk = np.sum(k ** 2, -1)
+    sel = (kk > 1e-6) & (kk < 0.0025)
+    assert abs(np.mean(Om[sel] / kk[sel]) / (-2 / (9 * 3 ** 0.5) * D) - 1) < 3e-3
+    r = []
+    for T in (0.0025, 0.005):
+        ek = V.intrinsic_tensor(g, T)
+        c = V.isotropic_coefficients(ek)
+        assert np.max(np.abs(ek - V.intrinsic_tensor_berry(g, T))) < 1e-10 * np.max(np.abs(ek))
+        assert abs(c["eta_A"] + c["eta_H"]) < 1e-12 * abs(c["eta_H"])
+        r.append(c["eta_H"] / V.eta_H_intrinsic_kagome(T, 1.0, 1.0, -D, np.exp(-0.02 / T)))
+    assert abs(2 * r[0] - r[1] - 1) < 3e-3                                   # linear extrapolation t -> 0
+
+
+# ------------------------------------------------------------------ Bogoliubov (antiferromagnet) stress vertex
+def test_afm_bases_and_symmetry():
+    """Neel AFM: reduced and full BdG bases give the same RTA and intrinsic tensors; PT forbids eta_H at B = 0; a
+    field (PT broken) gives an eta_H odd in B, equal to the Berry-curvature form."""
+    T = 0.1
+    out = {}
+    for B in (0.0, 0.05, -0.05):
+        ga, gb = QKTGrid(afm(B), N=120), QKTGrid(afm(B, bdg=True), N=120)
+        ra, rb = V.rta_tensor(ga, T, 1.0), V.rta_tensor(gb, T, 1.0)
+        assert np.max(np.abs(ra - rb)) < 1e-8 * np.max(np.abs(ra))
+        ia, ib = V.intrinsic_tensor(ga, T), V.intrinsic_tensor(gb, T)
+        out[B] = V.isotropic_coefficients(ia)["eta_H"]
+        assert np.max(np.abs(ia - ib)) < 1e-8 * max(np.max(np.abs(ia)), 1e-30) + 1e-20
+        assert np.max(np.abs(ia - V.intrinsic_tensor_berry(ga, T))) < 1e-8 * max(np.max(np.abs(ia)), 1e-30) + 1e-20
+    assert abs(out[0.0]) < 1e-12 * abs(out[0.05])
+    assert abs(out[0.05] + out[-0.05]) < 1e-10 * abs(out[0.05]) and abs(out[0.05]) > 0
+
+
+def test_afm_rta_against_physical_bands():
+    """RTA of the reduced Bogoliubov basis = the sum over the two physical magnon branches E_alpha(k), E_beta(k)
+    with finite-difference velocities (no para-unitary algebra), shear component eta_xyxy."""
+    T, tau, h = 0.1, 1.0, 1e-5
+    m = afm(0.03)
+    g = QKTGrid(m, N=120)
+    k = V.folded_k(g).reshape(-1, 2)
+
+    def branches(kk):
+        K = np.einsum("ij,...jk->...ik", np.asarray(m.species.metric, float), m.H(kk))
+        L = np.sort(np.linalg.eigvals(K).real, -1)
+        Lm = np.sort(np.linalg.eigvals(np.einsum("ij,...jk->...ik", np.asarray(m.species.metric, float),
+                                                 m.H(-kk))).real, -1)
+        return np.stack([L[..., -1], -Lm[..., 0]], -1)                      # alpha at k, beta at k
+    E = branches(k)
+    vx = (branches(k + [h, 0]) - branches(k - [h, 0])) / (2 * h)
+    n = 1 / np.expm1(E / T)
+    ref = tau / T * np.sum(n * (1 + n) * (vx * k[:, 1:2]) ** 2) * g.meas
+    got = V.rta_tensor(g, T, tau, project_conserved=False)[0, 1, 0, 1]
+    assert abs(got / ref - 1) < 1e-6

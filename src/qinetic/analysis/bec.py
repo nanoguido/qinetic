@@ -88,6 +88,19 @@ exchange gives no interaction between magnons of a uniform condensate (uniform p
 ferromagnet is exact); its quartic terms are of order |grad psi|^2 |psi|^2 and are neglected (dilute condensate,
 |psi_i|^2 << 2S).  lattice_gp integrates the discrete Gross-Pitaevskii equation on the whole lattice,
 i dpsi_i/dt = sum_j H_ij psi_j + U |psi_i|^2 psi_i, to test the two-mode reduction.
+
+3. ANTIFERROMAGNETS: SPIN-SPLIT BRANCHES (SpinResolvedGas)
+----------------------------------------------------------
+A collinear antiferromagnet has two magnon branches of spin -1 and +1 (split by a field along the axis); both are
+conserved by the quadratic Hamiltonian, so each has its own chemical potential (mu_-, mu_+; spin accumulation
+mu_s = (mu_+ - mu_-)/2) and condenses on its own.  Closed forms of the Neel square lattice: neel_square_energies,
+neel_gap (antiferromagnetic resonance and spin-flop field), neel_mass.
+
+4. TWO DEGENERATE MINIMA (+-k_min of dipolar films)
+---------------------------------------------------
+MagnonGas.window counts the states of a k window around low-lying pockets (the backward-volume minima of a film sit
+at k_min << zone size); condensate_distribution shows how the condensate is shared between the minima (equally for
+the ideal gas); contact_coefficients and two_condensate_split decide it with a contact interaction (section 4 below).
 """
 from dataclasses import dataclass
 
@@ -155,13 +168,46 @@ class MagnonGas:
             weight = weight / (int(Nz) * c)                              # int dk_z / 2 pi over 2 pi / c
         self.model, self.N1, self.N2, self.Nz = model, N1, N2, int(Nz)
         self.dim = 2 if perpendicular is None else 3
-        self.E = E.ravel()                                               # every single-particle state once
+        kst = np.repeat(k.reshape(N1 * N2, 2), E.shape[1] * (int(Nz) if perpendicular is not None else 1), axis=0)
+        self._set_states(E.ravel(), weight, degen_tol, kst)
+
+    def _set_states(self, E, weight, degen_tol=1e-9, k=None):
+        self.E = np.asarray(E, float)                                    # every single-particle state once
         self.weight = weight                                             # density carried by one occupied state
+        self.k = k                                                       # in-plane k of every state (or None)
         if self.E.min() < -1e-12:
             raise ValueError(f"negative magnon energy {self.E.min():.3e}: the order is unstable")
         self.E0 = float(self.E.min())
         self.lowest = self.E - self.E0 < degen_tol
         self.g = int(np.sum(self.lowest))                                # number of condensate modes on the grid
+
+    @classmethod
+    def from_states(cls, E, weight, model=None, dim=2, degen_tol=1e-9, k=None):
+        """A gas of the given single-particle states (energies E, one state each, every one carrying the density
+        `weight` when occupied once), e.g. one spin branch of an antiferromagnet or a k window."""
+        self = cls.__new__(cls)
+        self.model, self.N1, self.N2, self.Nz, self.dim = model, None, None, 1, dim
+        self._set_states(np.ravel(E), weight, degen_tol, k)
+        return self
+
+    @classmethod
+    def window(cls, model, kx, ky, N=(64, 64), bands=None, degen_tol=1e-9):
+        """Gas of the states inside the k window kx = (kx0, kx1), ky = (ky0, ky1) (Cartesian, model units) on an
+        N[0] x N[1] grid of cell centres: the low-energy pockets of a model whose minima lie at small k compared with
+        its zone (e.g. the backward-volume minima +-k_min of a dipolar film).  Only these states are counted, so the
+        densities are those of the pockets (valid when the occupation outside the window is negligible or treated
+        separately).  bands: number of lowest bands kept (default all)."""
+        N1, N2 = (int(N), int(N)) if np.ndim(N) == 0 else (int(N[0]), int(N[1]))
+        ux = kx[0] + (np.arange(N1) + 0.5) * (kx[1] - kx[0]) / N1
+        uy = ky[0] + (np.arange(N2) + 0.5) * (ky[1] - ky[0]) / N2
+        K = np.stack(np.meshgrid(ux, uy, indexing="ij"), -1).reshape(-1, 2)
+        E = physical_energies(model, K)
+        if bands is not None:
+            E = E[:, :int(bands)]
+        w = (kx[1] - kx[0]) * (ky[1] - ky[0]) / (N1 * N2) / (2 * np.pi) ** 2
+        gas = cls.from_states(E.ravel(), w, model, 2, degen_tol, np.repeat(K, E.shape[1], axis=0))
+        gas.N1, gas.N2 = N1, N2
+        return gas
 
     # ---------------------------------------------------------------- densities
     def _check_mu(self, mu):
@@ -213,6 +259,18 @@ class MagnonGas:
     def critical_temperature(self, n, Tlo=1e-3, Thi=10.0):
         """T at which the finite-grid critical density equals n (3D: converges to T_c as N grows)."""
         return brentq(lambda T: self.critical_density(T) - n, Tlo, Thi, xtol=1e-13)
+
+    def condensate_distribution(self, n, T, rel=1e-3):
+        """Where the magnons of total density n sit: the most occupied states, a list of dict(k, E, n) (n: density in
+        that state) for the states holding more than rel x the largest occupation, sorted by occupation.  For
+        degenerate minima (+-k_min) the non-interacting gas shares the condensate equally between them; a splitting
+        delta of the minima moves it into the lower one (ratio of Bose factors); two_condensate_split adds the
+        interactions between the two condensates."""
+        self.solve_mu(n, T)
+        occ = bose_occupation(self.E - self.E0, -self.last_delta, T) * self.weight
+        sel = np.argsort(-occ)
+        sel = sel[occ[sel] > rel * occ[sel[0]]]
+        return [dict(k=None if self.k is None else self.k[i], E=float(self.E[i]), n=float(occ[i])) for i in sel]
 
 
 # ----------------------------------------------------------------- band minimum and effective mass
@@ -466,13 +524,23 @@ def weak_link_chain(model, n_left, n_right, link=0.1, offset_right=0.0):
     energy, so the outer ends and the scaled link bonds lose exactly what they miss (the uniform state of an isolated
     block keeps the bulk k = 0 energy; exact for Heisenberg exchange plus out-of-plane DMI, whose hopping is
     imaginary).  offset_right: extra on-site energy on the right block (a field step Delta B between the blocks gives
-    E_2 - E_1 = Delta B for spins along +z).  Returns dict(H, left (bool mask), cells, d)."""
+    E_2 - E_1 = Delta B for spins along +z).  A BdG model (e.g. a film of [layers]) is accepted when its anomalous
+    blocks vanish (collinear ferromagnet): its particle block M(R) is the magnon hopping table.
+    Returns dict(H, left (bool mask), cells, d)."""
     eta = np.asarray(model.species.metric, float)
-    if not np.allclose(eta, np.eye(eta.shape[0])) or model.bdg:
-        raise ValueError("weak_link_chain: a collinear ferromagnet (magnon number conserved, metric = 1) is needed")
-    d = model.dim
+    msg = "weak_link_chain: a collinear ferromagnet (magnon number conserved, metric = 1) is needed"
+    if model.bdg:
+        n = model.dim // 2
+        if any(np.max(np.abs(M[:n, n:])) > 1e-12 for M in model.hoppings.values()):
+            raise ValueError(msg + " (the BdG model has anomalous terms)")
+        hop = {R: M[:n, :n] for R, M in model.hoppings.items()}
+    elif not np.allclose(eta, np.eye(eta.shape[0])):
+        raise ValueError(msg)
+    else:
+        hop = model.hoppings
+    d = next(iter(hop.values())).shape[0]
     table = {}                                                            # 1D table at k_2 = 0
-    for (n1, n2), M in model.hoppings.items():
+    for (n1, n2), M in hop.items():
         table[n1] = table.get(n1, np.zeros((d, d), complex)) + M
 
     def offdiag(n1):
@@ -558,3 +626,148 @@ def imbalance(left, psi):
     n = abs(psi) ** 2
     NL, NR = n[..., left].sum(-1), n[..., ~left].sum(-1)
     return (NL - NR) / (NL + NR)
+
+
+# =====================================================================================================================
+# 3. Antiferromagnets: two spin-split branches with their own chemical potentials
+# =====================================================================================================================
+
+
+def spin_resolved_energies(model, k):
+    """Physical magnon energies of a collinear model in the reduced basis (nambu = 1, metric eta = diag(s_i)),
+    split by spin: returns (E_minus, E_plus), the energies of the magnons carrying S^z = -1 and +1 (hbar), sorted,
+    shapes (..., n_up) and (..., n_down).  Eigenvectors of K = eta H with positive norm (eigenvalue > 0) annihilate a
+    magnon of spin q = psi^dag Sz psi / psi^dag eta psi = -1 (Sz = -eta); those with negative norm (eigenvalue -E at k)
+    create the magnon of spin +1 at -k, energy E (the grids used here are symmetric under k -> -k)."""
+    if model.bdg or model.species.nambu != 1.0:
+        raise ValueError("spin_resolved_energies: a collinear model in the reduced basis is needed")
+    H = model.H(np.asarray(k, float))
+    s = np.diag(np.asarray(model.species.metric, float))
+    L = np.sort(np.linalg.eigvals(s[:, None] * H).real, axis=-1)
+    nd = int(np.sum(s < 0))
+    return L[..., nd:], -L[..., :nd][..., ::-1]
+
+
+class SpinResolvedGas:
+    """Magnon gas of a collinear antiferromagnet (or ferrimagnet) with one chemical potential per spin branch.
+
+    In a collinear magnet with U(1) symmetry about z the magnons of spin -1 (alpha) and +1 (beta) are separately
+    conserved by the quadratic Hamiltonian, so a pumped or spin-injected gas relaxes to Bose functions with two
+    chemical potentials mu_-, mu_+ (equivalently mu = (mu_+ + mu_-)/2 and the spin accumulation mu_s = (mu_+ - mu_-)/2):
+
+        n_sigma = sum_{k, bands of sigma} 1 / (e^{(E_sigma(k) - mu_sigma)/T} - 1),   s = n_+ - n_-  (hbar per area).
+
+    Each branch condenses independently when mu_sigma reaches its minimum.  For the Neel antiferromagnet with easy-axis
+    anisotropy in a field B along the axis (neel_square_energies) E_-+ = eps(k) +- B: the spin +1 branch softens, and
+    its condensation at B = eps(0) is the spin-flop transition (Matsubara and Matsuda 1956; Giamarchi, Rueegg and
+    Tchernyshyov, Nat. Phys. 4, 198 (2008)).  branch[-1], branch[+1] are MagnonGas objects (same k grid).
+    """
+
+    def __init__(self, model, N=200, shift=0.0, degen_tol=1e-9):
+        lat = model.lattice
+        N1, N2 = (int(N), int(N)) if np.ndim(N) == 0 else (int(N[0]), int(N[1]))
+        u1, u2 = (np.arange(N1) + shift) / N1, (np.arange(N2) + shift) / N2
+        U, V = np.meshgrid(u1, u2, indexing="ij")
+        k = (U[..., None] * lat.b1 + V[..., None] * lat.b2).reshape(-1, 2)
+        Em, Ep = spin_resolved_energies(model, k)
+        w = abs(lat.b1[0] * lat.b2[1] - lat.b1[1] * lat.b2[0]) / (N1 * N2) / (2 * np.pi) ** 2
+        self.model = model
+        self.branch = {-1: MagnonGas.from_states(Em.ravel(), w, model, 2, degen_tol, np.repeat(k, Em.shape[1], 0)),
+                       +1: MagnonGas.from_states(Ep.ravel(), w, model, 2, degen_tol, np.repeat(k, Ep.shape[1], 0))}
+
+    def density(self, mu_minus, mu_plus, T):
+        """dict(n_minus, n_plus, n = n_+ + n_-, s = n_+ - n_-) at the two chemical potentials (per unit area)."""
+        nm = self.branch[-1].density(mu_minus, T)
+        npl = self.branch[+1].density(mu_plus, T)
+        return dict(n_minus=nm, n_plus=npl, n=nm + npl, s=npl - nm)
+
+    def density_spin(self, mu, mu_s, T):
+        """The same with mu = (mu_+ + mu_-)/2 and the spin accumulation mu_s = (mu_+ - mu_-)/2."""
+        return self.density(mu - mu_s, mu + mu_s, T)
+
+    def condensate(self, n_minus, n_plus, T):
+        """Each branch at its own density: {-1: MagnonGas.condensate(...), +1: ...}."""
+        return {-1: self.branch[-1].condensate(n_minus, T), +1: self.branch[+1].condensate(n_plus, T)}
+
+
+def neel_square_energies(k, JS, Ka, B=0.0):
+    """LSWT of the square-lattice Neel antiferromagnet (nearest-neighbour J S = JS, easy-axis single-ion energy
+    Ka = -K (2S - 1) > 0 for K (S^z)^2 with K < 0, field B along the axis):
+        E_-+ = sqrt((4JS + Ka)^2 - (4JS gamma_k)^2) +- B,   gamma_k = (cos k_x + cos k_y)/2  (nearest-neighbour unit 1).
+    Returns (E_minus, E_plus) (spin -1, +1)."""
+    k = np.asarray(k, float)
+    g = 0.5 * (np.cos(k[..., 0]) + np.cos(k[..., 1]))
+    eps = np.sqrt((4 * JS + Ka) ** 2 - (4 * JS * g) ** 2)
+    return eps + B, eps - B
+
+
+def neel_gap(JS, Ka):
+    """eps(0) = sqrt(Ka (8 JS + Ka)): antiferromagnetic resonance (Keffer and Kittel 1952, w = sqrt(w_A (2 w_E + w_A))
+    with w_E = 4JS, w_A = Ka) and spin-flop field B_sf."""
+    return float(np.sqrt(Ka * (8 * JS + Ka)))
+
+
+def neel_mass(JS, Ka):
+    """Mass of both branches at k = 0, E = E_0 + k^2/2m:  m = 2 eps(0) / (4 JS)^2."""
+    return 2 * neel_gap(JS, Ka) / (4 * JS) ** 2
+
+
+# =====================================================================================================================
+# 4. Two condensates at the degenerate minima +-k_min (dipolar films): how the condensate is shared
+# =====================================================================================================================
+# A condensate psi(i, R) = sqrt(n_1) phi_1(i) e^{i k_1.R} + sqrt(n_2) phi_2(i) e^{i k_2.R + i theta} (n_j magnons per
+# cell, Bloch modes phi_j normalized over the cell) with the contact interaction (U/2) sum |psi|^4 has the energy per
+# cell
+#     e_int = (U/2) [A_1 n_1^2 + A_2 n_2^2 + (4 B - 2 |C| sgn U) n_1 n_2],
+#     A_j = sum_i |phi_j(i)|^4,  B = sum_i |phi_1(i)|^2 |phi_2(i)|^2 (Hartree + exchange: the factor 4),
+#     C = sum_i phi_1(i)^2 phi_2(i)^*2  only if 2 (k_1 - k_2) is a reciprocal vector (umklapp; the phase theta is
+#     then chosen to lower the energy), else 0.
+# At fixed n = n_1 + n_2 and A_1 = A_2 = A: W = 4B - 2|C| < 2A shares the condensate equally, W > 2A puts it into one
+# minimum.  Plane waves on a Bravais lattice (A = B = 1, C = 0) with U > 0: W = 4 > 2, a single condensate (the
+# exchange term penalizes fragmentation, Nozieres; for YIG films the dipolar four-magnon terms set A and B instead,
+# e.g. Tupitsyn, Stamp and Burin, PRL 100, 257202 (2008); Li, Saslow and Pokrovsky, Sci. Rep. 3, 1372 (2013)).
+
+
+def bloch_mode(model, k, band=0):
+    """Normalized particle amplitudes phi(i) of band `band` (by energy) at k: eigenvector of H (metric 1), of
+    K = eta H (reduced basis, positive branch) or the particle half u of the BdG eigenvector (normalized to
+    sum |u|^2 = 1, the contact density of a dilute condensate)."""
+    H = model.H(np.asarray(k, float)[None])[0]
+    eta = np.asarray(model.species.metric, float)
+    if np.allclose(eta, np.eye(len(eta))):
+        w, v = np.linalg.eigh(H)
+        return v[:, band]
+    w, v = np.linalg.eig(eta @ H)
+    pos = np.nonzero(w.real > 0)[0]
+    j = pos[np.argsort(w.real[pos])[band]]
+    x = v[:, j]
+    n = model.dim // 2 if model.bdg else model.dim
+    u = x[:n] if model.bdg else x
+    return u / np.linalg.norm(u)
+
+
+def contact_coefficients(model, k1, k2, band=0, tol=1e-8):
+    """(A_1, A_2, B, C) of the two-condensate contact energy for the condensates at k1 and k2 (see above)."""
+    p1, p2 = bloch_mode(model, k1, band), bloch_mode(model, k2, band)
+    A1, A2 = float(np.sum(abs(p1) ** 4)), float(np.sum(abs(p2) ** 4))
+    B = float(np.sum(abs(p1) ** 2 * abs(p2) ** 2))
+    lat = model.lattice
+    dk = 2 * (np.asarray(k1, float) - np.asarray(k2, float))
+    frac = np.array([dk @ lat.a1, dk @ lat.a2]) / (2 * np.pi)
+    C = complex(np.sum(p1 ** 2 * np.conj(p2) ** 2)) if np.allclose(frac, np.round(frac), atol=tol) else 0.0
+    return A1, A2, B, C
+
+
+def two_condensate_split(n, A1, A2, B, C=0.0, U=1.0):
+    """Minimize e_int(n_1) = (U/2)[A_1 n_1^2 + A_2 (n - n_1)^2 + W n_1 (n - n_1)], W = 4B - 2|C| sgn U, over
+    0 <= n_1 <= n.  Returns dict(n1, n2, e, W, shared) (shared: both condensates populated)."""
+    W = 4 * B - 2 * abs(C) * np.sign(U)
+    e = lambda x: 0.5 * U * (A1 * x * x + A2 * (n - x) ** 2 + W * x * (n - x))
+    cands = [0.0, float(n)]
+    curv = U * (A1 + A2 - W)
+    if curv > 0:
+        x = n * (2 * A2 - W) / (2 * (A1 + A2 - W))
+        if 0 < x < n:
+            cands.append(float(x))
+    x = min(cands, key=e)
+    return dict(n1=x, n2=n - x, e=e(x), W=W, shared=bool(0 < x < n))

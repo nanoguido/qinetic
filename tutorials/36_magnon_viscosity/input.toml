@@ -41,3 +41,12 @@ N = 360                             # k grid of the lattice integrals (RTA, intr
 observables = ["heat"]              # `qkt run` gives the linear thermal Hall effect of the same magnons (tutorial 02)
 drives = ["gradient"]
 orders = [1]
+
+[viscosity]                         # `qkt run`: the viscosity tensor at every temperature above
+kappa_z = 0.02                      # easy axis of the collisions (= -K), manuscript convention
+tau = 1.0                           # relaxation time of the lattice RTA tensor
+N = 360                             # k grid of the RTA and intrinsic (Kubo) tensors
+n_radial = 32                       # Galerkin quadrature of the shear, bulk and rotation channels
+n_angle = 48
+zeta = [-1.0, 0.0, 0.5, 1.0, 2.0]   # table F(z, zeta) of every channel ...
+z = [0.0, 0.5]                      # ... at these fugacities

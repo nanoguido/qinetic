@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: "If you use Qinetic, please cite the software and the article below."
+title: "Qinetic: quantum kinetic theory of quasiparticle transport"
+abstract: >-
+  Linear and nonlinear responses of magnons, phonons, electrons and other quasiparticles from a plain-text input
+  file: Berry-curvature and quantum-metric transport, collisions, finite systems, superconductors, Floquet driving
+  and virtual experiments, each checked against published results.
+type: software
+authors:
+  - given-names: Guidobeth
+    family-names: Sáez
+    affiliation: "Forschungszentrum Jülich"
+    orcid: "https://orcid.org/0000-0003-1401-2531"
+  - given-names: Roberto E.
+    family-names: Troncoso
+version: 0.5.0
+license: MIT
+repository-code: "https://github.com/nanoguido/qinetic"
+keywords:
+  - magnons
+  - quantum kinetic theory
+  - thermal Hall effect
+  - Berry curvature
+  - spin transport
+preferred-citation:
+  type: article
+  title: "Zero-field nonlinear magnon thermal Hall effect in PT-symmetric antiferromagnets"
+  authors:
+    - given-names: Guidobeth
+      family-names: Sáez
+      orcid: "https://orcid.org/0000-0003-1401-2531"
+    - given-names: Alireza
+      family-names: Qaiumzadeh
+    - given-names: Roberto E.
+      family-names: Troncoso
+  year: 2026

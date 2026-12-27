@@ -8,7 +8,10 @@
     dependence of l_ph;
   * time reversal: l_n(K') = -l_n(K), l_n(-k) = -l_n(k) on a grid, and the equilibrium angular momentum J = 0
     (Zhang and Niu, PRL 112, 085503 (2014));
-  * the Raman (spin-phonon) term h L^z (tutorial 21) breaks time reversal: J != 0, odd in h;
+  * the Raman (spin-phonon) term h L^z (tutorial 21) breaks time reversal: J != 0, odd in h.  J is the mechanical
+    angular momentum sum u x du/dt (Zhang and Niu 2014, Eq. (1); the default of analysis.phonon_angular_momentum),
+    checked against the equations of motion q'' + 2 A q' + D q = 0 solved here; the canonical q x pi differs by
+    h <q^2> (definition = "canonical");
   * with the flexural modes (directions = "xyz"): they carry no angular momentum along z, the in-plane modes are
     unchanged (the mirror z -> -z decouples them).
 
@@ -128,6 +131,28 @@ def modes_package(model, ks):
     return L[..., :npart][..., o], l[..., o], site[0][..., o], site[1][..., o]
 
 
+def J_independent(c, h, T, N=36, s=0.5):
+    """Mechanical and canonical J per cell from the equations of motion q'' + 2 A q' + D q = 0, A = h [[0, 1], [-1, 0]]
+    per site: first-order form psi = (D^1/2 q, qdot), i psi' = [[0, i D^1/2], [-i D^1/2, -2 i A]] psi; one quantum of
+    a mode normalized to psi^dag psi = 1 has l = 2 w Re(q^* x qdot) and <q^2> = 2 w |q|^2; canonical = l - h <q^2>."""
+    b1 = 2 * np.pi * np.linalg.inv(np.array([a1, a2])).T[0]; b2 = 2 * np.pi * np.linalg.inv(np.array([a1, a2])).T[1]
+    A = np.kron(np.eye(2), h * np.array([[0.0, 1.0], [-1.0, 0.0]]))
+    Jm = Jc = 0.0
+    for i in range(N):
+        for j in range(N):
+            k = (i + s) / N * b1 + (j + s) / N * b2
+            w2, U = np.linalg.eigh(dynamical(k, c))
+            Dh = (U * np.sqrt(np.abs(w2))) @ U.conj().T
+            E, V = np.linalg.eigh(np.block([[np.zeros((4, 4)), 1j * Dh], [-1j * Dh, -2j * A]]))
+            w, V = E[4:], V[:, 4:]
+            q, qd = np.linalg.solve(Dh, V[:4]), V[4:]
+            occ = 1 / np.expm1(w / T) + 0.5
+            lm = 2 * w * np.real(np.conj(q[0::2]) * qd[1::2] - np.conj(q[1::2]) * qd[0::2]).sum(0)
+            q2 = 2 * w * np.sum(np.abs(q) ** 2, 0)
+            Jm += np.sum(lm * occ); Jc += np.sum((lm - h * q2) * occ)
+    return Jm / N ** 2, Jc / N ** 2
+
+
 r = Report("Tutorial 35: chiral phonons of hBN (Zhang and Niu 2014, 2015)")
 
 # ------------------------------------------------------------------ 1. Zhang and Niu's model, Fig. 1
@@ -205,6 +230,13 @@ r.true(f"Raman term h = 0.02, T = {Ts[-1]:g}: J != 0", abs(J[0.02]["J"]) > 1e-4,
        f"J = {J[0.02]['J']:+.4e} (thermal {J[0.02]['J_thermal']:+.3e}, zero-point {J[0.02]['J_zero_point']:+.3e})",
        source="time reversal broken (tutorial 21)")
 r.close("J(-h) / J(h)", J[-0.02]["J"] / J[0.02]["J"], -1.0, rtol=1e-9, source="odd in h")
+Jcan = AN.phonon_angular_momentum(QKTGrid(C.model_from_config(with_(raman=0.02)), N=36, shift=0.5), Ts[-1],
+                                  definition="canonical")
+Jm, Jc = J_independent(cfg, 0.02, Ts[-1])
+r.close(f"h = 0.02, T = {Ts[-1]:g}: J mechanical (default)", J[0.02]["J"], Jm, rtol=1e-8,
+        source="equations of motion, u x du/dt")
+r.close(f"h = 0.02, T = {Ts[-1]:g}: J canonical (q x pi)", Jcan["J"], Jc, rtol=1e-8,
+        source=f"equations of motion; mechanical - canonical = h<q^2> = {Jm - Jc:+.4f}")
 
 # ------------------------------------------------------------------ 4. with the flexural modes
 xyz = with_(springs=[(f["shell"], f["longitudinal"], f["transverse"], z)
@@ -243,7 +275,7 @@ b.plot(hh, [j["J"] for j in Jh], "o-", color=FG.COLOR["spin"], ms=3, label="J")
 b.plot(hh, [j["J_thermal"] for j in Jh], "--", color=FG.COLOR["heat"], label="thermal")
 b.plot(hh, [j["J_zero_point"] for j in Jh], ":", color=FG.INK, label="zero point")
 b.axhline(0, color=FG.MUTED, lw=0.6)
-b.set_xlabel(r"Raman coupling $h$"); b.set_ylabel(rf"$J$ per cell ($\hbar$), T = {Ts[-1]:g}")
+b.set_xlabel(r"Raman coupling $h$"); b.set_ylabel(rf"$J = \sum u\times\dot u$ per cell ($\hbar$), T = {Ts[-1]:g}")
 b.legend(fontsize=7)
 fig.tight_layout()
 for folder in (out, os.path.join(ROOT, "docs", "images")):

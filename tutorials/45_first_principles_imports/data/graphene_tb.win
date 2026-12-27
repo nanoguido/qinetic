@@ -1,0 +1,7 @@
+! cell of the tight-binding example
+begin unit_cell_cart
+ang
+    2.4595121467    0.0000000000    0.0000000000
+    1.2297560734    2.1300000000    0.0000000000
+    0.0000000000    0.0000000000   15.0000000000
+end unit_cell_cart
