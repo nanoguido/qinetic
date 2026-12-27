@@ -1,0 +1,685 @@
+"""
+Extrinsic (disorder-induced) contributions to the second-order response to a temperature gradient, from the quantum
+kinetic equation with the disorder collision integral in the Born approximation: the side-jump, anomalous-distribution
+and skew-scattering terms that are of zeroth order in the relaxation time (tau^0) and compete with the intrinsic
+(quantum-metric) tau^0 coefficient of engines.responses.second_order.
+
+KINETIC EQUATION
+----------------
+Density matrix N (orbital basis, the convention of engines.kinetic: dN/dt = -i [K, N], K = eta H, expectation values
+nambu Tr[(eta A) N]), Wigner representation N(r, k), uniform statistical drive (temperature T(r) = T0 + r.grad T):
+    dN/dt = -i [K, N] - (1/2) {V_a, d_a N} + (i/8) [W_ab, d_a d_b N] + J[N].
+The first three terms are those of QKTGrid.realgrad_series; the relaxation-time term -(N - N_loc)/tau is replaced by
+the disorder collision integral of the Born-Markov approximation (D. Culcer, A. Sekine and A. H. MacDonald, PRB 96,
+035106 (2017), Eq. (9); R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), Eq. (2)):
+    J[N] = - int_0^inf dt < [W, [e^{-i K t} W e^{i K t}, N]] >,       W = eta U_imp,
+disorder average < > over impurities at random positions (concentration n, <V^2> = V0^2, profile U of
+impurity.ImpurityChannel), the time integral keeping the energy-conserving part pi delta(L_n - L_m) (the principal
+part is dropped as in Culcer et al.; Gaussian delta of width sigma on a grid; principal=True keeps it).  For massive
+Dirac fermions this delta-only Born theory gives the side jump and the anomalous distribution of Sinitsyn et al.
+exactly and the ladder part (c) of the Gaussian skew scattering, 1/3 of omega^(4a) (tests, tutorial 47).
+Adaptations, stated explicitly:
+  * bosons: the equation of motion of N is linear with the generator K = eta H (para-unitary, not Hermitian), so the
+    Born-Markov reduction is the same as for fermions with the spectral projectors P_n = T e_n e_n^T T^-1 of K
+    (particle and hole columns, signed energies L_n): e^{-iKt} = sum_n P_n e^{-i L_n t}.  The impurity enters the
+    dynamics as eta U.  On the populations the result is the golden rule 2 pi n V0^2 |t_n^dag U t_m|^2 delta of
+    impurity.ImpurityChannel (para-unitary columns).  The particle-hole channels (an impurity creating or
+    absorbing a pair of magnons, delta(w + w'), w, w' >= gap > 0) are energetically closed for elastic scattering
+    and are removed explicitly: the tail of the broadened delta would open them, break number conservation at the
+    level e^-(gap/sigma)^2/2 and, through the nearly singular kinetic operator, give a step-dependent, C3-breaking
+    tau^0 current.
+  * thermal drive: there is no external potential in H (statistical drive), so the field-corrected collision
+    integral J_E of the electric case (Atencia et al., Eq. (3)) has no counterpart; instead the density matrix is
+    inhomogeneous and J acts on it in the Wigner representation.  For one Fourier component N(r, k) = e^{iq.r} X(k),
+    J[N] = e^{iq.r} J_q[X] with the momenta k +- q/2 in the Bloch matrices, the projectors and the energies of the
+    delta functions (position-including gauge, the basis of the Wigner function), so that
+        J[N](r = 0) = J_0[N] + g_a J1^a[d_T N] + (1/2) g_a g_b J2^ab[d_T^2 N] + ...,
+        J1^a = -i d_{q_a} J_q |_0,      J2^ab = - d_{q_a} d_{q_b} J_q |_0       (finite differences in q).
+    J1 carries the coordinate shift of the scattering (side jump, the anomalous distribution of the energy current:
+    the in-scattering from the displaced local equilibrium), J2 its square (delta r^2 term).
+Expansion in the gradient g = grad T (rho_loc = N0(T(r)), every elastic operator T independent):
+    (i[K,.] - J_0) rho1   = drift(d_T N0) + J1_g[d_T N0]
+    (i[K,.] - J_0) rho2   = drift(d_T rho1) + M2(d_T^2 N0) + J1_g[d_T rho1] + (1/2) J2_gg[d_T^2 N0]
+with drift(X) = -(1/2){V.g, X} and M2 the Moyal term of QKTGrid._moyal2.  Currents j_c = nambu sum_k Tr[(1/2){O, V_c}
+rho2] (O = K heat, O = eta S^z spin), the current operators of the clean crystal: site impurities (a local magnon
+potential) do not change the particle current; the impurity energy in the heat current and the real part of the
+self energy (band renormalization) are left out (as in Sinitsyn et al. 2007 and Culcer et al. 2017).
+
+ORDERS IN THE DISORDER
+----------------------
+J = lambda j with lambda = n V0^2 (Gaussian disorder): rho1 ~ 1/lambda, rho2 ~ 1/lambda^2, so the current is
+    j2(lambda) = a_-2 / lambda^2 + a_-1 / lambda + a_0 + O(lambda)                (tau^2, tau^1, tau^0).
+The coefficients are extracted exactly (no fit) from the Cauchy integral on a circle of complex disorder strengths
+z lambda (|z| = r below the first singularity, M points; aliasing ~ (r / r_c)^M): a_m = (1/M) sum_j j2(z_j) z_j^-m.
+a_0 is independent of n and V0 (only the impurity profile enters): it is the whole tau^0 coefficient, intrinsic and
+extrinsic, of the Born theory.  The conservation of the particle number on every connected set of scattering states
+(alpha and beta magnons separately: S^z) makes i[K,.] - J_0 singular; its null vectors (populations constant on the
+set) are removed with a bordered system (no change of the particle number), as Lifetimes.solve does.
+
+MECHANISMS (variants of the collision integral, `variant`)
+  'rta'        J = -Gamma o rho, Gamma_nm = (1/tau_n + 1/tau_m)/2, tau_n(k) the Born quasiparticle time: the
+               relaxation-time theory of engines.responses (its tau^0 coefficient is the intrinsic one of the paper).
+  'boltzmann'  Born scattering of the populations (in- and out-scattering, the full linearized Boltzmann operator),
+               coherences relaxing at Gamma_nm: no extrinsic insertion.
+  'shift'      'boltzmann' + J1, J2 (coordinate shift: anomalous distribution and the displaced in-scattering at
+               second order, delta r^2).
+  'coherent'   the complete Born J_0 (population <-> coherence blocks: disorder-induced interband coherence, i.e. the
+               side-jump velocity and the Gaussian (intrinsic) skew scattering, and the Born damping of coherences),
+               without J1, J2.
+  'full'       'coherent' + J1, J2: the complete theory.
+The extrinsic tau^0 heat current is a_0('full') - a_0('rta'); the differences between consecutive variants give its
+parts (the variants do not commute: these parts depend on the order; 'full' alone is the theory).  j1_scale and
+j2_scale multiply J1 and J2 (j1 = -1, j2 = 1 reverses every coordinate shift: the part of a_0 odd in it is linear in
+the coordinate shift, allowed in the heat current when it multiplies a band-geometric (PT-odd) factor).
+
+At linear order the tau^0 part of rho1 splits exactly (linear_parts):
+    rho1_D^(0) = -j_DD^-1 [b1_D + j_DO G b0_O] + j_DD^-1 j_DO G j_OD j_DD^-1 b0_D,    rho1_O^(0) = G b0_O + G j_OD rho1_D^(-1)
+(G = (i Delta L)^-1 on the coherences, b0 = drift source, b1 = J1 source): 'intrinsic' G b0_O, 'side_jump'
+(G j_OD rho_D^(-1), the disorder-induced coherence = side-jump velocity), 'adist' (-j_DD^-1 b1_D), 'skew'
+(j_DD^-1 j_DO G j_OD j_DD^-1 b0_D) and 'coherence' (-j_DD^-1 j_DO G b0_O, the intrinsic coherence fed back into the
+populations), checked against the semiclassical side jump, anomalous distribution and skew scattering of
+impurity.ImpurityTransport (N. A. Sinitsyn et al., PRB 75, 045315 (2007)) and the massive-Dirac closed forms.
+
+TRANSPORT CURRENTS (as engines.responses.second_order(transport=True)): the Moyal current of the local equilibrium
+(disorder free) is added to a_0, and the curl of the magnetization carried by the band-diagonal first-order
+distribution is removed: its 1/lambda part (Drude) at tau^1 as tau1_magnetization_tensor, its lambda^0 part (the
+anomalous distribution, skew and coherence feed-back populations) at tau^0, with the same formula
+(magnetization_curl).
+
+Units: hbar = k_B = 1; second-order coefficients per cell, j_c = -sum kappa^(2)_{c;ab} d_aT d_bT (responses).
+"""
+import itertools
+
+import numpy as np
+import scipy.linalg as sla
+
+from . import responses as RS
+from . import statistics as STAT
+from .diagonalize import colpa_grid
+from .impurity import ImpurityChannel, _channels
+
+VARIANTS = ("rta", "boltzmann", "shift", "coherent", "full")
+DIRS = {"x": np.array([1.0, 0.0]), "y": np.array([0.0, 1.0]), "s": np.array([1.0, 1.0])}
+
+
+# ====================================================================== band data on a flat list of k points
+class Bands:
+    """Flat band data: k (P, 2), measure meas (P,) (sum_k meas = int d^2k/(2 pi)^2), K, V_a in the periodic orbital
+    basis with covariant velocities (engines.kinetic), eigen-decomposition L, T, Ti (columns of K), metric eta (d,),
+    positions (d, 2) (position-including gauge of the Wigner function), statistics, nambu, cell area (per-cell
+    outputs) and a function eig(k) for shifted momenta.  Build with from_grid (lattice model, a QKTGrid) or
+    continuum (a Hamiltonian function, e.g. a Dirac model)."""
+
+    def __init__(self, k, meas, H, eta, positions, stats, nambu, K, V, L, T, Ti, Q=None, cell_area=1.0, grid=None):
+        self.k = np.asarray(k, float)
+        self.P = len(self.k)
+        self.meas = np.broadcast_to(np.asarray(meas, float), (self.P,)).copy()
+        self.Hf, self.eta, self.pos = H, np.asarray(eta, float), np.asarray(positions, float)
+        self.stats, self.nambu = stats, float(nambu)
+        self.K, self.V, self.L, self.T, self.Ti = K, V, L, T, Ti
+        self.d = self.L.shape[1]
+        self.Q, self.cell_area, self.grid = Q, float(cell_area), grid
+        self.herm = bool(np.allclose(self.eta, 1.0))
+
+    @classmethod
+    def from_grid(cls, g):
+        """From a kinetic.QKTGrid (same k points and band order as g, flattened)."""
+        P, d = g.N1 * g.N2, g.d
+        fl = lambda X: np.asarray(X).reshape((P,) + np.asarray(X).shape[2:])
+        eta = np.asarray(g.eta, float)
+        eta = np.diag(eta).copy() if eta.ndim == 2 else eta
+        Q = None
+        if not g.herm and g.model.spin is not None:
+            Sz = np.asarray(g.model.spin, float)
+            Q = eta[:, None] * (np.diag(Sz) if Sz.ndim == 1 else Sz)
+        return cls(fl(g.k), np.full(P, g.meas), g.model.H, eta, g.rhat, g.stats, g.nambu, fl(g.K),
+                   [fl(g.V[0]), fl(g.V[1])], fl(g.L), fl(g.T), fl(g.Ti), Q=Q, cell_area=g.cell_area, grid=g)
+
+    @classmethod
+    def continuum(cls, H, dH, k, meas, stats="fermi", eta=None, positions=None, nambu=1.0):
+        """Continuum model on a list of k points with weights meas (e.g. a polar grid): H(k) (P, d, d), dH(k, a).
+        stats: 'fermi', 'bose' or an object with occ_dT(L, T) -> (d_T w, d_T^2 w)."""
+        k = np.atleast_2d(np.asarray(k, float))
+        d = np.asarray(H(k[:1])).shape[-1]
+        eta = np.ones(d) if eta is None else np.asarray(eta, float)
+        pos = np.zeros((d, 2)) if positions is None else np.asarray(positions, float)
+        if isinstance(stats, str):
+            st = STAT.Fermi() if stats == "fermi" else STAT.Bose()
+        else:
+            st = stats                       # any object with occ_dT(L, T) (e.g. an energy window for shell kernels)
+        b = cls(k, meas, H, eta, pos, st, nambu, None, None, np.zeros((len(k), d)), None, None)
+        L, T, Ti = b.eig(k)
+        Hk = np.asarray(H(k), complex)
+        b.K = eta[None, :, None] * Hk
+        b.V = [eta[None, :, None] * np.asarray(dH(k, a), complex) for a in (0, 1)]
+        b.L, b.T, b.Ti = L, T, Ti
+        return b
+
+    def eig(self, k):
+        """(L, T, Ti) of K(k) = eta H(k) at arbitrary momenta (periodic gauge): eigh for a unit metric, Colpa
+        otherwise (particles first, decreasing signed energy, as QKTGrid)."""
+        H = np.asarray(self.Hf(np.asarray(k, float)), complex)
+        if self.herm:
+            L, T = np.linalg.eigh(H)
+            return L, T, np.conj(np.swapaxes(T, -1, -2))
+        return colpa_grid(H, self.eta, self.Q)
+
+    def phase(self, k):
+        """Phi(k) = e^{i k.r_o} (P, d): periodic -> position-including gauge, X_pi = Phi^* X Phi^T."""
+        return np.exp(1j * np.asarray(k, float) @ self.pos.T)
+
+    # ---- basis changes (eigenbasis of K at the grid points)
+    def to_qp(self, X):
+        return self.Ti @ X @ self.T
+
+    def from_qp(self, Xt):
+        return self.T @ Xt @ self.Ti
+
+    def drift(self, X, g):
+        """-(1/2) sum_a g_a {V_a, X} (periodic orbital basis)."""
+        return -0.5 * sum(g[a] * (self.V[a] @ X + X @ self.V[a]) for a in (0, 1) if g[a] != 0)
+
+    def dT_N0(self, T):
+        w1, w2 = self.stats.occ_dT(self.L, T)
+        return self.T @ (w1[:, :, None] * self.Ti), self.T @ (w2[:, :, None] * self.Ti)
+
+    def charge(self, observable):
+        if observable == "heat":
+            return self.K
+        if self.grid is not None:
+            return np.broadcast_to(self.grid.charge(observable), self.K.shape)
+        if observable in ("number", "charge"):
+            return np.broadcast_to(np.diag(self.eta).astype(complex), self.K.shape)
+        raise ValueError(f"observable {observable!r} not available for this model")
+
+    def current_vertices(self, observable):
+        """j_c in the eigenbasis, jt_c = Ti (1/2){O, V_c} T (2, P, d, d): current = nambu sum meas Tr[jt rho~]."""
+        O = self.charge(observable)
+        return np.stack([self.Ti @ (0.5 * (O @ self.V[c] + self.V[c] @ O)) @ self.T for c in (0, 1)])
+
+    def current(self, jt, Xt):
+        """Complex current functional nambu sum_k meas_k Tr[jt_c Xt] for every c (2,); Xt (..., P, d, d)."""
+        return self.nambu * np.einsum("p,cpab,...pba->...c", self.meas, jt, Xt)
+
+
+# ====================================================================== the Born collision integral
+def _channel_sites(ch, pos):
+    """Positions rho_c (n, 2) of the sites of an impurity channel (cell offset + intracell position) and the
+    selection matrix S (n, d), S[c, o_c] = 1."""
+    n = ch.U.shape[0]
+    d = pos.shape[0]
+    idx = np.arange(n) if ch.orbitals is None else ch.orbitals
+    off = np.zeros((n, 2)) if ch.offsets is None else ch.offsets
+    S = np.zeros((n, d))
+    S[np.arange(n), idx] = 1.0
+    return off + pos[idx], S
+
+
+class BornCollisions:
+    """The Born collision integral J_q of impurity channels on Bands (module text), the superoperator of J_0 on the
+    eigenbasis of K and the finite-difference gradient corrections J1_g, J2_gg."""
+
+    def __init__(self, bands, channels, sigma, cutoff=8.0, h=2e-3, principal=False):
+        self.b = bands
+        self.principal = bool(principal)
+        self.channels = [c for c in _channels(channels) if isinstance(c, ImpurityChannel) and c.nV2 != 0]
+        if not self.channels:
+            raise ValueError("BornCollisions: no impurity channel with n V0^2 != 0")
+        self.sigma, self.cutoff, self.h = float(sigma), float(cutoff), float(h)
+        self.pair_free = bool(np.any(np.asarray(bands.eta) < 0))
+        self.sites = [_channel_sites(c, bands.pos) for c in self.channels]
+
+    def _I(self, x):
+        """int_0^inf dt e^{-i x t}: pi delta_sigma(x) (Gaussian, cut at cutoff sigma: the default 8 keeps the jump at
+        the cut, e^-32, far below the finite-difference resolution of J1, J2; particle-hole pairs are closed
+        separately in _Y, see pair_free); with principal=True also
+        -i P(1/x), regularized consistently with the Gaussian (a Gaussian time cut-off e^{-sigma^2 t^2 / 2}):
+        -i (sqrt 2 / sigma) F(x / (sqrt 2 sigma)), F the Dawson function."""
+        s = self.sigma
+        d = np.where(np.abs(x) < self.cutoff * s, np.pi * np.exp(-0.5 * (x / s) ** 2) / (np.sqrt(2 * np.pi) * s), 0.0)
+        if not self.principal:
+            return d
+        from scipy.special import dawsn
+        return d - 1j * (np.sqrt(2) / s) * dawsn(x / (np.sqrt(2) * s))
+
+    def _W(self, i, kA, kB):
+        """W(kA_i, kB_j) = eta M_pi (PA, PB, d, d) of channel i (position-including gauge)."""
+        rho, S = self.sites[i]
+        U = self.channels[i].U
+        EA = np.exp(-1j * kA @ rho.T)
+        EB = np.exp(-1j * kB @ rho.T)
+        M = np.einsum("ic,cd,jd->ijcd", EA, U, np.conj(EB))
+        M = np.einsum("ijcd,co,dp->ijop", M, S, S)
+        return self.b.eta[None, None, :, None] * M
+
+    def _eig_pi(self, k):
+        L, T, Ti = self.b.eig(k)
+        ph = self.b.phase(k)
+        return L, np.conj(ph)[:, :, None] * T, Ti * ph[:, None, :]
+
+    def _Y(self, eA, eB, W):
+        """Y(A, B)[i, j] = sum_nm P_n(A_i) W_ij P_m(B_j) pi delta(L_n(A_i) - L_m(B_j))."""
+        LA, TA, TiA = eA
+        LB, TB, TiB = eB
+        G = np.einsum("iab,ijbc,jcd->ijad", TiA, W, TB)
+        x = LA[:, None, :, None] - LB[None, :, None, :]
+        I = self._I(x)
+        if self.pair_free:
+            # particle-hole (pair creation/annihilation) channels: delta(w + w') with w, w' >= gap > 0 vanishes
+            # identically for elastic scattering; only the tail of the broadened delta could reach it, and that tail,
+            # a violation of number conservation of order e^-(gap/sigma)^2/2, is removed here
+            I = np.where(LA[:, None, :, None] * LB[None, :, None, :] > 0, I, 0.0)
+        G = G * I
+        return np.einsum("iab,ijbc,jcd->ijad", TA, G, TiB)
+
+    def apply_q(self, Xper, q):
+        """J_q[X] (unit-weight channels n V0^2 as given): X (..., P, d, d) periodic orbital Wigner symbols at the grid
+        points; returns the same shape, periodic orbital basis."""
+        b = self.b
+        k = b.k
+        q = np.asarray(q, float)
+        kp, km = k + 0.5 * q, k - 0.5 * q
+        e0 = self._eig_pi(k)
+        ep = e0 if not np.any(q) else self._eig_pi(kp)
+        em = e0 if not np.any(q) else self._eig_pi(km)
+        ph = b.phase(k)
+        X = np.conj(ph)[:, :, None] * Xper * ph[:, None, :]                   # periodic -> position including
+        m = b.meas
+        out = np.zeros(np.broadcast_shapes(X.shape), complex)
+        for i, ch in enumerate(self.channels):
+            lam = ch.nV2
+            W_p0 = self._W(i, kp, k)
+            Y_0p = self._Y(e0, ep, self._W(i, k, kp))
+            A1 = np.einsum("j,ijab,jibc->iac", m, W_p0, Y_0p)
+            W_0m = self._W(i, k, km)
+            Y_m0 = self._Y(em, e0, self._W(i, km, k))
+            A4 = np.einsum("j,ijab,jibc->iac", m, Y_m0, W_0m)
+            W_pp = self._W(i, kp, kp)
+            W_mm = self._W(i, km, km)
+            Y_mm = self._Y(em, em, W_mm)
+            Y_pp = self._Y(ep, ep, W_pp)
+            t1 = A1 @ X
+            t4 = X @ A4
+            t2 = np.einsum("j,ijab,...jbc,jicd->...iad", m, W_pp, X, Y_mm)
+            t3 = np.einsum("j,ijab,...jbc,jicd->...iad", m, Y_pp, X, W_mm)
+            out = out - lam * (t1 - t2 - t3 + t4)
+        return ph[:, :, None] * out * np.conj(ph)[:, None, :]                  # back to periodic
+
+    def J1(self, Xper, g):
+        """sum_a g_a J1^a[X] = -i d/de J_{e g}[X] at e = 0 (central difference)."""
+        g = np.asarray(g, float)
+        h = self.h / max(1.0, float(np.linalg.norm(g)))
+        return -1j * (self.apply_q(Xper, h * g) - self.apply_q(Xper, -h * g)) / (2 * h)
+
+    def J2(self, Xper, g):
+        """sum_ab g_a g_b J2^ab[X] = -d^2/de^2 J_{e g}[X] at e = 0."""
+        g = np.asarray(g, float)
+        h = self.h / max(1.0, float(np.linalg.norm(g)))
+        return -(self.apply_q(Xper, h * g) - 2 * self.apply_q(Xper, 0 * g) + self.apply_q(Xper, -h * g)) / h ** 2
+
+    def superoperator(self, q=(0.0, 0.0)):
+        """J_q on the eigenbasis of K at the grid points (the Bands' own T, Ti; input rho~(k'), output at k):
+        matrix (P d^2, P d^2), index (k, a, b) of rho~_ab(k), so that Sup_q @ to_qp(X) = to_qp(apply_q(X)).  At
+        q = 0 (J_0) also the out-scattering (quasiparticle) rates 1/tau_n(k) (P, d); otherwise rates is None."""
+        b = self.b
+        P, d = b.P, b.d
+        q = np.asarray(q, float)
+        k = b.k
+        kp, km = k + 0.5 * q, k - 0.5 * q
+        ph = b.phase(k)
+        Tpi, Tipi = np.conj(ph)[:, :, None] * b.T, b.Ti * ph[:, None, :]
+        e0 = (b.L, Tpi, Tipi)
+        ep = e0 if not np.any(q) else self._eig_pi(kp)
+        em = e0 if not np.any(q) else self._eig_pi(km)
+        m = b.meas
+        Sup = np.zeros((P, d, d, P, d, d), complex)
+        rates = np.zeros((P, d)) if not np.any(q) else None
+        eye = np.eye(d)
+        idx = np.arange(P)
+        for i, ch in enumerate(self.channels):
+            lam = ch.nV2
+            W_p0 = self._W(i, kp, k)
+            Y_0p = self._Y(e0, ep, self._W(i, k, kp))
+            A1 = Tipi @ np.einsum("j,ijab,jibc->iac", m, W_p0, Y_0p) @ Tpi
+            del W_p0, Y_0p
+            W_0m = self._W(i, k, km)
+            Y_m0 = self._Y(em, e0, self._W(i, km, k))
+            A4 = Tipi @ np.einsum("j,ijab,jibc->iac", m, Y_m0, W_0m) @ Tpi
+            del W_0m, Y_m0
+            # local terms: (A1 X)_ad = A1_ab X_bd ; (X A4)_ad = X_ac A4_cd   -> Sup[k, a, d, k, b, c]
+            loc = np.einsum("iab,cd->iabcd", A1, eye) + np.einsum("ab,icd->iabcd", eye, A4)
+            Sup[idx, :, :, idx, :, :] += -lam * np.transpose(loc, (0, 1, 4, 2, 3))
+            if rates is not None:
+                rates += lam * 2 * np.real(np.diagonal(A1, axis1=1, axis2=2))
+            # nonlocal: L(k,k')_ab X_bc(k') R(k',k)_cd for (W_pp, Y_mm) and (Y_pp, W_mm)
+            W_pp = self._W(i, kp, kp)
+            W_mm = W_pp if not np.any(q) else self._W(i, km, km)
+            Y_mm = self._Y(em, em, W_mm)
+            Y_pp = Y_mm if not np.any(q) else self._Y(ep, ep, W_pp)
+            to0 = lambda X: np.einsum("iab,ijbc,jcd->ijad", Tipi, X, Tpi)
+            L2, R2 = to0(W_pp), to0(Y_mm)
+            Sup += lam * np.einsum("j,ijab,jicd->iadjbc", m, L2, R2)
+            del L2, R2
+            L3, R3 = to0(Y_pp), to0(W_mm)
+            Sup += lam * np.einsum("j,ijab,jicd->iadjbc", m, L3, R3)
+            del L3, R3, W_pp, W_mm, Y_mm, Y_pp
+        return Sup.reshape(P * d * d, P * d * d), rates
+
+    def gradient_superoperators(self, g, J0=None):
+        """(J1_g, J2_g) superoperators (eigenbasis): -i d/de J_{e g} and -d^2/de^2 J_{e g} at e = 0, central
+        differences with step h (module text)."""
+        g = np.asarray(g, float)
+        h = self.h / max(1.0, float(np.linalg.norm(g)))
+        Sp = self.superoperator(h * g)[0]
+        Sm = self.superoperator(-h * g)[0]
+        J0 = self.superoperator()[0] if J0 is None else J0
+        J1 = (-1j / (2 * h)) * (Sp - Sm)
+        Sp += Sm
+        Sp -= 2 * J0
+        Sp *= -1.0 / h ** 2
+        return J1, Sp
+
+
+# ====================================================================== the kinetic solver
+class ExtrinsicNonlinear:
+    """Second-order (and linear) response to a uniform temperature gradient with the Born collision integral (module
+    text).  bands: Bands (from_grid(QKTGrid) for a lattice model); channels: impurity channels (ImpurityChannel,
+    e.g. impurity.site_impurities); sigma: width of the energy delta.  Everything that does not depend on T is built
+    once (the superoperator, the null vectors)."""
+
+    def __init__(self, bands, channels, sigma, cutoff=8.0, h=2e-3, n_cauchy=12, radius=None, degen_tol=1e-7,
+                 principal=False):
+        self.b = bands
+        self.coll = BornCollisions(bands, channels, sigma, cutoff, h, principal)
+        self.J0, self.rates = self.coll.superoperator()
+        b = bands
+        P, d = b.P, b.d
+        self.n = P * d * d
+        Lqp = b.L[:, :, None] - b.L[:, None, :]
+        self.Delta = (1j * Lqp).reshape(-1)
+        a_, c_ = np.meshgrid(np.arange(d), np.arange(d), indexing="ij")
+        self.isD = np.tile((a_ == c_).reshape(-1), P)
+        self.isO = (~self.isD) & (np.abs(Lqp.reshape(-1)) > degen_tol)
+        self.n_cauchy = int(n_cauchy)
+        self._null()
+        if radius is None:
+            gap = np.min(np.abs(self.Delta[self.isO])) if np.any(self.isO) else 1.0
+            norm = np.max(np.sum(np.abs(self.J0), axis=1))
+            radius = 0.25 * gap / max(norm, 1e-300)
+        self.radius = float(radius)
+        floor = 1e-12 * max(float(np.max(self.rates)), 1e-300)
+        self.tau = 1.0 / np.maximum(self.rates, floor)
+
+    # ---- null space of the elastic collision operator (number conservation on connected sets)
+    def _null(self):
+        b = self.b
+        P, d = b.P, b.d
+        Dpos = np.flatnonzero(self.isD)                                       # flat index of (k, n, n)
+        JDD = self.J0[np.ix_(Dpos, Dpos)]
+        from scipy.sparse.csgraph import connected_components
+        top = max(float(np.max(np.abs(JDD))), 1e-300)
+        # sets of states linked by more than 1e-9 of the largest rate: the Gaussian tails below that (energies more
+        # than ~6.4 sigma apart) would only add nearly-null modes (ill conditioning) and are cut
+        A = np.abs(JDD) > 1e-9 * top
+        A = A | A.T
+        _, lab = connected_components(A, directed=False)
+        cols = []
+        for c in np.unique(lab):
+            idx = np.flatnonzero(lab == c)
+            leak = np.max(np.abs(JDD[:, idx].sum(axis=1)))
+            if leak <= 1e-6 * top:
+                u = np.zeros(self.n)
+                u[Dpos[idx]] = 1.0
+                cols.append(u)
+        self.U = np.array(cols).T if cols else np.zeros((self.n, 0))
+
+    def operator(self, z, variant="full"):
+        """i[K,.] - z J (flat superoperator) for the variant (module text)."""
+        if variant in ("full", "coherent"):
+            J = self.J0
+        else:
+            tau = self.tau.reshape(self.b.P, self.b.d)
+            Gam = (0.5 * (1 / tau[:, :, None] + 1 / tau[:, None, :])).reshape(-1)
+            if variant == "rta":
+                J = np.diag(-Gam).astype(complex)
+            elif variant in ("boltzmann", "shift"):
+                J = np.diag(-Gam).astype(complex)
+                Dp = np.flatnonzero(self.isD)
+                J[np.ix_(Dp, Dp)] = self.J0[np.ix_(Dp, Dp)]
+            else:
+                raise ValueError(f"variant must be one of {VARIANTS}")
+        return np.diag(self.Delta) - z * J
+
+    def _factor(self, z, variant):
+        A = self.operator(z, variant)
+        U = self.U if variant not in ("rta",) else np.zeros((self.n, 0))
+        nc = U.shape[1]
+        if nc:
+            B = np.zeros((self.n + nc, self.n + nc), complex)
+            B[:self.n, :self.n] = A
+            B[:self.n, self.n:] = U
+            B[self.n:, :self.n] = U.T
+            A = B
+        return sla.lu_factor(A), nc
+
+    def _solve(self, fac, src):
+        """src (..., P, d, d) eigenbasis -> rho~ (..., P, d, d)."""
+        lu, nc = fac
+        sh = src.shape
+        rhs = src.reshape(-1, self.n).T
+        if nc:
+            rhs = np.vstack([rhs, np.zeros((nc, rhs.shape[1]))])
+        x = sla.lu_solve(lu, rhs)[:self.n]
+        return x.T.reshape(sh)
+
+    def _zs(self):
+        """Points of the Cauchy circle |z| = radius (z = 1: the physical disorder)."""
+        M = self.n_cauchy
+        return self.radius * np.exp(2j * np.pi * (np.arange(M) + 0.5) / M)
+
+    # ---- order-by-order solution at every z
+    def _gradient_ops(self):
+        """J1_g superoperators and J2_g[d_T^2 N0]-ready superoperators for the gradients x, y, x + y (cached)."""
+        if getattr(self, "_grad", None) is None:
+            self._grad = {}
+            for key, gv in DIRS.items():
+                J1, J2 = self.coll.gradient_superoperators(gv, self.J0)
+                self._grad[key] = (J1.astype(np.complex64), J2.astype(np.complex64))     # memory; 1e-7 is enough
+        return self._grad
+
+    def run(self, temperatures, observables=("heat",), variants=("full",), j1_scale=1.0, j2_scale=1.0, moyal=True):
+        """Laurent coefficients of the first- and second-order currents for every temperature, observable and variant.
+        Returns {variant: {T: {observable: dict(first={m: (2, 2)}, second={m: (2, 2, 2)}, diag1={m: (2, P, d)})}}},
+        m = -2, -1, 0 (powers of the disorder; z = 1 is the physical disorder).  first[m][c, b]: current along c per
+        unit d_bT; second[m][c, a, b]: per d_aT d_bT (symmetric, from gradients x, y, x + y); diag1[m][a]: the
+        populations of rho1 per unit d_aT.  Local currents (no transport corrections; see coefficients).
+        j1_scale, j2_scale multiply J1 and J2 (the coordinate-shift terms) in the variants that have them."""
+        b = self.b
+        P, d = b.P, b.d
+        Ts = list(np.atleast_1d(temperatures))
+        nT = len(Ts)
+        dN = [b.dT_N0(T) for T in Ts]
+        Dd = b.to_qp(np.stack([x[0] for x in dN])).reshape(nT, -1)            # eigenbasis, flat
+        D2 = b.to_qp(np.stack([x[1] for x in dN])).reshape(nT, -1)
+        jts = {o: b.current_vertices(o) for o in observables}
+        grad = self._gradient_ops() if any(v in ("shift", "coherent", "full") for v in variants) else None
+        src = {}
+        for key, gv in DIRS.items():
+            dr1 = b.to_qp(b.drift(np.stack([x[0] for x in dN]), gv)).reshape(nT, -1)
+            dr2 = b.to_qp(b.drift(np.stack([x[1] for x in dN]), gv)).reshape(nT, -1)
+            if moyal and b.grid is not None:
+                gr = b.grid
+                M2 = np.stack([b.to_qp(gr._moyal2(x[1].reshape(gr.N1, gr.N2, d, d), gv).reshape(P, d, d))
+                               for x in dN]).reshape(nT, -1)
+            else:
+                M2 = np.zeros_like(dr1)
+            if grad is not None:
+                J1, J2 = grad[key]
+                src[key] = dict(dr1=dr1, dr2=dr2, M2=M2, J1d1=Dd @ J1.T, J1d2=D2 @ J1.T, J2d2=0.5 * (D2 @ J2.T))
+            else:
+                src[key] = dict(dr1=dr1, dr2=dr2, M2=M2)
+        zs = self._zs()
+        M = len(zs)
+        keys = list(DIRS)
+        out = {}
+        for v in variants:
+            s1 = j1_scale if v in ("shift", "full") else 0.0
+            s2 = j2_scale if v in ("shift", "full") else 0.0
+            acc1 = {o: {mm: np.zeros((nT, 3, 2), complex) for mm in (-2, -1, 0)} for o in observables}
+            acc2 = {o: {mm: np.zeros((nT, 3, 2), complex) for mm in (-2, -1, 0)} for o in observables}
+            accd = {mm: np.zeros((nT, 3, P, d), complex) for mm in (-2, -1, 0)}
+            for z in zs:
+                fac = self._factor(z, v)
+                w = {mm: z ** (-mm) / M for mm in (-2, -1, 0)}
+                for ik, key in enumerate(keys):
+                    sk = src[key]
+                    rhs1, rhs1T = sk["dr1"], sk["dr2"]
+                    if s1:
+                        rhs1 = rhs1 + z * s1 * sk["J1d1"]
+                        rhs1T = rhs1T + z * s1 * sk["J1d2"]
+                    r1 = self._solve(fac, rhs1.reshape(nT, P, d, d))
+                    r1T = self._solve(fac, rhs1T.reshape(nT, P, d, d))
+                    rhs2 = b.to_qp(b.drift(b.from_qp(r1T), DIRS[key])).reshape(nT, -1) + sk["M2"]
+                    if s1:
+                        rhs2 = rhs2 + z * s1 * (r1T.reshape(nT, -1) @ grad[key][0].T)
+                    if s2:
+                        rhs2 = rhs2 + z * s2 * sk["J2d2"]
+                    r2 = self._solve(fac, rhs2.reshape(nT, P, d, d))
+                    dg = np.diagonal(r1, axis1=-2, axis2=-1)
+                    for mm in (-2, -1, 0):
+                        accd[mm][:, ik] += dg * w[mm]
+                    for o in observables:
+                        c1, c2 = b.current(jts[o], r1), b.current(jts[o], r2)
+                        for mm in (-2, -1, 0):
+                            acc1[o][mm][:, ik] += c1 * w[mm]
+                            acc2[o][mm][:, ik] += c2 * w[mm]
+            res = {}
+            for it, T in enumerate(Ts):
+                res[T] = {}
+                for o in observables:
+                    first = {mm: np.real(acc1[o][mm][it, :2].T) for mm in (-2, -1, 0)}   # [c, b]
+                    second = {}
+                    for mm in (-2, -1, 0):
+                        cx, cy, cs = (np.real(acc2[o][mm][it, i]) for i in range(3))
+                        cxy = 0.5 * (cs - cx - cy)
+                        X2 = np.zeros((2, 2, 2))
+                        for c in (0, 1):
+                            X2[c] = [[cx[c], cxy[c]], [cxy[c], cy[c]]]
+                        second[mm] = X2
+                    res[T][o] = dict(first=first, second=second,
+                                     diag1={mm: np.real(accd[mm][it, :2]) for mm in (-2, -1, 0)})
+            out[v] = res
+        return out
+
+    def coefficients(self, temperatures, observables=("heat",), variants=("full",), j1_scale=1.0, j2_scale=1.0,
+                     transport=True):
+        """Second-order coefficients per cell in the convention of responses.second_order (j_c = -sum kappa_cab
+        d_aT d_bT; spin in units of -hbar z): {variant: {T: {observable: {2, 1, 0: (2, 2, 2)}}}} (tau^2, tau^1, tau^0
+        contributions at the physical disorder).  transport=True adds the Moyal current to 0 and removes the curl of
+        the magnetization of the band-diagonal rho1 (1/lambda part at 1, lambda^0 part at 0), lattice models only.
+        Also returns the raw run (key 'run')."""
+        raw = self.run(temperatures, observables, variants, j1_scale, j2_scale)
+        A = self.b.cell_area
+        out = {"run": raw}
+        g = self.b.grid
+        for v in variants:
+            out[v] = {}
+            for T in raw[v]:
+                out[v][T] = {}
+                for o in observables:
+                    sg = RS._sign(o)
+                    r = raw[v][T][o]
+                    co = {2: -A * sg * r["second"][-2], 1: -A * sg * r["second"][-1], 0: -A * sg * r["second"][0]}
+                    if transport and g is not None:
+                        co[0] = co[0] - A * sg * RS.moyal_tensor(g, T, o)
+                        for n_, mm in ((1, -1), (0, 0)):
+                            co[n_] = co[n_] + magnetization_curl(g, T, o, self.lam_from_diag(T, r["diag1"][mm]))
+                    out[v][T][o] = co
+        return out
+
+    def lam_from_diag(self, T, diag):
+        """Lambda_a(k, n) with rho1_nn = -Lambda_a d_T w(L_n) per unit d_aT (diag (2, P, d)), shaped (2, N1, N2, d)."""
+        w1, _ = self.b.stats.occ_dT(self.b.L, T)
+        big = np.abs(w1) > 1e-12 * max(float(np.max(np.abs(w1))), 1e-300)
+        lam = np.where(big[None], -diag / np.where(big, w1, 1.0)[None], 0.0)
+        g = self.b.grid
+        return lam.reshape(2, g.N1, g.N2, self.b.d) if g is not None else lam
+
+    # ---- linear order, explicit split of the tau^0 part
+    def linear_parts(self, T, observable="heat", shift=True):
+        """Hall-type split of the tau^0 linear response (module text): dict {part: (2, 2) L_cb} with the current
+        along c per unit (-d_bT), local; parts 'drude' (the 1/lambda term), 'intrinsic', 'side_jump', 'adist',
+        'skew', 'coherence', and 'total0' (their tau^0 sum)."""
+        b = self.b
+        P, d = b.P, b.d
+        jt = b.current_vertices(observable)
+        Dp, Op = np.flatnonzero(self.isD), np.flatnonzero(self.isO)
+        J = self.J0
+        JDD, JDO, JOD = J[np.ix_(Dp, Dp)], J[np.ix_(Dp, Op)], J[np.ix_(Op, Dp)]
+        Ginv = 1.0 / self.Delta[Op]
+        UD = self.U[Dp]
+        nc = UD.shape[1]
+        Bm = np.zeros((len(Dp) + nc, len(Dp) + nc), complex)
+        Bm[:len(Dp), :len(Dp)] = JDD
+        Bm[:len(Dp), len(Dp):] = UD
+        Bm[len(Dp):, :len(Dp)] = UD.T
+        lu = sla.lu_factor(Bm)
+
+        def jinv(x):
+            return sla.lu_solve(lu, np.concatenate([x, np.zeros(nc)]))[:len(Dp)]
+
+        d1, _ = b.dT_N0(T)
+        parts = {k: np.zeros((2, 2)) for k in ("drude", "intrinsic", "side_jump", "adist", "skew", "coherence")}
+        for bb in (0, 1):
+            gv = np.eye(2)[bb]
+            b0 = b.to_qp(b.drift(d1, gv)).reshape(-1)
+            b1 = b.to_qp(self.coll.J1(d1, gv)).reshape(-1) if shift else np.zeros(self.n, complex)
+            rD = -jinv(b0[Dp])
+            pieces = {"drude": (Dp, rD), "intrinsic": (Op, Ginv * b0[Op]),
+                      "side_jump": (Op, Ginv * (JOD @ rD)), "adist": (Dp, -jinv(b1[Dp])),
+                      "skew": (Dp, -jinv(JDO @ (Ginv * (JOD @ rD)))),
+                      "coherence": (Dp, -jinv(JDO @ (Ginv * b0[Op])))}
+            for key, (pos, vals) in pieces.items():
+                X = np.zeros(self.n, complex)
+                X[pos] = vals
+                cur = np.real(b.current(jt, X.reshape(P, d, d)))
+                parts[key][:, bb] = -cur                                       # per unit (-d_bT)
+        parts["total0"] = sum(parts[k] for k in ("intrinsic", "side_jump", "adist", "skew", "coherence"))
+        return parts
+
+
+# ====================================================================== magnetization of a band-diagonal distribution
+def magnetization_curl(g, T, observable, Lam):
+    """Correction -(eps_cb G'_a + eps_ca G'_b)/2 to a second-order coefficient from the curl of the equilibrium
+    magnetization formula (responses.magnetization) evaluated on the band-diagonal distribution rho_n(k) ->
+    Lambda_a(k, n) d_T rho (per unit -d_aT): responses.drude_magnetization_dT with tau v_a replaced by Lambda_a
+    (2, N1, N2, d).  Lambda = tau v gives tau1_magnetization_tensor exactly."""
+    L, Om, _ = RS.geometry(g)
+    Lm, Ln = L[..., :, None], L[..., None, :]
+    q = 1.0
+    if observable != "heat":
+        q = RS._band_charges(g, observable)
+    w = 0.25 * (Ln ** 2 - Lm ** 2) if observable == "heat" else 0.5 * (q[..., None, :] if np.ndim(q) else q) * (Ln - Lm)
+    m = np.sum(w * Om, -1)
+    Omu = np.sum(Om, -1)
+    s, d2rho, d2I0, d2I1 = STAT.band_integrals(g.stats, L, T, order=2)
+    integ = s * d2I1 if observable == "heat" else q * d2I0
+    dG = np.zeros(2)
+    for a in (0, 1):
+        v = Lam[a]
+        dG[a] = float(np.sum(s * v * d2rho * m - Omu * v * integ)) * g.meas * g.cell_area * g.nambu
+    eps = np.array([[0.0, 1.0], [-1.0, 0.0]])
+    out = np.zeros((2, 2, 2))
+    for c, a, b in itertools.product((0, 1), repeat=3):
+        out[c, a, b] = -0.5 * (eps[c, b] * dG[a] + eps[c, a] * dG[b])
+    return out
+
+
+def polar_grid(k_lo, k_hi, n_r, n_phi, center=(0.0, 0.0)):
+    """k points and weights (k dk dphi / (2 pi)^2) of a polar grid (midpoint rule) for continuum models."""
+    r = k_lo + (np.arange(n_r) + 0.5) * (k_hi - k_lo) / n_r
+    ph = 2 * np.pi * (np.arange(n_phi) + 0.5) / n_phi
+    R, PH = np.meshgrid(r, ph, indexing="ij")
+    k = np.c_[(R * np.cos(PH)).ravel(), (R * np.sin(PH)).ravel()] + np.asarray(center, float)
+    w = (R * (k_hi - k_lo) / n_r * 2 * np.pi / n_phi).ravel() / (2 * np.pi) ** 2
+    return k, w

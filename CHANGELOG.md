@@ -41,6 +41,11 @@
   of an AFM metal against the ideal-drag limit; tutorial 37.
 * Viscosity: bulk (zeta_B) and rotational (eta_R) channels, kagome intrinsic Hall viscosity, Bogoliubov (AFM) stress
   vertex; `[viscosity]` writes eta, zeta_B, eta_R; tutorial 38. Input reference: `[film]` table (tutorial 41).
+* Born quantum kinetics of the second-order thermal response (`engines.extrinsic_nonlinear`): side jump, anomalous
+  distribution and coherence at tau^0 for Bloch and Bogoliubov bands, exact extraction of the powers of tau; tutorial 47.
+* Two-particle problems (`engines.bethe_salpeter`, tutorial 49): exact two-magnon sector of the XXZ ferromagnet with
+  single-ion anisotropy, B1g two-magnon Raman of the square-lattice AFM with final-state interactions, 2D excitons with
+  Coulomb/Rytova-Keldysh interaction and valley selection rules, RPA (Lindhard, Stoner/Néel U_c, 2D plasmon).
 * Phonon lifetimes (`engines.phonon_scattering`) as channels of `engines.lifetimes`: Tamura mass disorder, Casimir
   boundary scattering with specularity, three-phonon normal/umklapp scattering from cubic force constants (symmetric
   collision matrix); lattice thermal conductivity from the RTA, the Callaway model and the full Boltzmann equation;

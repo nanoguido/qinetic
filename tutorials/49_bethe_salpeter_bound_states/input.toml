@@ -1,0 +1,26 @@
+# Tutorial 49: two-particle problems (Bethe-Salpeter / ladder equations) and the RPA bubble sum.
+# This file holds the square-lattice Heisenberg ferromagnet, S = 1/2, |J| = 1, whose exact two-magnon bound states
+# check.py computes (qinetic.engines.bethe_salpeter.FerromagnetTwoMagnon.from_config; Wortis, Phys. Rev. 132, 85
+# (1963)).  check.py adds the spin chain (Bethe 1931; single-ion bound states, Silberglitt and Torrance, PRB 2, 772
+# (1970)), the B1g two-magnon Raman line of the square-lattice antiferromagnet (Canali and Girvin, PRB 45, 7127
+# (1992); Chubukov and Frenkel, PRB 52, 9760 (1995)), excitons of a massive Dirac / parabolic two-band model with
+# Coulomb and Rytova-Keldysh interaction, and the RPA (Stoner, Neel, 2D plasmon).  Their parameters are set in
+# check.py.  Conventions of this file: H = sum J S_i.S_j with J < 0 ferromagnetic.
+
+[model]
+name = "square-lattice Heisenberg ferromagnet (two-magnon bound states)"
+S = 0.5
+
+[lattice]
+a1 = [1.0, 0.0]
+a2 = [0.0, 1.0]
+sites = [[0.0, 0.0]]
+spins = [1]                         # spins along +z
+
+[[interaction]]
+type = "heisenberg"
+J = -1.0                            # ferromagnetic, |J| = 1
+shell = 1
+
+[output]
+plots = true

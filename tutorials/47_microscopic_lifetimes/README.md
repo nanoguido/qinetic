@@ -189,3 +189,19 @@ Channel rates equal the native rates (10⁻¹⁵); the operators are symmetric a
 scattering conserves number and momentum, so Matthiessen fails: the full κ only drops to the Callaway drift limit.
 Four-magnon scattering is available for one-site ferromagnets only.
 
+## Extrinsic τ⁰ terms: Born disorder instead of 1/τ (`check_extrinsic_q0.py`)
+
+The relaxation-time term is replaced by the Born disorder collision integral (Culcer, Sekine, MacDonald, PRB 96,
+035106 (2017); Atencia, Xiao, Culcer, PRB 108, L201115 (2023)), acting on the inhomogeneous Wigner function (the
+coordinate shift enters through ∂_q J_q), with the projectors of K = ηH for magnons (`engines.extrinsic_nonlinear`).
+τ², τ¹ and τ⁰ are extracted exactly (Cauchy integral over the disorder strength).
+
+Checks: Sinitsyn's massive-Dirac σ_xx and side jump; the relaxation-time limit equals
+`responses.second_order(tau=τ_n(k))`; FM in BdG form = number conserving; PT (no τ¹ heat current); τ⁰ independent of n_i.
+
+Result: for impurities on both sublattices the extrinsic τ⁰ heat coefficient is comparable to the intrinsic one
+(|ext/int| = 0.8 at T = 0.4 J, 1.0–1.4 for T ≥ 0.7 J at D2 = 0.3 J), of opposite sign above T ≈ 0.5 J; it comes almost
+entirely from the coordinate-shift terms. Gaussian Born disorder only (no crossed diagrams).
+
+![Extrinsic vs intrinsic τ⁰ heat coefficient vs T and D2](../../docs/images/tutorial_47_extrinsic_q0.png)
+
