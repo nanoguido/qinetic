@@ -386,6 +386,8 @@ TABLES = {
         "tau_B": _K(kind="number", default=5.0, unit=TIME, doc="intrinsic relaxation time of the bosons (0: equilibrium)"),
         "normal_only": _K(kind="bool", default=True, doc="drop umklapp processes (momentum conserved exactly)"),
     }),
+    "film": Table("Film parameters read by tutorial 41's check.py (models.dipolar.yig_film): thickness_nm, field_Oe, "
+                  "cells.", free=True),
     "experiment": Table("Virtual experiments: type and its parameters (lab units in the key names).", {}, array=True),
     "output": Table("Where results go.", {
         "folder": _K(kind="str", doc="output folder (default results/<input name>)"),
@@ -481,7 +483,7 @@ def reference_markdown():
     for name, t in TABLES.items():
         L += [f"## `[{'[' if t.array else ''}{name}{']' if t.array else ''}]`", "", t.doc, ""]
         if t.free:
-            L += ["Any key name: one value per site.", ""]
+            L += ["Any key name" + (": one value per site." if name == "charges" else "."), ""]
         elif t.keys:
             L += _rows(t.keys) + [""]
     L += ["## Virtual experiments (`[[experiment]]` by `type`)", "",

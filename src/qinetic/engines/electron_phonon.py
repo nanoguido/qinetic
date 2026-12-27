@@ -59,6 +59,84 @@ parabolic band + Debye continuum in closed form (one angular quadrature) with it
     1/tau_tr -> (24 zeta(4) / 2 pi) D^2 T^4 / (rho c^5 v_F k_F^2),   1/tau_qp -> pi D^2 T^2 / (3 rho c^3 v_F),
     1/tau_tr -> 2 pi lambda_tr T,  lambda_tr = lambda = N_F D^2 / (rho c^2)  (q_D > 2 k_F).
 
+FROHLICH COUPLING TO POLAR LO PHONONS
+-------------------------------------
+The longitudinal optical phonon of a polar crystal carries a macroscopic polarization; its Coulomb field couples to
+the electrons with |g(q)|^2 = (omega_LO / 2) [V_inf(q) - V_0(q)], V the Coulomb interaction screened by the electrons
+of the ions only (infinity) or by the ions as well (0) (H. Frohlich, Adv. Phys. 3, 325 (1954); G. D. Mahan,
+Many-Particle Physics, 3rd ed. (2000), Sec. 1.4):
+  * bulk (3D):   V |g(q)|^2 = 2 pi e^2 omega_LO / (eps_p q^2),   1/eps_p = 1/eps_inf - 1/eps_0,
+                 = 2 sqrt(2) pi alpha omega_LO^(3/2) / (sqrt(m) q^2),  alpha = (e^2/eps_p) sqrt(m / 2 omega_LO);
+    FrohlichBulk, with the textbook rates of a parabolic band (no degeneracy; E = band energy):
+        1/tau_abs = 2 alpha omega n sqrt(omega/E) asinh sqrt(E/omega),
+        1/tau_em  = 2 alpha omega (n + 1) sqrt(omega/E) asinh sqrt(E/omega - 1)   (E > omega: emission threshold),
+    and the momentum-relaxation rates (weight 1 - k'.k/k^2)
+        1/tau_m,abs = alpha omega n sqrt(omega/E) [sqrt(1 + omega/E) - (omega/E) asinh sqrt(E/omega)],
+        1/tau_m,em  = alpha omega (n + 1) sqrt(omega/E) [sqrt(1 - omega/E) + (omega/E) asinh sqrt(E/omega - 1)]
+    (M. Lundstrom, Fundamentals of Carrier Transport, 2nd ed. (2000), Ch. 2; B. K. Ridley, Quantum Processes in
+    Semiconductors (1999), Ch. 3); polar_optical_rates_3d.  At low T only absorption is left, 1/tau_m -> (2/3)
+    alpha omega n(omega): the mobility is activated, mu ~ exp(omega_LO / T) (relaxation-time approximation,
+    polar_optical_mobility_3d; H. Frohlich, Proc. R. Soc. A 160, 230 (1937); D. J. Howarth and E. H. Sondheimer,
+    Proc. R. Soc. A 219, 53 (1953) for the variational treatment).
+  * monolayer (2D electrons and 2D polar phonons): the 2D dipole sheet of the LO mode gives a coupling that stays
+    FINITE at q -> 0 and is screened by the 2D dielectric function eps(q) = kappa + r_eff q (Keldysh form;
+    kappa = (eps_above + eps_below)/2):
+        A |g(q)|^2 = G0 erfc(q sigma / 2)^2 / (kappa + r_eff q)^2,   G0 = (2 pi e^2 Z)^2 / (2 A_c M omega_LO)
+    (T. Sohier, M. Calandra and F. Mauri, PRB 94, 085415 (2016): Born charge Z, mode (reduced) mass
+    M, cell area A_c, sigma the effective thickness); FrohlichMonolayer.  With r_eff = sigma = 0 the coupling is a
+    constant and the rates of a parabolic band are steps:  1/tau = m G0 [n + f(E + omega) + (n + 1 - f(E - omega))
+    Theta(E - omega)] (Fermi factors f of the other electrons).
+  * quantum well (2D electrons, 3D bulk LO phonons, zero thickness): A |g(q)|^2 = pi e^2 omega_LO / (eps_p q), the
+    bulk vertex summed over q_z (S. Das Sarma and B. A. Mason, Ann. Phys. 163, 78 (1985)); FrohlichQuantumWell,
+    with the closed form 1/tau_abs = 2 alpha omega n sqrt(2 m omega) K(4 k k'/(k + k')^2) / (k + k') (K the
+    complete elliptic integral; pi alpha omega n at the band bottom).
+All three plug into ElectronPhononChannel(mode='inelastic') on shell_stack states (LO phonons are not quasi-elastic):
+the shells must be spaced by omega_LO / integer.  With a constant coupling the scattering is isotropic, the full
+Boltzmann solution is psi = v / Gamma(E) and the resistivity is a one-dimensional energy integral; at T << omega_LO
+it is activated,  rho -> 12 pi m G0 e^{-omega/T} / mu  (2D parabolic band, one spin, E_F = mu >> omega;
+frohlich_monolayer_conductivity).
+
+PHONON DRAG (coupled electron-phonon Boltzmann equation)
+-----------
+PhononDrag2D: a 2D parabolic electron gas (mass m, chemical potential mu) and 2D longitudinal acoustic phonons
+omega = c q coupled by A |g(q)|^2 (deformation potential D^2 q / (2 rho c) by default), the phonons OUT of
+equilibrium.  The linearized two-species operator (interspecies.py conventions, f = f0 + w phi, w = f(1 -+ f)) is
+        phi.C.phi = sum_processes P (phi_k + phi_q - phi_k')^2,   P = 2 pi |g|^2 f_k N_q (1 - f_k') delta(...),
+plus the intrinsic relaxation of each species (electrons: impurities, a ConstantRate gamma_e(E); phonons: boundaries
+(Casimir, c/L), point defects, gamma_b(q)).  Rotation invariance decouples the angular harmonics exactly; the
+response to a field along x lives in the l = 1 sector phi_k = cos(theta_k) xi(E), phi_q = cos(theta_q) chi(q).
+There the momentum delta function fixes the angle between k and q,  cos a = (2 m omega - q^2) / (2 k q), and the
+reduced operator is
+        x.C.x = sum_{E, q} W(E, q) |xi(E) k^ + chi(q) q^ - xi(E + omega) k'^|^2,
+        W = m^2 h dq A|g(q)|^2 N(omega) f(E) (1 - f(E + omega)) / ((2 pi)^2 k |sin a|)
+on an energy grid of step h and phonon momenta q_i = i h / c (so that omega_i = i h: the energy delta is exact);
+1/(k |sin a|) = 1/sqrt(k^2 - b^2), b = (2 m omega - q^2)/2q, is averaged over the energy cell analytically (k^2 is
+linear in E), which integrates the backscattering edge q -> k + k' exactly.
+It is symmetric, positive and conserves momentum exactly (C.(k, q) = 0: xi = k, chi = q is a drift).  With charge
+(electric field E) and heat (-grad T / T) forces, L = (1/T) B.(C + D)^-1.B (Onsager symmetric), the thermopower
+S = L_ch / (T L_cc) (charge q = 1: electrons have S of the opposite sign), and its drag part is the electric current
+driven by the phonon heat force (equal to the drag Peltier coefficient / T).
+Closed forms (tested):
+  * the phonon decay rate by electrons (Landau damping, degenerate, A|g|^2 = D^2 q / (2 rho c)):
+        1/tau_pe(q) = m D^2 q / (2 pi rho v |sin a|),   v, a at the energy mu - omega/2;
+  * Herring's phonon-drag thermopower (C. Herring, Phys. Rev. 96, 1163 (1954); in 2D:
+    D. G. Cantrell and P. N. Butcher, J. Phys. C 20, 1985 (1987))
+        S_drag = (1 / (d n q)) sum_q C_q tau_p(q) / tau_pe(q),   C_q = omega dN/dT,   1/tau_p = 1/tau_pe + 1/tau_b,
+    exact when the electrons relax their momentum fast (they do not feed it back), saturating at C_ph / (d n q) when
+    the electrons are the only sink of phonon momentum, and vanishing linearly with tau_b (clamped phonons);
+    at T << T_BG with boundary scattering:  S_drag = tau_b m D^2 pi^2 T^3 / (30 n rho v_F c^3)  (2D, ~T^3);
+  * the resistivity with drifting phonons (variational, trial xi = k): every phonon contributes to the resistivity
+    with the factor tau_p / tau_b = (1 + tau_b / tau_pe)^-1 (R. Peierls, Ann. Phys. 4, 121 (1930); M. Bailyn, Phys.
+    Rev. 112, 1587 (1958); Ziman Ch. 9):
+        rho_var = [sum_q N(N + 1) q_x^2 gamma_pe gamma_b / (gamma_pe + gamma_b) + gamma_e T m n] / (T n^2)
+    (sum_q = int d^2q / (2 pi)^2, constant gamma_e);
+    clamped phonons (gamma_b -> infinity): the Bloch-Gruneisen resistivity bloch_gruneisen_2d; no phonon relaxation
+    and no impurities: total momentum is conserved and rho = 0 (rho ~ gamma, the drift being the exact solution).
+  * clamped phonons and a constant gamma_e: Mott's diffusion thermopower S_diff = pi^2 T / (3 mu) (2D).
+PhononDrag2D.transport() returns L, sigma, S, S_diff, S_drag, Pi_drag, kappa (clamped=True: phonons held in
+equilibrium, the drag correction to sigma is transport()['sigma'] - transport(clamped=True)['sigma']); herring(),
+variational_resistivity(), phonon_decay_rate(); the closed forms phonon_decay_rate_2d and herring_drag_2d.
+
 Units: hbar = k_B = 1; energies in the model unit, lengths in the lattice unit; sigma per unit q^2, per unit area,
 one spin species (multiply by 2 for spin-degenerate electrons).
 """
@@ -257,6 +335,11 @@ class ElectronPhononChannel(Channel):
             raise ValueError("mode must be 'quasielastic' or 'inelastic'")
         self.coupling, self.T, self.mode, self.name, self.chunk = coupling, float(T), mode, name, int(chunk)
         self._cache = None
+
+    @property
+    def inelastic(self):
+        """True in mode 'inelastic': Lifetimes needs the temperature (thermal measure m (-df0/dE))."""
+        return self.mode == "inelastic"
 
     def at(self, T):
         """The same channel (sharing the stored couplings) at another temperature."""
@@ -488,3 +571,452 @@ def bloch_gruneisen_2d(T, k_F, v_F, D, density, c, q_debye=np.inf, n=4001):
                 low_tr=24 * zeta(4) * D ** 2 * T ** 4 / (TWO_PI * density * c ** 5 * v_F * k_F ** 2),
                 low_qp=np.pi * D ** 2 * T ** 2 / (3 * density * c ** 3 * v_F),
                 high_tr=TWO_PI * lam * T)
+
+
+# ====================================================================== Frohlich coupling (polar LO phonons)
+class _LOMode:
+    """One dispersionless longitudinal optical branch omega_LO (the phonons attribute of the Frohlich vertices)."""
+    n_modes = 1
+
+    def __init__(self, omega):
+        self.omega = float(omega)
+
+
+class _FrohlichVertex:
+    """Common part of the Frohlich vertices for ElectronPhononChannel: (omega_LO, A |g(q)|^2 |<u_l|u_l'>|^2) for every
+    pair, q = k_l - k_l' (the overlap is 1 for one-band models).  q = 0 pairs (same state) get |g|^2 = 0: they never
+    exchange an LO phonon (|E_l - E_l'| = 0 != omega_LO)."""
+
+    def couplings(self, st, rows):
+        k = st.k
+        q = np.linalg.norm(k[rows, None, :] - k[None, :, :], axis=-1)
+        g2 = np.zeros(q.shape)
+        ok = q > 1e-12
+        g2[ok] = self.g2(q[ok])
+        if st.u.shape[1] > 1:
+            g2 = g2 * np.abs(np.conj(st.u[rows]) @ st.u.T) ** 2
+        return np.full(q.shape + (1,), self.omega), g2[..., None]
+
+
+class FrohlichBulk:
+    """Frohlich coupling of electrons to the LO phonons of a bulk (3D) polar crystal (module text):
+        V |g(q)|^2 = 2 pi e2_p omega_LO / q^2,   e2_p = e2 (1/eps_inf - 1/eps_0),
+    the polaron constant alpha = e2_p sqrt(m / (2 omega_LO)) (H. Frohlich, Adv. Phys. 3, 325 (1954)).  The package's
+    electrons are 2D, so the bulk vertex provides the closed forms of a 3D parabolic band (rates, RTA mobility) and is
+    the parent of FrohlichQuantumWell."""
+
+    def __init__(self, omega_LO, eps_inf, eps_0, e2=1.0):
+        if not eps_0 > eps_inf > 0:
+            raise ValueError("FrohlichBulk: eps_0 > eps_inf > 0 (a polar crystal)")
+        self.omega, self.eps_inf, self.eps_0 = float(omega_LO), float(eps_inf), float(eps_0)
+        self.e2p = float(e2) * (1.0 / eps_inf - 1.0 / eps_0)
+        self.phonons = _LOMode(self.omega)
+
+    def alpha(self, mass):
+        """Dimensionless Frohlich constant alpha = e2_p sqrt(m / (2 omega_LO))."""
+        return self.e2p * np.sqrt(mass / (2 * self.omega))
+
+    def g2(self, q):
+        """V |g(q)|^2 (per unit volume)."""
+        return TWO_PI * self.e2p * self.omega / np.asarray(q, float) ** 2
+
+    def rates(self, E, T, mass):
+        return polar_optical_rates_3d(E, self.omega, self.alpha(mass), T)
+
+    def mobility(self, T, mass):
+        return polar_optical_mobility_3d(T, self.omega, self.alpha(mass), mass)
+
+
+class FrohlichQuantumWell(_FrohlichVertex, FrohlichBulk):
+    """2D electrons (zero thickness) coupled to the bulk LO phonons of the surrounding polar crystal, the bulk vertex
+    summed over q_z:  A |g(q)|^2 = pi e2_p omega_LO / q  (S. Das Sarma and B. A. Mason, Ann. Phys. 163, 78 (1985)).
+    A vertex for ElectronPhononChannel(mode='inelastic') on shell_stack states (spacing omega_LO / integer)."""
+
+    def g2(self, q):
+        return np.pi * self.e2p * self.omega / np.asarray(q, float)
+
+
+class FrohlichMonolayer(_FrohlichVertex):
+    """Frohlich coupling of a polar monolayer to its own (2D) LO phonon (T. Sohier, M. Calandra and F. Mauri, PRB 94,
+    085415 (2016)):
+        A |g(q)|^2 = G0 erfc(q sigma / 2)^2 / eps(q)^2,   eps(q) = kappa + r_eff q,
+        G0 = (2 pi e2 Z)^2 / (2 A_c M omega_LO)
+    (Born charge Z, reduced mass M of the polar mode, cell area A_c; give G0 directly or Z, mass, cell_area).
+    kappa = (eps_above + eps_below)/2 the environment, r_eff the screening length of the layer, sigma its effective
+    thickness.  Unlike the bulk 1/q, the coupling is finite at q -> 0.  A vertex for ElectronPhononChannel
+    (mode='inelastic') on shell_stack states."""
+
+    def __init__(self, omega_LO, G0=None, Z=None, mass=None, cell_area=None, kappa=1.0, r_eff=0.0, sigma=0.0,
+                 e2=1.0):
+        self.omega = float(omega_LO)
+        if G0 is None:
+            if Z is None or mass is None or cell_area is None:
+                raise ValueError("FrohlichMonolayer: give G0, or Z, mass and cell_area")
+            G0 = (TWO_PI * e2 * Z) ** 2 / (2 * cell_area * mass * self.omega)
+        self.G0, self.kappa, self.r_eff, self.sigma = float(G0), float(kappa), float(r_eff), float(sigma)
+        self.phonons = _LOMode(self.omega)
+
+    def g2(self, q):
+        from scipy.special import erfc
+        q = np.asarray(q, float)
+        return self.G0 * erfc(0.5 * q * self.sigma) ** 2 / (self.kappa + self.r_eff * q) ** 2
+
+
+def polar_optical_rates_3d(E, omega, alpha, T):
+    """Golden-rule rates of a 3D parabolic band (energy E > 0 from the band bottom, no degeneracy) with the bulk
+    Frohlich coupling (module text; Lundstrom (2000) Ch. 2, Ridley (1999) Ch. 3):
+        abs, em    the out-scattering rates (absorption ~ n(omega), emission ~ n + 1 above the threshold E = omega),
+        m_abs, m_em  the momentum-relaxation rates (weight 1 - k.k'/k^2), and the sums 'total', 'momentum'."""
+    E = np.atleast_1d(np.asarray(E, float))
+    n = bose(omega, T)
+    x = omega / E
+    pre = alpha * omega * np.sqrt(x)
+    ash = np.arcsinh(np.sqrt(1 / x))
+    above = E > omega
+    xe = np.where(above, x, 0.5)
+    ashe = np.where(above, np.arcsinh(np.sqrt(np.clip(1 / xe - 1, 0, None))), 0.0)
+    out = dict(abs=2 * pre * n * ash,
+               em=np.where(above, 2 * pre * (n + 1) * ashe, 0.0),
+               m_abs=alpha * omega * n * _momentum_abs_factor(E / omega),
+               m_em=np.where(above, pre * (n + 1) * (np.sqrt(np.clip(1 - xe, 0, None)) + xe * ashe), 0.0))
+    out["total"] = out["abs"] + out["em"]
+    out["momentum"] = out["m_abs"] + out["m_em"]
+    return out
+
+
+def _momentum_abs_factor(y):
+    """sqrt(x) (sqrt(1 + x) - x asinh(1/sqrt(x))), x = omega/E = 1/y (the absorption momentum rate / alpha omega n),
+    with the series 2/3 - y/5 + 3 y^2/28 - 5 y^3/72 for y < 1e-3 (no cancellation at E << omega)."""
+    y = np.asarray(y, float)
+    small = y < 1e-3
+    ys = np.where(small, y, 1.0)
+    x = 1 / np.where(small, 1.0, y)
+    exact = np.sqrt(x) * (np.sqrt(1 + x) - x * np.arcsinh(np.sqrt(1 / x)))
+    series = 2 / 3 - ys / 5 + 3 * ys ** 2 / 28 - 5 * ys ** 3 / 72
+    return np.where(small, series, exact)
+
+
+def polar_optical_mobility_3d(T, omega, alpha, mass):
+    """Mobility (charge 1) of a nondegenerate 3D parabolic band limited by polar-optical scattering in the
+    relaxation-time approximation with the momentum rate:  mu = <<tau_m>> / m,
+        <<tau_m>> = int dE E^(3/2) e^(-E/T) tau_m(E) / int dE E^(3/2) e^(-E/T)
+    (Lundstrom (2000) Ch. 3).  Low T: tau_m -> 3 / (2 alpha omega n(omega)), so mu -> mu_low = 3 / (2 m alpha omega
+    n(omega)) ~ exp(omega/T) (activated; first correction mu / mu_low = 1 + (3/4) T / omega).  The RTA is not
+    exact for this inelastic scattering (Howarth and Sondheimer 1953); returns (mu, mu_low)."""
+    from scipy.integrate import quad
+    T = float(T)
+
+    def num(E):
+        return E ** 1.5 * np.exp(-E / T) / polar_optical_rates_3d(E, omega, alpha, T)["momentum"][0]
+
+    top = max(60 * T, 2 * omega)
+    a = quad(num, 0, omega, limit=400, epsabs=0, epsrel=1e-11)[0]
+    a += quad(num, omega, top, limit=400, epsabs=1e-13 * a, epsrel=1e-10)[0]      # above the emission threshold
+    b = quad(lambda E: E ** 1.5 * np.exp(-E / T), 0, top, epsabs=0, epsrel=1e-12)[0]
+    mu_low = 3 / (2 * mass * alpha * omega * bose(omega, T))
+    return a / b / mass, mu_low
+
+
+def polar_optical_rates_qw(E, omega, alpha, mass, T, mu=None):
+    """Closed-form rates of a 2D parabolic band (band energy E > 0) coupled to bulk LO phonons (FrohlichQuantumWell):
+        1/tau_abs = 2 alpha omega n sqrt(2 m omega) K(4 k k'/(k + k')^2) / (k + k'),  k'^2 = k^2 + 2 m omega,
+        1/tau_em  = the same with n + 1 and k'^2 = k^2 - 2 m omega (E > omega),
+    K the complete elliptic integral of parameter m (scipy.special.ellipk); at the band bottom 1/tau_abs = pi alpha
+    omega n.  With mu (the chemical potential, from the band bottom) the Pauli factors of the final states are
+    included as in ElectronPhononChannel: n -> n + f(E + omega), n + 1 -> n + 1 - f(E - omega)."""
+    from scipy.special import ellipk
+    E = np.atleast_1d(np.asarray(E, float))
+    n = bose(omega, T)
+    k = np.sqrt(2 * mass * E)
+    pre = 2 * alpha * omega * np.sqrt(2 * mass * omega)
+    ka = np.sqrt(k ** 2 + 2 * mass * omega)
+    fa = n if mu is None else n + fermi(E + omega - mu, T)
+    absr = pre * fa * ellipk(4 * k * ka / (k + ka) ** 2) / (k + ka)
+    above = E > omega
+    ke = np.sqrt(np.clip(k ** 2 - 2 * mass * omega, 0, None))
+    fe = n + 1 if mu is None else n + 1 - fermi(E - omega - mu, T)
+    em = np.where(above, pre * fe * ellipk(np.where(above, 4 * k * ke / (k + ke) ** 2, 0.0)) / (k + ke), 0.0)
+    return dict(abs=absr, em=em, total=absr + em)
+
+
+def polar_optical_rates_2d(E, omega, g2, mass, T, mu=None, n_phi=2001):
+    """Rates of a 2D parabolic band (band energy E > 0) for any isotropic 2D coupling A|g(q)|^2 = g2(q) (e.g.
+    FrohlichMonolayer.g2) by an independent angular quadrature (Gauss-Legendre in the scattering angle):
+        1/tau_abs = (m / 2 pi) (n + f(E + omega)) int_0^2pi dphi g2(|k' - k|),  k'^2 = k^2 + 2 m omega,
+    emission alike (n + 1 - f(E - omega), E > omega); without mu the Pauli factors are dropped."""
+    E = np.atleast_1d(np.asarray(E, float))
+    x, wx = np.polynomial.legendre.leggauss(n_phi)
+    phi, wphi = np.pi * (x + 1), np.pi * wx
+    n = bose(omega, T)
+
+    def ang(k, kp):
+        q = np.sqrt(np.clip(k[:, None] ** 2 + kp[:, None] ** 2 - 2 * k[:, None] * kp[:, None] * np.cos(phi), 1e-300,
+                            None))
+        return g2(q) @ wphi
+    k = np.sqrt(2 * mass * E)
+    ka = np.sqrt(k ** 2 + 2 * mass * omega)
+    fa = n if mu is None else n + fermi(E + omega - mu, T)
+    absr = mass / TWO_PI * fa * ang(k, ka)
+    above = E > omega
+    ke = np.sqrt(np.clip(k ** 2 - 2 * mass * omega, 0, None))
+    fe = n + 1 if mu is None else n + 1 - fermi(E - omega - mu, T)
+    em = np.where(above, mass / TWO_PI * fe * ang(k, ke), 0.0)
+    return dict(abs=absr, em=em, total=absr + em)
+
+
+def frohlich_monolayer_rate(E, mu, mass, omega, G, T):
+    """Decay rate of a 2D parabolic band (energy E from the chemical potential mu, one spin) with a constant coupling
+    A|g|^2 = G (FrohlichMonolayer with r_eff = sigma = 0, G = G0 / kappa^2):
+        Gamma(E) = m G [n + f(E + omega) + (n + 1 - f(E - omega)) Theta(E + mu - omega)]."""
+    E = np.asarray(E, float)
+    n = bose(omega, T)
+    return mass * G * (n + fermi(E + omega, T) + np.where(E + mu > omega, n + 1 - fermi(E - omega, T), 0.0))
+
+
+def frohlich_monolayer_conductivity(T, mu, mass, omega, G, energies=None):
+    """Conductivity (per unit charge^2, one spin) of the 2D parabolic band with a constant Frohlich coupling: the
+    scattering is isotropic, so the full linearized Boltzmann solution is psi = v / Gamma(E) and
+        sigma = (1 / 2 pi) int dE (-df0/dE) (E + mu) / Gamma(E)
+    (scipy quad; or the midpoint sum on equally spaced `energies`, the quadrature of shell_stack).  Returns
+    (sigma, rho_low) with the activated low-T limit (T << omega << mu):  rho -> 12 pi m G e^(-omega/T) / mu."""
+    from scipy.integrate import quad
+    integrand = lambda E: minus_df0_fermi(E, T) * (E + mu) / frohlich_monolayer_rate(E, mu, mass, omega, G, T)
+    if energies is None:
+        lo = max(-mu, -60 * T)
+        pts = [p for p in (omega - mu,) if lo < p < 60 * T]
+        sig = quad(integrand, lo, 60 * T, points=pts or None, limit=400, epsabs=0, epsrel=1e-12)[0] / TWO_PI
+    else:
+        E = np.asarray(energies, float)
+        sig = float(np.sum(integrand(E))) * float(E[1] - E[0]) / TWO_PI
+    return sig, 12 * np.pi * mass * G * np.exp(-omega / T) / mu
+
+
+def minus_df0_fermi(E, T):
+    """-df0/dE = 1 / (4 T cosh^2(E / 2T)) of the Fermi function (energies from mu)."""
+    return 0.25 / (T * np.cosh(np.clip(0.5 * np.asarray(E, float) / T, -350, 350)) ** 2)
+
+
+# ====================================================================== phonon drag (coupled Boltzmann equation)
+class PhononDrag2D:
+    """Coupled linearized Boltzmann equation of a 2D parabolic electron gas and 2D longitudinal acoustic phonons
+    omega = c q, with the phonons out of equilibrium (module text, PHONON DRAG).
+    mass, mu  electron band k^2 / 2m (one spin, chemical potential mu from the band bottom, T << mu)
+    c, density, D  sound velocity, mass density per area, deformation potential: A|g(q)|^2 = D^2 q / (2 rho c);
+              or g2(q) a callable A|g(q)|^2
+    gamma_e   intrinsic electron momentum relaxation (impurities): a number or a callable gamma_e(E), E from mu
+    gamma_b   intrinsic phonon relaxation (boundaries c/L, point defects): a number or a callable gamma_b(q)
+    T         temperature; the grids: electron energies E_i = i h in [-window T, window T] (cut at the band
+              bottom), phonons q_j = j h / c up to omega = window T (and q <= q_max), h = T / steps.
+    The process weights carry the energy-cell average of 1/(k |sin a|) (product integration: k^2 - b^2 is linear in
+    E, so the integrable 1/sqrt singularity at the backscattering edge q -> k + k' is integrated exactly); processes
+    whose cell centre lies outside |cos a| < 1 are dropped.
+    Phonon modes that neither couple to the electrons nor relax (gamma_b = 0 beyond q = 2 k_F) are left out (their
+    ballistic heat current is not in L_hp,hp)."""
+
+    def __init__(self, mass, mu, c, T, gamma_e=0.0, gamma_b=0.0, D=None, density=1.0, g2=None, steps=4,
+                 window=30.0, q_max=np.inf):
+        self.mass, self.mu, self.c, self.T = float(mass), float(mu), float(c), float(T)
+        if g2 is None:
+            if D is None:
+                raise ValueError("PhononDrag2D: give the deformation potential D or g2(q)")
+            D, rho = float(D), float(density)
+            g2 = lambda q: D ** 2 * q / (2 * rho * self.c)
+        self.g2, self.gamma_e, self.gamma_b = g2, gamma_e, gamma_b
+        h = self.T / steps
+        self.h = h
+        W = window * self.T
+        i0 = int(np.floor(min(W, self.mu - h) / h))
+        self.E = h * np.arange(-i0, int(np.floor(W / h)) + 1)                     # electron energies from mu
+        jmax = int(np.floor(W / h))
+        q = h * np.arange(1, jmax + 1) / self.c
+        self.q = q[q <= q_max]
+        self.omega = self.c * self.q
+        self.k = np.sqrt(2 * self.mass * (self.E + self.mu))
+        self.n_e, self.n_p = len(self.E), len(self.q)
+        self._build()
+
+    # ------------------------------------------------------------------ the reduced (l = 1) operator
+    def _build(self):
+        m, T, h, c = self.mass, self.T, self.h, self.c
+        E, k, q, om = self.E, self.k, self.q, self.omega
+        ne, npn = self.n_e, self.n_p
+        I, J = np.meshgrid(np.arange(ne), np.arange(1, npn + 1), indexing="ij")
+        I, J = I.ravel(), J.ravel()
+        I2 = I + J                                                         # final electron state (omega_j = j h)
+        keep = I2 < ne
+        I, J, I2 = I[keep], J[keep], I2[keep]
+        qq, ww = q[J - 1], om[J - 1]
+        k1, k2 = k[I], k[I2]
+        cosa = (2 * m * ww - qq ** 2) / (2 * k1 * qq)
+        ok = np.abs(cosa) < 1
+        I, J, I2, qq, ww, k1, k2, cosa = I[ok], J[ok], I2[ok], qq[ok], ww[ok], k1[ok], k2[ok], cosa[ok]
+        sina = np.sqrt(1 - cosa ** 2)
+        # cell average of 1/(k |sin a|) = 1/sqrt(k^2 - b^2), b = (2 m omega - q^2) / 2q, k^2 = 2 m (E + mu)
+        b2 = ((2 * m * ww - qq ** 2) / (2 * qq)) ** 2
+        X = lambda e: np.clip(2 * m * (e + self.mu) - b2, 0, None)
+        inv_ks = (np.sqrt(X(E[I] + 0.5 * h)) - np.sqrt(X(E[I] - 0.5 * h))) / (m * h)
+        N = bose(ww, T)
+        f1, f2 = fermi(E[I], T), fermi(E[I2], T)
+        Wt = m ** 2 * h * (h / c) * self.g2(qq) * N * f1 * (1 - f2) * inv_ks / TWO_PI ** 2
+        # unit vectors: k^ = (1, 0), q^ = (cos a, sin a), k'^ = (k + q cos a, q sin a) / k'
+        kk = (k1 + qq * cosa) / k2
+        qk = (k1 * cosa + qq) / k2
+        P = ne + J - 1
+        n = ne + npn
+        C = np.zeros((n, n))
+        for a, b, val in ((I, I, Wt), (P, P, Wt), (I2, I2, Wt), (I, P, Wt * cosa), (P, I, Wt * cosa),
+                          (I, I2, -Wt * kk), (I2, I, -Wt * kk), (P, I2, -Wt * qk), (I2, P, -Wt * qk)):
+            np.add.at(C, (a, b), val)
+        self.C = C
+        self.process = dict(i=I, j=J, i2=I2, weight=Wt, cosa=cosa, sina=sina)
+        # measures of the l = 1 sector: sum_k w cos^2 -> (m / 4 pi) sum_i h w_i;  sum_q W cos^2 -> (1/4 pi) sum q dq W
+        self.w_e = fermi(E, T) * (1 - fermi(E, T))
+        Nq = bose(om, T)
+        self.w_p = Nq * (1 + Nq)
+        self.mu_e = m * h * self.w_e / (4 * np.pi)
+        self.mu_p = (h / c) * q * self.w_p / (4 * np.pi)
+        v = k / m
+        self.B = np.zeros((n, 3))
+        self.B[:ne, 0] = self.mu_e * v                                     # charge current
+        self.B[:ne, 1] = self.mu_e * v * E                                 # electron heat current
+        self.B[ne:, 2] = self.mu_p * c * om                                # phonon heat current
+        ge = self.gamma_e(E) if callable(self.gamma_e) else np.full(ne, float(self.gamma_e))
+        gb = self.gamma_b(q) if callable(self.gamma_b) else np.full(npn, float(self.gamma_b))
+        self.relax = np.r_[self.mu_e * ge, self.mu_p * gb]                 # D (diagonal)
+
+    def operator(self):
+        """The symmetric reduced electron-phonon operator C (n_e + n_p square): x.C.x = sum P |xi k^ + chi q^ -
+        xi' k'^|^2 for x = (xi(E_i), chi(q_j))."""
+        return self.C
+
+    def drift(self):
+        """The drifting distribution x = (k(E_i), q_j): C x = 0 (momentum conservation)."""
+        return np.r_[self.k, self.q]
+
+    def phonon_decay_rate(self):
+        """Landau damping 1/tau_pe(q_j) of the phonons by the electrons, from the phonon diagonal of C."""
+        d = np.diag(self.C)[self.n_e:]
+        return np.where(self.mu_p > 0, d / np.where(self.mu_p > 0, self.mu_p, 1.0), 0.0)
+
+    def density(self):
+        """Electron density of the Drude sums (one spin): n = m sum_k w v_x^2 / T (= m mu / 2 pi for T << mu)."""
+        return float(self.mass * np.sum(self.mu_e * (self.k / self.mass) ** 2) / self.T)
+
+    def _active(self, clamped):
+        A = self.C + np.diag(self.relax)
+        idx = np.arange(self.n_e) if clamped else np.flatnonzero(np.diag(A) > 0)
+        if clamped and np.any(np.diag(A)[idx] <= 0):
+            raise ValueError("PhononDrag2D: electrons without relaxation")
+        return A, idx
+
+    def transport(self, clamped=False):
+        """Onsager matrix L_ij = (1/T) B_i.(C + D)^-1.B_j for the currents (charge, electron heat, phonon heat) and
+        the forces (E, -grad T / T, -grad T / T), and from it
+            sigma = L_cc;  S = (L_c,he + L_c,hp) / (T sigma), split into S_diff and S_drag = L_c,hp / (T sigma);
+            Pi_drag = L_hp,c / sigma (the phonon heat current per electric current: Pi_drag = T S_drag, Kelvin);
+            kappa = (L_hh - L_hc^2 / L_cc) / T  (h = he + hp, open circuit).
+        clamped=True: the phonons held in equilibrium (chi = 0; only the electron block), no drag."""
+        A, idx = self._active(clamped)
+        B = self.B[idx]
+        X = _scaled_solve(A[np.ix_(idx, idx)], B)
+        L = B.T @ X / self.T
+        sig = L[0, 0]
+        Lh = L[0, 1] + L[0, 2]
+        Lhh = L[1, 1] + 2 * L[1, 2] + L[2, 2]
+        return dict(L=L, sigma=sig, rho=1 / sig, S=Lh / (self.T * sig), S_diff=L[0, 1] / (self.T * sig),
+                    S_drag=L[0, 2] / (self.T * sig), Pi_drag=L[2, 0] / sig, kappa=(Lhh - Lh ** 2 / sig) / self.T,
+                    x=X)
+
+    def peltier_drag(self):
+        """Drag Peltier coefficient from the response to the electric field alone (one solve with the charge source):
+        the phonon heat current per electric current, Pi_drag = J_Q,ph / J."""
+        A, idx = self._active(False)
+        x = _scaled_solve(A[np.ix_(idx, idx)], self.B[idx, 0])
+        return float(self.B[idx, 2] @ x) / float(self.B[idx, 0] @ x)
+
+    def seebeck_drag(self):
+        """Drag thermopower from the response to the phonon heat force alone: S_drag = J(phonon force) / (T sigma)."""
+        A, idx = self._active(False)
+        x = _scaled_solve(A[np.ix_(idx, idx)], self.B[idx, 2])
+        y = _scaled_solve(A[np.ix_(idx, idx)], self.B[idx, 0])
+        return float(self.B[idx, 0] @ x) / float(self.B[idx, 0] @ y) / self.T
+
+    def herring(self):
+        """Herring's phonon-drag thermopower (C. Herring, Phys. Rev. 96, 1163 (1954); 2D: Cantrell and Butcher, J.
+        Phys. C 20, 1985 (1987)) with this operator's Landau damping:
+            S_H = (1 / (2 n)) sum_q C_q tau_p / tau_pe,   C_q = omega^2 N (N + 1) / T^2,  1/tau_p = 1/tau_pe + gamma_b,
+        sum_q = int q dq / 2 pi.  Exact limit of S_drag when the electrons relax fast (gamma_e -> infinity, constant)."""
+        gpe = self.phonon_decay_rate()
+        gb = self.gamma_b(self.q) if callable(self.gamma_b) else np.full(self.n_p, float(self.gamma_b))
+        Cq = self.omega ** 2 * self.w_p / self.T ** 2
+        tot = gpe + gb
+        frac = np.where(tot > 0, gpe / np.where(tot > 0, tot, 1.0), 0.0)
+        return float(np.sum((self.h / self.c) * self.q * Cq * frac) / TWO_PI) / (2 * self.density())
+
+    def variational_resistivity(self, clamped=False):
+        """Lowest-order variational resistivity, trial xi = k(E) (rigid electron drift) and the best chi(q) for it:
+            rho_var = T (x.(C + D).x) / (B_c.x)^2 >= rho;  chi_j = -(C + D)_{j,e}.xi / (C + D)_jj,
+        i.e. every phonon resists with gamma_pe gamma_b / (gamma_pe + gamma_b) (module text); clamped=True: chi = 0
+        (phonons in equilibrium; the Bloch-Gruneisen variational resistivity)."""
+        A = self.C + np.diag(self.relax)
+        xi = self.k
+        quad = xi @ A[:self.n_e, :self.n_e] @ xi
+        if not clamped:
+            cross = A[self.n_e:, :self.n_e] @ xi
+            dpp = np.diag(A)[self.n_e:]
+            on = dpp > 0
+            quad -= np.sum(cross[on] ** 2 / dpp[on])
+        return self.T * quad / float(self.B[:self.n_e, 0] @ xi) ** 2
+
+
+def _scaled_solve(A, B):
+    """Solve the symmetric positive system A x = B with Jacobi scaling (the thermal measures of the states span many
+    orders of magnitude: N(N + 1) ~ e^(-omega/T))."""
+    d = 1.0 / np.sqrt(np.diag(A))
+    y = sla.solve(A * np.outer(d, d), (B.T * d).T, assume_a="sym")
+    return (y.T * d).T
+
+
+def phonon_decay_rate_2d(q, T, mass, mu, c, D, density, exact=True):
+    """Landau damping of a 2D LA phonon by a 2D parabolic electron gas (deformation potential, one spin):
+        exact:  1/tau_pe = (m^2 D^2 / (2 pi rho c)) int dE (f(E) - f(E + omega)) / (k |sin a|),
+                k^2 = 2 m (E + mu), k |sin a| = sqrt(k^2 - b^2), b = (2 m omega - q^2) / 2q  (scipy quad);
+        degenerate (exact=False):  m D^2 q / (2 pi rho v |sin a|) at E = -omega/2."""
+    from scipy.integrate import quad
+    q = np.atleast_1d(np.asarray(q, float))
+    out = []
+    for qq in q:
+        om = c * qq
+        b2 = ((2 * mass * om - qq ** 2) / (2 * qq)) ** 2
+        if not exact:
+            k2 = 2 * mass * (mu - 0.5 * om)
+            out.append(mass ** 2 * D ** 2 * om / (TWO_PI * density * c * np.sqrt(k2 - b2)) if k2 > b2 else 0.0)
+            continue
+        lo = max(b2 / (2 * mass) - mu, -mu, -60 * T - om)
+        f = lambda E: (fermi(E, T) - fermi(E + om, T)) / np.sqrt(max(2 * mass * (E + mu) - b2, 1e-300))
+        top = 60 * T
+        val = quad(f, lo, top, limit=500, epsabs=0, epsrel=1e-11)[0] if lo < top else 0.0
+        out.append(mass ** 2 * D ** 2 / (TWO_PI * density * c) * val)
+    return np.array(out)
+
+
+def herring_drag_2d(T, mass, mu, c, D, density, gamma_b):
+    """Herring's phonon-drag thermopower of the 2D electron gas (charge 1, one spin; electrons in the degenerate
+    limit, Landau damping phonon_decay_rate_2d(exact=False), q < 2 k_F):
+        S = (1 / 2n) int q dq / 2 pi  C_q gamma_pe / (gamma_pe + gamma_b),  n = m mu / 2 pi;
+    returns (S, S_low) with the weak-coupling low-T law (gamma_pe << gamma_b, T << T_BG = 2 c k_F)
+        S_low = pi^2 m D^2 T^3 / (30 n rho v_F c^3 gamma_b)."""
+    from scipy.integrate import quad
+    kF = np.sqrt(2 * mass * mu)
+    n = mass * mu / TWO_PI
+
+    def integrand(q):
+        om = c * q
+        Nq = bose(om, T)
+        gpe = phonon_decay_rate_2d(q, T, mass, mu, c, D, density, exact=False)[0]
+        return q * (om / T) ** 2 * Nq * (1 + Nq) * gpe / (gpe + gamma_b) / TWO_PI
+    q_edge = 2 * np.sqrt(2 * mass * mu - (mass * c) ** 2)             # k(mu - omega/2) = |b|: backscattering edge
+    top = min(q_edge * (1 - 1e-12), 60 * T / c)
+    S = quad(integrand, 0, top, limit=500, epsabs=0, epsrel=1e-10)[0] / (2 * n)
+    S_low = np.pi ** 2 * mass * D ** 2 * T ** 3 / (30 * n * density * (kF / mass) * c ** 3 * gamma_b)
+    return S, S_low

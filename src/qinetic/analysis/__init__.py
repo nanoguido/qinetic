@@ -5,3 +5,4 @@ from .tools import MEV, KB  # noqa: F401
 from . import literature  # noqa: F401
 from . import provenance  # noqa: F401
 from . import bec  # noqa: F401
+from . import experimental_data  # noqa: F401

@@ -13,8 +13,8 @@
     (J. Callaway, Phys. Rev. 113, 1046 (1959)) against Callaway's formula, and the deviation from Matthiessen's rule
     of impurities + Gilbert damping (resistivities do not add: rho >= rho_1 + rho_2, Ziman, Electrons and Phonons
     (1960), Sec. 9.14);
-  * the other sections of the tutorial (check_electron_phonon.py, check_phonon.py, check_frohlich_drag.py), run as
-    separate scripts when present.
+  * the other sections of the tutorial (check_electron_phonon.py, check_phonon.py, check_frohlich_drag.py,
+    check_extrinsic_bdg.py), run as separate scripts when present.
 Conventions: hbar = k_B = 1, kappa per unit area (k_B^2/hbar), J_a = -kappa_ab d_b T,
 j_c = -sum kappa^(2)_{c;ab} d_aT d_bT.  Writes docs/images/tutorial_47_microscopic_lifetimes.png."""
 import os
@@ -283,7 +283,10 @@ save_figure(fig, "tutorial_47_microscopic_lifetimes", out)
 
 # ------------------------------------------------------------------ the electron-phonon and phonon sections
 for script, what in (("check_electron_phonon.py", "electron-phonon section"), ("check_phonon.py", "phonon section"),
-                     ("check_frohlich_drag.py", "Frohlich / drag section")):
+                     ("check_frohlich_drag.py", "Frohlich / drag section"),
+                     ("check_extrinsic_bdg.py", "extrinsic Hall of Bogoliubov magnons"),
+                     ("check_channels.py", "scattering channels section"),
+                     ("check_extrinsic_q0.py", "extrinsic tau^0 second-order section")):
     path = os.path.join(HERE, script)
     if not os.path.exists(path):
         continue

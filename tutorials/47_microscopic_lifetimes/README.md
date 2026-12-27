@@ -120,6 +120,47 @@ current κ^(2) (here the x;yy element): with τ_n(k) the τ² (Drude) term is on
 
     python tutorials/47_microscopic_lifetimes/check_phonon.py      # ~2 min on 12 cores
 
+## Extrinsic Hall of Bogoliubov magnons (`check_extrinsic_bdg.py`)
+
+Side jump, anomalous distribution and skew scattering (Sinitsyn et al., PRB 75, 045315 (2007)) for the Néel
+antiferromagnet: the T matrix uses para-unitary amplitudes, and hole columns enter as virtual states with sign −1.
+α and β magnons are two sectors that never mix (Sᶻ is conserved). PT makes every β part the transpose of the α part:
+the thermal Hall parts cancel, the spin Nernst parts add. At second order in ∇T, terms linear in one extrinsic
+insertion are τ¹ and PT-odd. The τ⁰ competitors of the quantum-metric term are quadratic in the insertions and are
+not computed yet (Atencia, Xiao & Culcer, PRB 108, L201115 (2023)).
+
+```python
+tr = IM.BogoliubovImpurityTransport(model, 18, IM.site_impurities(model, 0.02, 0.4, 0.4), (0, np.inf), 0.3)
+tr.tensors(0.7, "spin")["hall"]; tr.tensors(0.7, "heat")["sectors"]["alpha"]; tr.second_order(0.7, "spin")
+RS.second_order(g, T, "heat", "force", tau=tau_nk)["tau"]      # force / electric drives now take tau_n(k)
+```
+
+![Extrinsic Hall parts of α and β magnons; second-order sizes](../../docs/images/tutorial_47_extrinsic_bdg.png)
+
+## Polar-optical (Fröhlich) scattering and phonon drag (`check_frohlich_drag.py`)
+
+**Physics.** The LO phonon of a polar crystal carries a polarization whose Coulomb field couples to the electrons (Fröhlich): V|g|² = 2πe²ω_LO(1/ε_∞ − 1/ε₀)/q² in bulk, A|g|² ∝ 1/q for a 2D gas on a polar substrate, and in a polar monolayer a coupling that stays finite at q → 0, G₀ erfc²(qσ/2)/(κ + r_eff q)² (Sohier et al.). The vertices plug into the inelastic electron–phonon channel on energy shells. Below ω_LO only absorption, ∝ n_B(ω_LO), is left: the resistivity is activated.
+Phonon drag: when the phonons are not clamped to equilibrium, the momentum they take from a temperature gradient is handed to the electrons. `PhononDrag2D` solves the coupled electron–phonon Boltzmann equation (exact momentum conservation, symmetric operator) and gives σ, the diffusion and drag thermopowers and the drag correction to σ.
+
+![Polar-optical rates, activated resistivity, drag thermopower and the clamping of the phonons](../../docs/images/tutorial_47_frohlich_drag.png)
+
+(a) Scattering rates of a parabolic band: absorption and emission (emission only above E = ω_LO) in 3D, and the 2D gas on a polar crystal. (b) Monolayer with constant coupling: the full Boltzmann ρ follows 12πmG e^{−ω_LO/T}/μ. (c) Drag thermopower vs T: Herring's formula, the 2D T³ law and Mott's S_diff. (d) Phonon relaxation γ_b: S_drag drops from C_ph/2n to 0 (clamped phonons) while ρ rises to the Bloch–Grüneisen value (Bailyn).
+
+| quantity | Qinetic | reference |
+|---|---|---|
+| 3D rates at E = 0.5ω, 2ω | equal to 10⁻⁹ | golden-rule quadrature |
+| 2D well, monolayer rates | ≤ 3 × 10⁻¹⁰ | elliptic K / quadrature |
+| ρ(ω/12) / 12πmG e^{−ω/T}/μ | 0.99999 | 1 |
+| S_drag / Herring (fast electrons) | 1.000000 | Herring 1954 |
+| Herring / T³ law at 0.0125 T_BG | 1.002 | Cantrell & Butcher 1987 |
+| Π_drag / T S_drag | 1 (10⁻⁹) | Kelvin–Onsager |
+| clamped ρ_var / Bloch–Grüneisen | 1.00006 | Hwang & Das Sarma 2008 |
+| ρ without momentum sinks | 7 × 10⁻⁷ ρ_clamped | 0 (Peierls) |
+
+**References:** H. Fröhlich, Adv. Phys. 3, 325 (1954); T. Sohier, M. Calandra, F. Mauri, PRB 94, 085415 (2016); S. Das Sarma, B. A. Mason, Ann. Phys. 163, 78 (1985); C. Herring, Phys. Rev. 96, 1163 (1954); D. G. Cantrell, P. N. Butcher, J. Phys. C 20, 1985 (1987); M. Bailyn, Phys. Rev. 112, 1587 (1958).
+
+    python tutorials/47_microscopic_lifetimes/check_frohlich_drag.py     # ~2.5 min
+
 
 ## Try next
 
@@ -127,3 +168,24 @@ current κ^(2) (here the x;yy element): with τ_n(k) the τ² (Drude) term is on
 * Sublattice-resolved damping: `GilbertDamping([alpha_A, alpha_B])`.
 * The spin Nernst and spin Seebeck responses with τ_n(k): `RS.linear(g, T, "spin", tau=life)`.
 * Field `Bz` below the spin flop: α and β split, and their lifetimes differ.
+
+## Every scattering mechanism as a lifetime channel (`check_channels.py`)
+
+`qinetic.engines.channels` wraps the package's microscopic mechanisms as channels of `Lifetimes`: magnon–phonon
+(exchange striction), electron–magnon (s-d; electron or magnon side) and four-magnon scattering (ferromagnet, Born),
+next to impurities and Gilbert damping. The partner species stays in equilibrium; rates are the native rates.
+
+    from qinetic.engines import channels as CH, lifetimes as LT, responses as RS
+    st = LT.grid_states(model, N, (0, Emax), sigma, shift=0.5)
+    chans = CH.all_channels(model, st, T, impurities=dict(density=0.01, V0=1.0), alpha=1e-3,
+                            phonons=dict(model=ph, dJ=0.3, S=1.0, bonds=bonds, sigma=0.1, shift=0.5),
+                            four_magnon=fm)           # FerromagnetQuartic; ferromagnets only
+    life = LT.Lifetimes(st, chans, T=T)
+    RS.linear(QKTGrid(model, N, shift=0.5), T, "heat", "gradient", tau=life)
+
+![Rates per channel for the Néel AFM and the FM; κ_xx vs four-magnon strength: full, Callaway, Matthiessen, drift limit](../../docs/images/tutorial_47_channels.png)
+
+Channel rates equal the native rates (10⁻¹⁵); the operators are symmetric and positive (detailed balance). Four-magnon
+scattering conserves number and momentum, so Matthiessen fails: the full κ only drops to the Callaway drift limit.
+Four-magnon scattering is available for one-site ferromagnets only.
+

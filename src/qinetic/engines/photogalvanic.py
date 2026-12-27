@@ -29,7 +29,30 @@ Conventions (hbar = 1, carrier charge q, energies in the model unit, lengths in 
   node (outward normal).
 * Delta functions: a normalized Gaussian of width `broadening`.  A smooth window is exact for frequency-averaged
   quantities: int dw g(w - w0) tr beta(w) = i q^3 C / (4 pi) whenever the window lies inside the quantization range.
-* Degenerate pairs (|w_nm| < tol) are dropped: the formulas need non-degenerate bands (non-Abelian otherwise).
+* Degenerate bands (non-Abelian formulation).  Bands closer than tol form a multiplet N (e.g. the Kramers pairs of a
+  PT-symmetric crystal, (PT)^2 = -1).  Within a multiplet the eigenvectors are defined only up to a U(|N|) rotation,
+  and the U(1) recipe (one Berry connection A_nn per band, shift vector R = d_a phi_nm + A_nn - A_mm) depends on that
+  choice.  The gauge-covariant object is the non-Abelian derivative (Wilson line / parallel transport of the whole
+  multiplet; Ahn, Guo and Nagaosa, PRX 10, 041041 (2020), Sec. II and App. A; Watanabe and Yanase, PRX 11, 011001
+  (2021), Sec. III):
+      (D_a r^b)_nm = d_a r^b_nm - i sum_{n' in N} A^a_nn' r^b_n'm + i sum_{m' in M} r^b_nm' A^a_m'm .
+  The sum rule above stays valid with two changes, both implemented: the sum over p runs over p outside the
+  multiplets of n and m (the intra-multiplet terms are the connection that D_a removes), and Delta^a_nm uses the
+  multiplet velocity (P_N v^a P_N = d_a e_N P_N for an exact degeneracy).  Every response is a sum over n in N and
+  m in M of traces such as Tr[r^b_MN (D_a r^c)_NM], invariant under U(|N|) x U(|M|).  covariant_r_fd(transport=
+  'wilson') checks D_a r against finite differences with the multiplet transported by the polar part of the overlap
+  matrix (the discrete Wilson line); transport='band' (per-band U(1) phases) is the Abelian recipe, which fails for
+  degenerate bands.  Non-degenerate bands are multiplets of one band and give the Abelian formulas unchanged.
+* Full shift tensor (shift_tensor) for any polarization (Sipe and Shkrebtii 2000, Eq. (57) with the conventions
+  above; Watanabe and Yanase 2021, Eqs. (20)-(22)):
+      chi^{abc}(w) = -i pi q^3 int[dk] sum_{w_nm > 0} f_nm [ K^{abc}_nm - (K^{acb}_nm)^* ] delta(w_nm - w),
+      K^{abc}_nm = r^b_mn r^c_{nm;a},        J^a = chi^{abc} E^b E^{c*}  (chi^{acb} = chi^{abc*}).
+  Its real symmetric part is the linear shift current (chi^{abc} + chi^{acb} = 4 sigma^{abc}); its imaginary
+  antisymmetric part is the circular shift ("gyration") current, gamma_ij = (1/2) eps_jbc chi^{ibc} with
+  J_i = gamma_ij [E x E^*]_j (d = 2: gamma_iz = (1/2)(chi^{ixy} - chi^{iyx})).  Selection rules: time reversal
+  kills the gyration current and the linear injection current; PT (the magnets of Watanabe and Yanase) kills the
+  linear shift current and the circular injection current, so that a PT-symmetric antiferromagnet has a circular
+  shift current and a linear ("magnetic") injection current, eta^{abc} real and symmetric in (b, c).
 
 Sum rule: int_0^inf dw sigma^{abc}(w) = (pi q^3 / 2) int[dk] sum_{w_nm > 0} f_nm Im[...] (shift_current_integrated),
 the delta function integrates to one.
@@ -118,19 +141,57 @@ class BlochTable:
 
 
 # ------------------------------------------------------------------ matrix elements
-def band_quantities(table, k, tol=1e-8):
-    """Energies e (..., n), eigenvectors U, v[a] and w[a][b] in the band basis, w_nm, Delta^a_nm and r^a_nm."""
+def multiplets(e, tol=1e-8):
+    """Boolean mask same[..., n, m]: bands n and m belong to the same degenerate multiplet (|e_n - e_m| <= tol;
+    the diagonal is True).  e (..., n) ascending, as from eigh."""
+    e = np.asarray(e, float)
+    gap = np.diff(e, axis=-1) > tol                                       # a new multiplet starts after each gap
+    lab = np.concatenate([np.zeros(e.shape[:-1] + (1,), int), np.cumsum(gap, axis=-1)], -1)
+    return lab[..., :, None] == lab[..., None, :]
+
+
+def random_multiplet_gauge(U, e, tol=1e-8, rng=None):
+    """U with every degenerate multiplet rotated by an independent Haar-random U(|N|) (a random phase for single
+    bands): a random gauge of the eigenvectors, for gauge-invariance tests.  U (..., n, n) columns = eigenvectors."""
+    rng = np.random.default_rng(rng)
+    U = np.array(U, complex, copy=True)
+    same = multiplets(e, tol)
+    flatU, flatS = U.reshape(-1, *U.shape[-2:]), same.reshape(-1, *same.shape[-2:])
+    for Ui, Si in zip(flatU, flatS):
+        done = np.zeros(Si.shape[0], bool)
+        for n in range(Si.shape[0]):
+            if done[n]:
+                continue
+            g = np.flatnonzero(Si[n]); done[g] = True
+            Z = rng.normal(size=(len(g), len(g))) + 1j * rng.normal(size=(len(g), len(g)))
+            Q, R = np.linalg.qr(Z)
+            Q = Q * (np.diagonal(R) / np.abs(np.diagonal(R)))[None, :]      # Haar measure
+            Ui[:, g] = Ui[:, g] @ Q
+    return flatU.reshape(U.shape)
+
+
+def band_quantities(table, k, tol=1e-8, basis=None, gauge=None):
+    """Energies e (..., n), eigenvectors U, v[a] and w[a][b] in the band basis, w_nm, Delta^a_nm and r^a_nm.
+    tol: degeneracy threshold (bands closer than tol form a multiplet; module docstring).  basis: eigenvectors to use
+    instead of those of eigh (columns; e.g. a rotated gauge); gauge: a seed or Generator for random_multiplet_gauge."""
     H, dH, d2H = table.derivatives(k)
     e, U = np.linalg.eigh(H)
+    if basis is not None:
+        U = np.asarray(basis, complex)
+    if gauge is not None:
+        U = random_multiplet_gauge(U, e, tol, gauge)
     Ud = np.conj(np.swapaxes(U, -1, -2))
     v = np.array([Ud @ X @ U for X in dH])                                 # (d, ..., n, n)
     w = np.array([[Ud @ X @ U for X in row] for row in d2H])              # (d, d, ..., n, n)
     wnm = e[..., :, None] - e[..., None, :]
-    off = np.abs(wnm) > tol
+    same = multiplets(e, tol)
+    off = ~same
     inv = np.where(off, 1.0 / np.where(off, wnm, 1.0), 0.0)
     r = -1j * v * inv                                                      # r^a_nm = v^a_nm / (i w_nm)
     vd = np.real(np.diagonal(v, axis1=-2, axis2=-1))                       # (d, ..., n)
-    Delta = vd[..., :, None] - vd[..., None, :]                            # Delta^a_nm = v_nn - v_mm
+    # multiplet velocity Tr(P_N v P_N) / |N| (= v_nn for single bands; P_N v P_N = d e_N P_N for a degeneracy)
+    vbar = np.einsum("...nm,d...m->d...n", same.astype(float), vd) / np.sum(same, -1)
+    Delta = vbar[..., :, None] - vbar[..., None, :]                        # Delta^a_nm = v_nn - v_mm
     return dict(e=e, U=U, v=v, w=w, wnm=wnm, inv=inv, off=off, r=r, Delta=Delta)
 
 
@@ -153,23 +214,61 @@ def covariant_r(bq):
     return out
 
 
-def covariant_r_fd(table, k, a, h=1e-5):
-    """r^b_{nm;a} for every b at a single k by central finite differences of r^b_nm in a parallel-transport gauge
-    (<u_n(k)|u_n(k +- h e_a)> real and positive), independent of the sum rule.  Non-degenerate bands only."""
+def _transport(U0, U, same0, mode):
+    """Align the eigenvectors U (at k + dk) with U0 (at k): 'band' per-band U(1) phases (<u_n|u_n'> > 0), 'wilson' the
+    polar part of the overlap of every multiplet (U0_N^dag U_N Hermitian positive: the discrete Wilson line)."""
+    U = U.copy()
+    if mode == "band":
+        ov = np.einsum("in,in->n", np.conj(U0), U)
+        return U * (np.abs(ov) / ov)[None, :]
+    done = np.zeros(len(same0), bool)
+    for n in range(len(same0)):
+        if done[n]:
+            continue
+        g = np.flatnonzero(same0[n]); done[g] = True
+        X, _, Yh = np.linalg.svd(U0[:, g].conj().T @ U[:, g])
+        U[:, g] = U[:, g] @ (X @ Yh).conj().T
+    return U
+
+
+def covariant_r_fd(table, k, a, h=1e-5, transport="band", basis=None, tol=1e-8, twist=None):
+    """r^b_{nm;a} for every b at a single k by central finite differences of r^b_nm, independent of the sum rule.
+    transport : 'band'   per-band U(1) parallel transport (<u_n(k)|u_n(k +- h e_a)> real and positive): the Abelian
+                         recipe, valid for non-degenerate bands only;
+                'wilson' parallel transport of every degenerate multiplet (polar decomposition of the overlap): the
+                         non-Abelian covariant derivative D_a r of the module docstring.
+    basis : eigenvectors at k (columns) defining the gauge at k (default: eigh).
+    twist : Hermitian generator X (n x n).  The eigenvectors at k + s h e_a are first Wilson-transported and then
+            rotated by exp(i s h P_N X P_N) inside every multiplet: a smooth k-dependent gauge change.  It leaves the
+            'wilson' result unchanged and changes the 'band' result of degenerate multiplets (Abelian formula fails)."""
     k = np.asarray(k, float)
     e_a = np.zeros(table.dim); e_a[a] = h
-    b0 = band_quantities(table, k)
+    b0 = band_quantities(table, k, tol, basis=basis)
+    same0 = multiplets(b0["e"], tol)
     rs = []
     for s in (+1, -1):
         H, dH, _ = table.derivatives(k + s * e_a)
         e, U = np.linalg.eigh(H)
-        ov = np.einsum("in,in->n", np.conj(b0["U"]), U)
-        U = U * (np.abs(ov) / ov)[None, :]                                 # align phases with k
+        if twist is not None:
+            U = _transport(b0["U"], U, same0, "wilson")
+            Xp = np.where(same0, np.asarray(twist, complex), 0.0)          # P_N X P_N, block by block
+            lam, V = np.linalg.eigh(Xp)
+            U = U @ (V @ np.diag(np.exp(1j * s * h * lam)) @ V.conj().T)
+        U = _transport(b0["U"], U, same0, transport)
         Ud = U.conj().T
         wnm = e[:, None] - e[None, :]
-        inv = np.where(np.abs(wnm) > 1e-8, 1.0 / np.where(np.abs(wnm) > 1e-8, wnm, 1.0), 0.0)
+        off = ~multiplets(e, tol)
+        inv = np.where(off, 1.0 / np.where(off, wnm, 1.0), 0.0)
         rs.append(np.array([-1j * (Ud @ X @ U) * inv for X in dH]))
     return (rs[0] - rs[1]) / (2 * h)
+
+
+def multiplet_trace(bq, X, Y):
+    """T_NM = sum_{n in N, m in M} X_mn Y_nm for every pair of multiplets, returned as the (n, n) array whose element
+    (n, m) is T of the multiplets of n and m (gauge invariant when X and Y transform covariantly)."""
+    same = multiplets(bq["e"]).astype(float)
+    P = np.swapaxes(X, -1, -2) * Y                                       # X_mn Y_nm at (n, m)
+    return same @ P @ same
 
 
 def _occupations(e, mu, T):
@@ -239,6 +338,105 @@ def shift_current(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broa
                 integrated={_key(c): v for c, v in tot.items()})
 
 
+def _eps3():
+    eps = np.zeros((3, 3, 3))
+    for i, j, l in itertools.permutations(range(3)):
+        eps[i, j, l] = np.linalg.det(np.eye(3)[[i, j, l]])
+    return eps
+
+
+def shift_tensor(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broadening=0.02, kind="gaussian",
+                 chunk=1000, k=None, weights=None, tol=1e-8):
+    """
+    Full shift-current tensor chi^{abc}(w) (complex, J^a = chi^{abc} E^b E^{c*}; module docstring) for linear and
+    circular light, with the non-Abelian covariant derivative for degenerate bands (tol: degeneracy threshold).
+    Returns dict(omega, chi (n_w, d, d, d), sigma = (chi + chi^T_bc) / 4 (the linear shift conductivity of
+    shift_current), gyration: gamma_ij = (1/2) eps_jbc chi^{ibc} (d = 3) or gamma_iz (d = 2), J_i = gamma_ij [E x E^*]_j;
+    integrated chi (frequency integral, delta-free)).
+    """
+    omegas = np.atleast_1d(np.asarray(omegas, float))
+    if k is None:
+        k, weights = table.grid(N, shift, box)
+    d = table.dim
+    q3 = table.charge ** 3
+    chi = np.zeros((len(omegas), d, d, d), complex)
+    tot = np.zeros((d, d, d), complex)
+    for kk, wk in _chunks(np.asarray(k, float).reshape(-1, d), weights, chunk):
+        bq = band_quantities(table, kk, tol)
+        rd = covariant_r(bq)
+        f = _occupations(bq["e"], mu, T)
+        fnm = f[..., :, None] - f[..., None, :]
+        sel = (bq["wnm"] > 0) & bq["off"]
+        wkk = np.broadcast_to(np.asarray(wk, float), (len(kk),))
+        base = -1j * np.pi * q3 * np.where(sel, fnm, 0.0) * wkk[:, None, None]
+        Dl = _delta(bq["wnm"][None] - omegas[:, None, None, None], broadening, kind)   # (n_w, k, n, n)
+        rT = np.swapaxes(bq["r"], -1, -2)                                 # r^b_mn at (n, m)
+        for a in range(d):
+            for b in range(d):
+                for c in range(d):
+                    X = base * (rT[b] * rd[a, c] - np.conj(rT[c] * rd[a, b]))
+                    tot[a, b, c] += np.sum(X)
+                    chi[:, a, b, c] += np.tensordot(Dl, X, axes=3)
+    out = dict(omega=omegas, chi=chi, integrated=tot,
+               sigma=np.real(chi + np.swapaxes(chi, -1, -2)) / 4)
+    if d == 3:
+        out["gyration"] = 0.5 * np.einsum("jbc,wibc->wij", _eps3(), chi)
+    elif d == 2:
+        out["gyration"] = 0.5 * (chi[:, :, 0, 1] - chi[:, :, 1, 0])
+    return out
+
+
+# ------------------------------------------------------------------ a PT-symmetric antiferromagnet
+def honeycomb_neel_table(t=(1.0, 1.2, 0.85), lam=0.08, J=0.6, neel=(0.0, 0.0, 1.0), stagger=0.0, sector=None,
+                         charge=1.0):
+    """
+    Electrons on a honeycomb lattice with a Neel exchange field (a CuMnAs-like PT-symmetric antiferromagnet in two
+    dimensions; cf. Watanabe and Yanase, PRX 11, 011001 (2021), Sec. V, and Ahn, Guo and Nagaosa, PRX 10, 041041
+    (2020)), orbitals (A up, A down, B up, B down), nearest-neighbour distance 1 (a1 = (sqrt3, 0), a2 = (sqrt3/2, 3/2),
+    A at the origin, B at (0, 1)):
+        H = sum_<ij> t_ij c_i^dag c_j + i lam sum_<<ij>> nu_ij c_i^dag s_z c_j + J sum_i xi_i c_i^dag (n.s) c_i
+            + stagger sum_i xi_i c_i^dag c_i,
+    t = (t1, t2, t3) the three bond directions (unequal: breaks C3 and the mirrors), lam the Kane-Mele spin-orbit
+    coupling (nu = +1 for A along a1, a2 - a1, -a2 and -1 for B), xi = +1 on A and -1 on B.
+    Symmetries: the Neel term breaks P (A <-> B) and T but keeps PT; with stagger = 0, (PT)^2 = -1 gives a Kramers
+    pair at every k.  stagger != 0 breaks PT and lifts the degeneracy.  neel = (0, 0, 1) conserves s_z; sector = +1
+    or -1 then returns the 2-band table of that spin (A, B), whose sum reproduces the 4-band model.
+    """
+    t1, t2, t3 = t
+    sx = np.array([[0, 1], [1, 0]], complex); sy = np.array([[0, -1j], [1j, 0]]); sz = np.diag([1.0, -1.0]) + 0j
+    nvec = np.asarray(neel, float)
+    ns = nvec[0] * sx + nvec[1] * sy + nvec[2] * sz
+    if sector is not None:
+        if not np.allclose(nvec[:2], 0):
+            raise ValueError("sector: needs neel along z (s_z conserved)")
+        sgn = float(sector)
+        ns, sz, I2 = np.array([[sgn * nvec[2]]], complex), np.array([[sgn]], complex), np.eye(1)
+    else:
+        I2 = np.eye(2)
+    m = I2.shape[0]
+    Z = np.zeros((m, m), complex)
+    blk = lambda AA, AB, BA, BB: np.block([[AA, AB], [BA, BB]])
+    H = {}
+
+    def add(R, M):
+        H[R] = H.get(R, 0) + M
+        Rm = (-R[0], -R[1])
+        if Rm != R:
+            H[Rm] = H.get(Rm, 0) + M.conj().T
+        else:
+            H[R] = H[R] + M.conj().T
+
+    onsite = blk((J * ns + stagger * I2) / 2, Z, Z, (-J * ns - stagger * I2) / 2)     # halved: add() doubles R = 0
+    add((0, 0), onsite)
+    for R, tt in (((0, 0), t1), ((1, -1), t2), ((0, -1), t3)):                         # A(0) -> B(R)
+        add(R, blk(Z, tt * I2, Z, Z))
+    for R in ((1, 0), (-1, 1), (0, -1)):                                               # Kane-Mele, nu_A = +1
+        add(R, blk(1j * lam * sz, Z, Z, -1j * lam * sz))
+    lat = np.array([[np.sqrt(3), 0.0], [np.sqrt(3) / 2, 1.5]])
+    pos = np.repeat(np.array([[0.0, 0.0], [0.0, 1.0]]), m, axis=0)
+    return BlochTable(H, lat, pos, charge=charge, name="honeycomb Neel antiferromagnet")
+
+
 # ------------------------------------------------------------------ injection current
 def injection_current(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broadening=0.02, kind="gaussian",
                       chunk=1000, k=None, weights=None):
@@ -273,10 +471,7 @@ def injection_current(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, 
                     eta[:, a, b, c] += np.tensordot(Dl, X, axes=3)
     out = dict(omega=omegas, eta=eta, integrated=tot)
     if d == 3:
-        eps = np.zeros((3, 3, 3))
-        for i, j, l in itertools.permutations(range(3)):
-            eps[i, j, l] = np.linalg.det(np.eye(3)[[i, j, l]])
-        out["beta"] = 0.5 * np.einsum("jbc,wibc->wij", eps, eta)
+        out["beta"] = 0.5 * np.einsum("jbc,wibc->wij", _eps3(), eta)
         out["trace"] = np.einsum("wii->w", out["beta"])
     elif d == 2:
         out["beta"] = 0.5 * (eta[:, :, 0, 1] - eta[:, :, 1, 0])          # beta_iz

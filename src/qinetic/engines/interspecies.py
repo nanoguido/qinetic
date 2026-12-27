@@ -81,7 +81,7 @@ the model components,
     H_int = N^{-1/2} sum_{k, q} sum_{o, i, m} G_{o i m}(k, q) Psi^dag_{o, k+q} Psi_{i, k} beta_{m, q}  +  h.c.,
 contains normal AND anomalous Bogoliubov parts.  Every physical mode X = (band, p) enters the field operator as
     Psi_k  =  sum_X [ u_X gamma_X delta_{k, p}  +  w_X gamma^dag_X delta_{k, -p} ],
-with u_X the para-unitary particle column of T(p) and w_X the hole column of T(-p) (Colpa, J. Phys. A 11, 1789
+with u_X the para-unitary particle column of T(p) and w_X the hole column of T(-p) (Colpa, Physica A 93, 327
 (1978)): BdG basis w_X = sigma_x u_X^*; reduced basis u_X != 0, w_X = 0 for the alpha branch (S^z = -1, particle
 columns) and u_X = 0, w_X != 0 for the beta branch (S^z = +1, hole columns at -p, energy -L(-p)).  Inserting this:
   scattering  X(p) + B(m, q) -> Y(p + q):
@@ -633,7 +633,9 @@ def carrier_rate_at(A_model, k, band, B, vertex, T, sigma, resolve=None, cutoff=
     """Golden-rule rate of the carrier (band, k), k anywhere in the zone, due to the bosons of the grid B (other modes
     in equilibrium).  Final carrier states at k +- q are diagonalized on the fly.  Statistical factors on shell:
         absorption  k + q_m -> k + q:   W (N(w) - s f(E_k + w))
-        emission    k - q + q_m -> k:   W (1 + N(w) + s f(E_k - w))
+        emission    k - q + q_m -> k:   W (1 + N(w) + s f(E_{k-q}))
+    (the emission factor uses the energy of the final carrier state, as Interspecies.rates and the Bogoliubov route do;
+    on shell E_{k-q} = E_k - w).
     adaptive: None (fixed sigma) or the factor a of the adaptive width (smearing()), sigma then being its floor.
     Bogoliubov carriers (antiferromagnetic magnons, BdG or reduced basis): see _bogoliubov_rate_at (also a 'pair'
     entry).  Returns dict(absorption, emission, total) in energy units."""
@@ -663,7 +665,7 @@ def carrier_rate_at(A_model, k, band, B, vertex, T, sigma, resolve=None, cutoff=
             g = vertex(kk, U1, q, B.amp, U0r)[:, band, :, :]                          # (Nq, m, ni)
             g = np.swapaxes(g, 1, 2)                                                    # (Nq, ni, m)
             dE = Ek - E1[:, :, None] - w[:, None, :]
-            fac = 1 + bose(np.maximum(w, 1e-300), T)[:, None, :] + s * occupation(st, Ek - w, T)[:, None, :]
+            fac = 1 + bose(np.maximum(w, 1e-300), T)[:, None, :] + s * occupation(st, E1, T)[:, :, None]
         ok = (np.abs(dE) < cutoff * sg) & B.valid[:, None, :]
         W = np.where(ok, 2 * np.pi * np.abs(g) ** 2 * gaussian(dE, sg), 0.0) / B.Nk
         out[name] = float(np.sum(W * fac))

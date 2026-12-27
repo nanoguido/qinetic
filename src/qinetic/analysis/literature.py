@@ -4,7 +4,7 @@ Formulas of other works, evaluated on the same magnon bands, to compare with thi
   * kuwabara_nasu : intrinsic nonlinear thermal Hall conductivity of A. Kuwabara and J. Nasu,
                     Phys. Rev. B 114, 105107 (2026), Eqs. (89)-(91): kappa^TBCP, kappa^QM, kappa^disp.
                     The state is the local equilibrium f_eq(T(x)) without dynamics.
-  * varshney_intrinsic : the tau^0 term of the quantum kinetic theory of S. Varshney et al., Phys. Rev. B 108,
+  * varshney_intrinsic : the tau^0 term of the quantum kinetic theory of H. Varshney et al., Phys. Rev. B 108,
                     165412 (2023): Luttinger's potential as a force, their source ordering, order n relaxing at
                     n/tau (adiabatic switching), response of the state only.
 

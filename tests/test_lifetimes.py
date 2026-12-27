@@ -247,3 +247,109 @@ def _second_order_drude(g, T, tau, obs):
             for b in (0, 1):
                 ref[c, a, b] = -g.cell_area * sg * np.sum(Q * v[c] * v[a] * v[b] * tau ** 2 * w2) * g.meas * g.nambu
     return res[2], ref
+
+
+# ---------------------------------------------------------------- tau_n(k) with the mechanical drives
+def _afm_charged():
+    """The antiferromagnet with a 'charge' equal to its spin (a conserved charge) for the 'electric' drive."""
+    model = _afm()
+    model.species.charges["charge"] = np.asarray(model.spin, float)
+    return model
+
+
+def _tau_k(g):
+    return 1.0 / (0.05 + LT.gilbert_rates(g, 0.02) + 0.03 * np.abs(g.L) ** 2)
+
+
+@pytest.mark.parametrize("drive", ["force", "electric"])
+def test_mechanical_drives_tau_backward_compatible(drive):
+    """Scalar tau: exactly tau^n times the coefficients; a constant array: the same to round-off (the force's own
+    tau^0 current included)."""
+    g = QKTGrid(_afm_charged(), N=12, shift=0.5)
+    T, tau = 0.8, 2.0
+    obs = "heat"
+    s0 = RS.second_order(g, T, obs, drive)
+    s1 = RS.second_order(g, T, obs, drive, tau=tau)
+    s2 = RS.second_order(g, T, obs, drive, tau=np.full(g.L.shape, tau))
+    scale = max(np.max(np.abs(tau ** n * s0[n])) for n in (2, 1, 0))
+    assert scale > 0
+    for n in (2, 1, 0):
+        assert np.array_equal(s1[n], s0[n])
+        assert np.array_equal(s1["tau"][n], tau ** n * s0[n])
+        assert np.allclose(s2["tau"][n], tau ** n * s0[n], rtol=1e-9, atol=1e-10 * scale), n
+    if drive == "force":
+        a = RS.second_order(g, T, obs, drive, relaxation="adiabatic", tau=np.full(g.L.shape, tau))
+        b = RS.second_order(g, T, obs, drive, relaxation="adiabatic")
+        for n in (2, 1, 0):
+            assert np.allclose(a["tau"][n], tau ** n * b[n], rtol=1e-9, atol=1e-10 * scale), n
+
+
+def _mechanical_drude_reference(g, T, tau, drive, obs):
+    """Boltzmann tau^2 term of a mechanical drive with tau_n(k): rho2_n = tau o_n d_a (tau o_n d_b n0_n) symmetrized
+    in (a, b), o_n = L_n (force) or the band charge (electric); current nambu sum Q_n v_c rho2_n, in the units of
+    responses.second_order (force: -A sg / T^2, electric: A sg).  d_a by the grid's own finite difference on scalars."""
+    v = [np.real(np.diagonal(g.to_qp(g.V[a]), axis1=-2, axis2=-1)) for a in (0, 1)]
+    n0 = g.stats.occ(g.L, T)
+    diag = lambda O: np.real(np.diagonal(g.to_qp(np.broadcast_to(O, g.K.shape).astype(complex)), axis1=-2,
+                                         axis2=-1))
+    o = g.L if drive == "force" else diag(g.charge("charge"))
+    Q = g.L if obs == "heat" else diag(g.charge(obs))
+    sg = -1.0 if obs == "spin" else 1.0
+    unit = -g.cell_area * sg / T ** 2 if drive == "force" else g.cell_area * sg
+    ref = np.zeros((2, 2, 2))
+    for c in (0, 1):
+        for a in (0, 1):
+            for b in (0, 1):
+                r_ab = tau * o * g.dk(tau * o * g.dk(n0, b), a)
+                r_ba = tau * o * g.dk(tau * o * g.dk(n0, a), b)
+                ref[c, a, b] = unit * np.sum(Q * v[c] * 0.5 * (r_ab + r_ba)) * g.meas * g.nambu
+    return ref
+
+
+@pytest.mark.parametrize("drive", ["force", "electric"])
+def test_mechanical_drives_tau2_against_boltzmann(drive):
+    """tau^2 (Drude) term of the force and electric drives with tau_n(k) against the Boltzmann sum
+    tau o d_a(tau o d_b n0), d_k acting on tau_n(k) too.  The engine differentiates the density matrix before the
+    band projection, the reference the band scalars: they agree to the finite-difference error, measured on the
+    constant-tau case of the same grid."""
+    g = QKTGrid(_afm_charged(), N=24, shift=0.5)
+    T = 0.8
+    tau = _tau_k(g)
+    errs = {}
+    for name, tt in (("const", np.full(g.L.shape, 2.0)), ("k", tau)):
+        eng = RS.second_order(g, T, "heat", drive, transport=False, tau=tt)["tau"][2]
+        ref = _mechanical_drude_reference(g, T, tt, drive, "heat")
+        scale = np.max(np.abs(ref))
+        assert scale > 0
+        errs[name] = np.max(np.abs(eng - ref)) / scale
+    assert errs["k"] < max(20 * errs["const"], 1e-6), errs
+
+
+@pytest.mark.parametrize("drive", ["force", "electric"])
+def test_mechanical_drives_tau_series_against_exact_solution(drive):
+    """The series in tau with tau_n(k) (rho = W o Pd + G - Gamma o G^2 + ... at each order) against the exact
+    second-order solution with the relaxation matrix Gamma_nm = (1/tau_n + 1/tau_m)/2 at finite tau: for
+    tau_n(k) -> lambda tau_n(k) the difference falls at least as 1/lambda (here as 1/lambda^2) and is far below the
+    tau^0 term, so the three orders are exact."""
+    g = QKTGrid(_afm_charged(), N=12, shift=0.5)
+    T = 0.8
+    tau = _tau_k(g)
+    form = "luttinger" if drive == "force" else "electric"
+    ex = np.array([1.0, 0.0]); ey = np.array([0.0, 1.0])
+    unit = (lambda X: -g.cell_area * X / T ** 2) if drive == "force" else (lambda X: g.cell_area * X)
+
+    def exact(lam):
+        Gam = 1.0 / RS._tau_weights(lam * tau)
+        n1 = RS._solve_rates(g, g.DT(g.N0(T), ex, form), Gam)
+        n2 = RS._solve_rates(g, g.DT(n1, ey, form), Gam)
+        m1 = RS._solve_rates(g, g.DT(g.N0(T), ey, form), Gam)
+        m2 = RS._solve_rates(g, g.DT(m1, ex, form), Gam)
+        return unit(0.5 * (g.current(n2, 1, "heat") + g.current(m2, 1, "heat")))     # c = y, (a, b) = (x, y)
+
+    res = []
+    for lam in (20.0, 40.0):
+        s = RS.second_order(g, T, "heat", drive, transport=False, tau=lam * tau)["tau"]
+        res.append((abs(exact(lam) - s["total"][1, 0, 1]), abs(s[0][1, 0, 1])))
+    assert res[1][1] > 0
+    assert res[1][0] < 1e-3 * res[1][1], res
+    assert res[0][0] / res[1][0] > 1.8, res

@@ -66,6 +66,54 @@ sigma^sj = sigma^adist = -q^2 Delta v^2k^2 / (2 pi E (v^2k^2 + 4 Delta^2)),
 sigma^sk = -(3 q^2 / 4 pi) Delta (vk)^4 / (E (v^2k^2 + 4 Delta^2)^2) - (q^2 / 2 pi) (V1^3 / n V0^4) Delta (vk)^4 / (v^2k^2 + 4 Delta^2)^2
 (Sinitsyn et al., PRB 75, 045315 (2007), Eqs. (54), (58), (68), (72); total Eq. (2)).  dirac_closed_forms() codes them.
 
+BOGOLIUBOV MAGNONS (para-unitary T matrix)
+------------------------------------------
+For H = sum Psi^dag (H0 + V U) Psi with metric eta (reduced collinear basis; BdG basis with the factor 1/2 on both)
+the one-magnon problem is the eigenproblem of K = eta (H0 + V U).  With the para-unitary columns t_n of K0
+(t_n^dag eta t_n = s_n = +-1), completeness sum_n s_n t_n t_n^dag eta = 1 gives the free resolvent
+        (E - K0)^-1 eta = sum_n s_n t_n t_n^dag / (E - L_n),
+so the T matrix between physical magnons (particle columns, s = +1) is t_l^dag [V U + V U g V U + ...] t_l' with
+g = sum over ALL columns (particles and holes) weighted by s_n: the number-conserving formulas above hold with
+    u_l = t_l,   w_l = sum_{m != n} s_m t_m (t_m^dag d_k H t_n)/(L_n - L_m),   R_l = sum_{m != n} s_m t_m t_m^dag/(L_n - L_m),
+    r_l = sum_o eta_o |t_l(o)|^2 r_o,   A_l = i t_l^dag eta d_k t_l (the wave-packet Berry connection),
+and on-shell states only among the particle columns (a hole column has L < 0 and is a virtual state, E + |L| in the
+denominator).  The coordinate shift keeps its gauge-invariant form because d_k t_l = -i A_l t_l + w_l (eta
+projector).  In the reduced basis Psi_k = (a_k, b^dag_-k) the alpha magnons (S^z = -1) are the particle columns of
+K(k); the beta magnons (S^z = +1) are the particle columns of the same problem written in Phi_p = (a^dag_-p, b_p):
+H'(p) = H(-p)^T, metric -eta, profile U^T, amplitude phi(p) = t(-p)^*.  A perturbation Psi^dag U Psi conserves S^z,
+so the two sectors never mix and the responses add (sector_states, BogoliubovImpurityTransport).  In the BdG basis
+the alpha and beta magnons are the L > 0 columns of one sector (equivalent, tests/test_impurity.py).  A ferromagnet
+written in BdG form has hole columns that U never connects to the particles: the number-conserving result exactly.
+The force of -grad T on the anomalous distribution is the same as for fermions (the local equilibrium at the jumped
+position, f0(E, T(r + delta r))), so the extrinsic heat and spin Nernst parts follow with Q = E or the spin q.
+Reference (Berry connection of bosonic wave packets): R. Matsumoto and S. Murakami, PRL 106, 197202 (2011);
+R. Matsumoto, R. Shindou and S. Murakami, PRB 89, 054420 (2014).
+
+SECOND ORDER IN THE TEMPERATURE GRADIENT (ImpurityTransport.second_order)
+---------------------------------------------------------------------------
+Uniform -grad T = F, relaxation to the local equilibrium f0(T(r)).  Elastic channels act on one energy shell and
+commute with any function of E, so every distribution factorizes into a T derivative of f0 times a shell quantity:
+    g1 = d_T f0  Lambda.F,      C Lambda = v - v^sj + A Lambda               (first order, as tensors())
+    C g2 = d_T^2 f0 (v.F)(Lambda.F)                     drift of g1 (v.grad_r g1 = (v.grad T) d_T g1)
+         - sum_l' S^a_{ll'} F_a d_T^2 f0 (Lambda_l'.F)    the jump l' -> l lands displaced by delta r (side_jump_matrix)
+         + A g2                                         skew scattering of g2
+    j_c = sum_l m_l Q_l (v + v^sj)_l g2_l.
+With C ~ n_i (1/tau), v^sj and S ~ n_i, the Gaussian skew A4 ~ n_i^2 and the non-Gaussian A3 ~ n_i:
+  Drude (no insertion) tau^2;  one side-jump / adist insertion, or one Gaussian skew: tau^1;  one V1^3 skew: tau^2;
+  two side-jump / Gaussian-skew insertions: tau^0.
+Implemented: the Drude term and every term LINEAR in one insertion (the semiclassical second-order theory of
+Z. Z. Du, C. M. Wang, S. Li, H.-Z. Lu and X. C. Xie, Nat. Commun. 10, 3047 (2019), here for the thermal drive, which
+needs no k derivative).  Caveat: for the electric drive C. Xiao, Z. Z. Du and Q. Niu, PRB 100, 165422 (2019) found
+an extra term of the quantum kinetic theory beyond this naive nonlinear Boltzmann equation; its thermal counterpart
+is not included, so these terms are a semiclassical estimate.  PT selection rule: PT maps alpha(k) to beta(k) with every extrinsic first-order quantity
+(v^sj, delta r, omega^a) reversed (tensors(): beta = alpha^T), so the terms linear in one insertion cancel in the
+heat current of a PT-symmetric antiferromagnet and survive in the spin current (they compete with the tau^1 spin
+Berry-curvature dipole).  The extrinsic terms that compete with the intrinsic (quantum-metric) tau^0 heat current
+are QUADRATIC in the insertions (side jump x side jump, side jump x Gaussian skew, Gaussian skew squared); a
+consistent theory of them needs the second order in delta r of the collision integral and the interband coherences
+of the disorder-averaged density matrix (R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), for PT-
+symmetric Dirac fermions): not implemented.
+
 Units: hbar = k_B = 1, coefficients per unit area; the Hall conductance quantum e^2/h is q^2/(2 pi).
 """
 import numpy as np
@@ -214,9 +262,10 @@ def _impurities(channels, need="nV2"):
 
 def _number_conserving(states, what):
     if getattr(states, "hole", None) is not None:
-        raise NotImplementedError(f"{what}: the extrinsic Hall parts are implemented for number-conserving models "
-                                  "(electrons, ferromagnetic magnons); for Bogoliubov magnons use lifetimes.Lifetimes "
-                                  "(Born rates, transport times, Drude tensors)")
+        raise NotImplementedError(f"{what}: these states mix particle and hole amplitudes (lifetimes.grid_states of a "
+                                  "Bogoliubov model: Born rates, transport times, Drude tensors only); for the "
+                                  "extrinsic Hall parts of Bogoliubov magnons build the para-unitary sectors with "
+                                  "sector_states / BogoliubovImpurityTransport")
 
 
 # ====================================================================== coordinate shift and side jump
@@ -254,6 +303,37 @@ def side_jump_velocity(states, channels):
             num = -np.imag(np.conj(G) * X[a]) + G2 * (r[:, a][:, None] - r[:, a][None, :])
             out[:, a] += np.sum(pref * num, axis=0)
     return out
+
+
+def side_jump_matrix(states, channels):
+    """S^a_{ll'} (2, P, P) = omega_{l'l} m_l' delta r^a_{l'l} summed over the channels: the jump rate density l -> l'
+    times its displacement, so that v^sj_l = sum_l' S_{ll'} and the displacement source of a distribution h(T(r)) at
+    second order is sum_l' S^a_{ll'} d_aT d_T h_l' (SECOND ORDER in the module text)."""
+    _number_conserving(states, "side_jump_matrix")
+    out = np.zeros((2, states.P, states.P))
+    K = states.kernel()
+    for ch in _impurities(channels):
+        G, X, r = _shift_numerators(states, ch)
+        pref = TWO_PI * ch.nV2 * K * states.m[:, None]
+        G2 = np.abs(G) ** 2
+        for a in (0, 1):
+            num = -np.imag(np.conj(G) * X[a]) + G2 * (r[:, a][:, None] - r[:, a][None, :])
+            out[a] += (pref * num).T
+    return out
+
+
+def d2f0_dT2(stats, E, T):
+    """d^2 f0 / dT^2 at fixed energy: (x c / T^2) [(1 +- 2 f) x - 2], c = f (1 +- f), x = E/T (+ Bose, - Fermi)."""
+    E = np.asarray(E, float)
+    c = minus_df0(stats, E, T) * T
+    if stats == "fermi":
+        from .statistics import fermi
+        f = fermi(E, T)
+        return (E / T) * c / T ** 2 * ((1 - 2 * f) * E / T - 2)
+    from .statistics import bose
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        n = np.where(E > 0, bose(np.where(E > 0, E, 1.0), T), 0.0)
+    return (E / T) * c / T ** 2 * ((1 + 2 * n) * E / T - 2)
 
 
 # ====================================================================== antisymmetric (skew) rates
@@ -365,12 +445,16 @@ class ImpurityTransport:
         A = om * self.states.m[None, :]
         return A @ psi + (A @ np.ones(self.states.P))[:, None] * psi
 
-    def tensors(self, T=None, observable="charge", skew="leading"):
+    def tensors(self, T=None, observable="charge", skew="leading", carried=None):
         """Dict of (2, 2) tensors L_ab (J_a = L_ab F_b): 'drude', 'side_jump', 'adist', 'skew3', 'skew4' and 'total'
         (their sum), plus 'hall' {part: (L_xy - L_yx)/2}.  skew='full' solves (C - A) psi = X v with the antisymmetric
-        rates to all orders instead ('skew3' then holds the whole skew part, 'skew4' zero)."""
+        rates to all orders instead ('skew3' then holds the whole skew part, 'skew4' zero).
+        carried (optional, (P,)): the charge carried by the current instead of Q of the observable, with the force of
+        the observable (e.g. the spin of every magnon with observable 'heat': the spin Nernst response to -grad T)."""
         st = self.states
         Q, X = st.charges(observable, T)
+        if carried is not None:
+            Q = np.broadcast_to(np.asarray(carried, float), (st.P,))
         wt = st.m * st.weights(T) * Q
         L = lambda vel, psi: np.einsum("l,la,lb->ab", wt, vel, psi)
         psi = self.life.solve(X[:, None] * st.v)
@@ -399,9 +483,209 @@ class ImpurityTransport:
         return out
 
 
+    def second_order(self, T, observable="heat", carried=None):
+        """Second-order response to a uniform temperature gradient (module text, SECOND ORDER), linear in the
+        extrinsic insertions: dict of (2, 2, 2) tensors L2_{c;ab} (symmetric in a, b), j_c = L2_cab d_aT d_bT, per
+        unit area: 'drude' (tau^2), 'side_jump' (v^sj on the Drude g2), 'adist' (drift of the first-order anomalous
+        distribution + the jump displacement acting on g1), 'skew3', 'skew4' (drift of the first-order skew
+        distribution + skew scattering of the Drude g2), 'total'.  observable 'heat' (Q = E) or 'number'
+        (Q = 1); carried overrides Q (e.g. the magnon spin)."""
+        st = self.states
+        P = st.P
+        Q = st.E if observable == "heat" else np.ones(P)
+        if carried is not None:
+            Q = np.broadcast_to(np.asarray(carried, float), (P,))
+        wt = st.m * Q
+        d2 = d2f0_dT2(st.stats, st.E, T)
+        life = self.life
+        if getattr(self, "_S", None) is None:
+            self._S = side_jump_matrix(st, self.channels)
+        S = self._S
+        lam0 = life.solve(st.v)                                         # C Lambda = v  (g1 = d_T f0 Lambda.F)
+        lam_ad = life.solve(-self.v_sj)
+        sym = lambda A: 0.5 * (A + A.transpose(0, 2, 1))
+
+        def solve2(src):
+            return life.solve(src.reshape(P, 4)).reshape(P, 2, 2)
+
+        def drift(lam):                                                 # C g2 = d2 (v.F)(Lambda.F)
+            return solve2(sym(d2[:, None, None] * st.v[:, :, None] * lam[:, None, :]))
+
+        def displacement(lam):                                          # C g2 = -sum_l' S^a d2 Lambda_b F_a F_b
+            return solve2(-sym(np.einsum("alm,mb->lab", S, d2[:, None] * lam)))
+
+        J = lambda vel, g: np.einsum("l,lc,lab->cab", wt, vel, g)
+        gD = drift(lam0)
+        out = dict(drude=J(st.v, gD), side_jump=J(self.v_sj, gD), adist=J(st.v, drift(lam_ad) + displacement(lam0)))
+        for key, om in (("skew3", self.om3), ("skew4", self.om4)):
+            lam_sk = life.solve(self._skew_source(om, lam0))
+            g_sk = solve2(self._skew_source(om, gD.reshape(P, 4)).reshape(P, 2, 2))
+            out[key] = J(st.v, drift(lam_sk) + g_sk)
+        out["total"] = sum(out[k] for k in PARTS)
+        return out
+
+
 def hall(states, channels, T=None, observable="charge", skew="leading", fourth_order=True):
     """One-shot ImpurityTransport(states, channels).tensors(T, observable, skew)."""
     return ImpurityTransport(states, channels, fourth_order).tensors(T, observable, skew)
+
+
+# ====================================================================== Bogoliubov magnons: para-unitary sectors
+def paraunitary_band_data(hamiltonian, k, dH, eta, positions=None, Q=None, reg=1e-12):
+    """band_data of a bosonic quadratic Hamiltonian with metric eta (BOGOLIUBOV MAGNONS in the module text): the
+    columns of K = eta H (Colpa, engines.diagonalize.colpa_grid; Q = eta S^z resolves degenerate columns into S^z
+    eigenstates) normalized para-unitarily, t^dag eta t = s = +-1 (particles first), and
+        v_n = s_n t_n^dag d_a H t_n                         (= d_a L_n),
+        w_n = sum_{m != n} s_m t_m (t_m^dag d_a H t_n) / (L_n - L_m)     (interband part of d_a t_n, eta projector),
+        R_n = sum_{m != n} s_m t_m t_m^dag / (L_n - L_m)                   (reduced resolvent (E - K)^-1 eta),
+        r_n = s_n sum_o eta_o |t_n(o)|^2 r_o                                (intracell position of the wave packet).
+    Same keys as band_data (E holds the signed energies L) plus s.  hamiltonian, dH in the periodic gauge."""
+    from .diagonalize import colpa_grid
+    k = np.atleast_2d(np.asarray(k, float))
+    eta = np.asarray(eta, float)
+    eta = np.diag(eta) if eta.ndim == 2 else eta
+    H = np.asarray(hamiltonian(k), complex)
+    L, Tm, _ = colpa_grid(H, eta, Q)
+    t = Tm * np.sqrt(np.abs(L))[:, None, :]
+    s = np.sign(np.real(np.einsum("pin,i,pin->pn", np.conj(t), eta, t)))
+    td = np.conj(np.swapaxes(t, -1, -2))
+    Hb = np.stack([td @ np.asarray(dH(k, a), complex) @ t for a in (0, 1)], axis=1)          # (P, 2, d, d)
+    v = np.swapaxes(s[:, None, :] * np.real(np.diagonal(Hb, axis1=-2, axis2=-1)), 1, 2)       # (P, d, 2)
+    den = L[:, None, :] - L[:, :, None]                                                        # [m, n] = L_n - L_m
+    scale = max(1.0, float(np.max(np.abs(L))))
+    inv = np.where(np.abs(den) > 1e-10 * scale, den / (den ** 2 + (reg * scale) ** 2), 0.0)
+    sinv = s[:, :, None] * inv                                                                  # s_m / (L_n - L_m)
+    w = np.einsum("pim,pamn->pain", t, Hb * sinv[:, None])
+    R = np.einsum("pim,pmn,pjm->pnij", t, sinv, np.conj(t))
+    if positions is None:
+        r = np.zeros(L.shape + (2,))
+    else:
+        r = s[:, :, None] * np.einsum("pon,o,oa->pna", np.abs(t) ** 2, eta, np.asarray(positions, float))
+    return dict(E=L, U=t, s=s, v=v, w=w, R=R, r=r)
+
+
+def _bogoliubov_sectors(model):
+    """The para-unitary problems whose particle columns are the physical magnons (module text):
+    BdG basis: one sector (H, eta), every mode once among the L > 0 columns;
+    reduced collinear basis Psi_k = (a_k, b^dag_-k): 'alpha' (H(k), eta, S^z) and 'beta', the alpha sector of the
+    basis Phi_p = (a^dag_-p, b_p):  H'(p) = H(-p)^T, metric -eta, S'^z = (S^z)^T, impurity profiles U' = U^T."""
+    from .interspecies import _bloch
+    eta = np.asarray(model.species.metric, float)
+    eta = np.diag(eta) if eta.ndim == 2 else eta
+    S = model.spin
+    S = None if S is None else np.asarray(S, float)
+    if S is not None and S.ndim == 1:
+        S = np.diag(S)
+    H = lambda k: _bloch(model, k)
+    dH = lambda k, a: _bloch(model, k, a)
+    if model.bdg:
+        return [dict(name="bdg", H=H, dH=dH, eta=eta, S=S, transpose=False)]
+    Hb = lambda p: np.swapaxes(_bloch(model, -p), -1, -2)
+    dHb = lambda p, a: -np.swapaxes(_bloch(model, -p, a), -1, -2)
+    return [dict(name="alpha", H=H, dH=dH, eta=eta, S=S, transpose=False),
+            dict(name="beta", H=Hb, dH=dHb, eta=-eta, S=None if S is None else S.T, transpose=True)]
+
+
+def sector_states(model, N, window, sigma, shift=0.0, cutoff=5.0, pad=None):
+    """Bogoliubov magnons of a periodic N x N grid as number-conserving-like States, one set per sector
+    (_bogoliubov_sectors): u = t the para-unitary particle column, w, R, r from paraunitary_band_data, so that every
+    function of this module (Born and skew rates, coordinate shift, side jump, ImpurityTransport) applies unchanged.
+    Energies in window (padded by pad, default cutoff sigma, as lifetimes.grid_states), Gaussian delta of width sigma.
+    Every state carries q, its spin in the sign convention of engines.responses (q = -t^dag S^z t: +1 for a magnon
+    that lowers the spin of an up site, the alpha magnon), and the sector name.  Returns {sector name: States}."""
+    from .lifetimes import _is_bogoliubov
+    if not _is_bogoliubov(model):
+        raise ValueError("sector_states: a Bogoliubov model (metric not 1); number-conserving models use grid_states")
+    pad = cutoff * sigma if pad is None else float(pad)
+    lo, hi = window[0] - pad, window[1] + pad
+    N1, N2 = (int(N), int(N)) if np.ndim(N) == 0 else (int(N[0]), int(N[1]))
+    lat = model.lattice
+    u1 = (np.arange(N1) + shift) / N1
+    u2 = (np.arange(N2) + (shift if N2 > 1 else 0.0)) / N2
+    U1, U2 = np.meshgrid(u1, u2, indexing="ij")
+    k = (U1[..., None] * lat.b1 + U2[..., None] * lat.b2).reshape(-1, 2)
+    pos = np.asarray(model.positions, float)
+    out = {}
+    for sec in _bogoliubov_sectors(model):
+        S = sec["S"]
+        Qm = None if S is None else np.diag(sec["eta"]) @ S
+        bd = paraunitary_band_data(sec["H"], k, sec["dH"], sec["eta"], pos, Qm)
+        sel = (bd["s"] > 0) & (bd["E"] >= lo) & (bd["E"] <= hi)
+        ik, nb = np.nonzero(sel)
+        m = np.full(len(ik), 1.0 / (N1 * N2 * lat.cell_area))
+        st = States.from_band_data(bd, ik, nb, m, k=k[ik], stats="bose", mode="grid", sigma=sigma, cutoff=cutoff)
+        st.recip = (np.asarray(lat.b1, float), np.asarray(lat.b2, float))
+        st.sector, st.transpose = sec["name"], sec["transpose"]
+        st.q = None if S is None else -np.real(np.einsum("pi,ij,pj->p", np.conj(st.u), S, st.u))
+        out[sec["name"]] = st
+    return out
+
+
+def sector_channel(ch, states):
+    """The channel as the sector of `states` sees it: impurity profiles transposed in the beta sector of the reduced
+    basis (U' = U^T); every other channel unchanged."""
+    if not getattr(states, "transpose", False) or not isinstance(ch, ImpurityChannel):
+        return ch
+    return ImpurityChannel(ch.U.T, ch.density, ch.V0, ch.V1, ch.name, offsets=ch.offsets, orbitals=ch.orbitals)
+
+
+PARTS = ("drude", "side_jump", "adist", "skew3", "skew4")
+
+
+class BogoliubovImpurityTransport:
+    """Extrinsic (and Drude) transport of Bogoliubov magnons, e.g. the Neel antiferromagnet: ImpurityTransport on
+    every para-unitary sector (sector_states) with the channels as each sector sees them (sector_channel), summed.
+    The channels must conserve S^z in the reduced basis (they do by construction: Psi^dag U Psi); in the BdG basis
+    any BdG-form profile works, and the alpha and beta magnons of a collinear order are one set of states."""
+
+    def __init__(self, model, N, channels, window, sigma, shift=0.0, fourth_order=True, cutoff=5.0, eta=1e-9):
+        self.model = model
+        self.sectors = sector_states(model, N, window, sigma, shift, cutoff)
+        chs = _channels(channels)
+        self.transport = {name: ImpurityTransport(st, [sector_channel(c, st) for c in chs], fourth_order, eta)
+                          for name, st in self.sectors.items()}
+
+    def tensors(self, T, observable="heat", skew="leading"):
+        """Response to -grad T: observable 'heat' (kappa) or 'spin' (spin Nernst, every magnon carrying its spin q,
+        responses' sign convention).  Returns the dict of ImpurityTransport.tensors summed over the sectors, plus
+        'sectors' {name: the dict of that sector} (alpha and beta separately in the reduced basis)."""
+        per = {}
+        for name, tr in self.transport.items():
+            if observable == "heat":
+                per[name] = tr.tensors(T, "heat", skew)
+            elif observable == "spin":
+                if tr.states.q is None:
+                    raise ValueError("observable 'spin': the model has no spin charge")
+                per[name] = tr.tensors(T, "heat", skew, carried=tr.states.q)
+            else:
+                raise ValueError("observable must be 'heat' or 'spin'")
+        out = {key: sum(per[n][key] for n in per) for key in PARTS + ("total",)}
+        out["hall"] = {k: 0.5 * (v[0, 1] - v[1, 0]) for k, v in out.items()}
+        out["sectors"] = per
+        return out
+
+
+    def second_order(self, T, observable="heat"):
+        """ImpurityTransport.second_order summed over the sectors (observable 'heat' or 'spin', every magnon
+        carrying its spin q), plus 'sectors' {name: dict}."""
+        per = {}
+        for name, tr in self.transport.items():
+            if observable == "heat":
+                per[name] = tr.second_order(T, "heat")
+            elif observable == "spin":
+                per[name] = tr.second_order(T, "number", carried=tr.states.q)
+            else:
+                raise ValueError("observable must be 'heat' or 'spin'")
+        out = {key: sum(per[n][key] for n in per) for key in PARTS + ("total",)}
+        out["sectors"] = per
+        return out
+
+
+def bogoliubov_hall(model, N, channels, window, sigma, T, observable="heat", shift=0.0, skew="leading",
+                    fourth_order=True):
+    """One-shot BogoliubovImpurityTransport(model, N, channels, window, sigma, shift).tensors(T, observable, skew)."""
+    return BogoliubovImpurityTransport(model, N, channels, window, sigma, shift, fourth_order).tensors(T, observable,
+                                                                                                      skew)
 
 
 # ====================================================================== thermal averages of energy-resolved kernels

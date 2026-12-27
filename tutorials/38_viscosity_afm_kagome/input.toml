@@ -1,0 +1,41 @@
+# Tutorial 38: viscosity of the kagome ferromagnet (topological magnon insulator), its bulk and rotational
+# viscosities, and (in check.py) the viscosity of the Neel honeycomb antiferromagnet.
+# Kagome ferromagnet with nearest-neighbour DMI (Zhang et al., PRB 87, 144101 (2013); Mook et al., PRB 89, 134409
+# (2014)) in the units of Saez and Troncoso (in preparation): S = 1, J = 1, kappa_z = 0.02 J (easy axis), D = 0.1 J.
+# Package conventions: +J S_i.S_j (J < 0 ferromagnetic), K (S^z)^2 (K < 0 easy axis), Kane-Mele DMI signs; the
+# manuscript writes -J S.S, -kappa_z (S^z)^2 and the counterclockwise rule, so J_ms = -J, kappa_z = -K, D_ms = -D
+# (the bands then have Chern numbers (+1, 0, -1), as in the manuscript for D_ms > 0).
+
+[model]
+name = "kagome ferromagnet, NN DMI (magnon viscosity)"
+S = 1.0
+
+[lattice]
+type = "kagome"                     # a1 = (2, 0), a2 = (1, sqrt3): nearest-neighbour distance a = 1
+spins = [1, 1, 1]                   # ferromagnet along +z
+
+[[interaction]]
+type = "heisenberg"
+J = -1.0
+shell = 1
+
+[[interaction]]                     # DMI on the nearest-neighbour bonds: D_ms = +0.1 J
+type = "dmi"
+D = -0.1
+shell = 1
+
+[anisotropy]
+K = -0.02                           # kappa_z = 0.02 J; magnon gap (2S - 1) kappa_z = 0.02
+
+[calculation]
+temperatures = [0.005, 0.01, 0.02, 0.035]   # units of J (k_B = 1): t = k_B T / JS << 1
+
+[viscosity]                         # `qkt run`: viscosity.json, viscosity.csv, viscosity.png
+kappa_z = 0.02                      # easy axis of the two-magnon collisions (= -K)
+tau = 1.0                           # relaxation time of the lattice RTA tensor
+N = 600                             # k grid of the lattice tensors (thermal magnons sit at ka ~ t^1/2)
+channels = ["shear", "bulk", "rotation"]
+n_radial = 32                       # Galerkin quadrature
+n_angle = 48
+zeta = [-1.0, 0.0, 0.5, 1.0, 2.0, 4.0]      # table F(z, zeta) of the three channels ...
+z = [0.0, 0.5]                              # ... at these fugacities

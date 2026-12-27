@@ -79,8 +79,48 @@ a smooth frequency window inside the Pauli-allowed range gives the quantum exact
 | gapped graphene | σ^yyy = −σ^yxx = −σ^xxy, rest 0 | C3v |
 | Weyl semimetal, tr β, μ at one node | i q³C/4π, C = −1 | de Juan et al. Eq. (1) |
 
+## Part 2: degenerate bands (non-Abelian photocurrents)
+
+In a PT-symmetric antiferromagnet every band is a Kramers pair. The eigenvectors of a pair are fixed only up to a
+U(2) rotation, so the one-band shift vector (A_nn − A_mm + ∂φ) is not defined. The package uses the gauge-covariant
+derivative of the whole pair (the Wilson line), D_a r = ∂_a r − i[A, r], and sums every response over the pairs
+(Ahn, Guo and Nagaosa, PRX **10**, 041041 (2020); Watanabe and Yanase, PRX **11**, 011001 (2021)). Bands closer than
+`tol` count as degenerate; non-degenerate bands give the formulas of part 1.
+
+`PG.shift_tensor` returns the full shift tensor χ^{abc} (J^a = χ^{abc}E^bE^{c*}): its real symmetric part is the
+linear shift current, its imaginary antisymmetric part the circular shift ("gyration") current γ. PT swaps the roles
+of the two mechanisms: linear light drives an injection current, circular light a shift current.
+
+```bash
+python tutorials/43_photogalvanic_shift_injection/check_nonabelian.py results/tutorial_43     # ~1 min
+```
+
+```python
+tb = PG.honeycomb_neel_table(neel=(0.6, 0.3, 0.75))  # strained honeycomb, Kane-Mele SOC, Neel field: PT
+s = PG.shift_tensor(tb, omegas, N=72, broadening=0.1)  # s["chi"], s["gyration"] (gamma_iz), s["sigma"] (= 0 here)
+j = PG.injection_current(tb, omegas, N=72, broadening=0.1)   # j["eta"].real: linear ("magnetic") injection
+```
+
+![Circular shift current of a PT-symmetric antiferromagnet: non-Abelian result against the Abelian recipes; linear injection current; the Abelian integrand changes under a smooth U(2) gauge twist, the non-Abelian one does not](../../docs/images/tutorial_43_nonabelian.png)
+
+| quantity | Qinetic | reference |
+|---|---|---|
+| Kramers splitting | < 10⁻¹² | (PT)² = −1 |
+| Tr[r^b D_a r^c]: sum rule vs Wilson-line finite differences | 10⁻¹⁰ | parallel transport of the pair |
+| random U(2) gauges | invariant (10⁻¹⁵) | single band pairs are not |
+| Abelian (per-band U(1)) recipe, smooth U(2) twist | integrand changes linearly | fails for degenerate bands |
+| PT: linear shift, circular injection | 0 (10⁻¹⁶) | Watanabe and Yanase, Table I |
+| T: circular shift, linear injection | 0 (10⁻¹⁶) | same |
+| Néel along z: χ(4 bands) | = χ(↑) + χ(↓), 2-band sectors | Abelian, s_z conserved |
+| PT-breaking splitting ε < `tol` | degenerate result, O(ε²) | |
+| splitting ε resolved (Abelian formulas) | γ jumps; η continuous; σ_lin ∝ ε | limits ε → 0 and broadening → 0 do not commute |
+
+The last row matters in practice: set `tol` to the scattering rate ħ/τ. A Kramers splitting smaller than the
+broadening is not resolved, and the degenerate (non-Abelian) formula is the right one.
+
 ## Try next
 
 * `eps = -0.5` on site 0 and `+0.5` on site 1: the current reverses.
 * Electrons: `PG.BlochTable.from_model(model, charge=-1)`.
 * Wannier90 models (tutorial 45): `PG.BlochTable` accepts any `seedname_hr.dat`, including 3D ones.
+* Part 2: `neel=(0, 0, 1)` and `sector=±1`: the two spin sectors carry opposite linear shift currents that cancel.

@@ -1,0 +1,51 @@
+# Tutorial 37: collisions between species in the Neel honeycomb antiferromagnet.
+# The magnet: honeycomb lattice (nearest-neighbour distance 1), A up and B down, antiferromagnetic J S = 1, a weak
+# easy axis K = -0.01 (magnon gap ~ sqrt(6 J S |K|) = 0.245) and a field Bz = 0.1 that splits the two magnon
+# branches: alpha (S^z = -1) at w0 + Bz and beta (S^z = +1) at w0 - Bz.  Linear spin-wave theory in the reduced
+# (a, b^dag) basis.  Energies and temperatures in units of J S; hbar = k_B = 1.
+# The [collisions] table adds the phonons (in-plane nearest-neighbour springs k_L = 1.5, k_T = 0.3, mass 1: sound
+# slower than the magnons, optical phonons above two magnon gaps), coupled by the exchange striction dJ/dr = 0.3.
+# check.py adds the electrons of an AFM metal with the Python API (honeycomb tight binding t = 10 near the band bottom,
+# spin-split by the staggered mean field of the Neel order, s-d exchange -J_sd S.s with J_sd = 0.2).
+
+[model]
+name = "Neel honeycomb antiferromagnet (tutorial 37)"
+S = 1.0
+
+[lattice]
+a1 = [1.7320508075688772, 0.0]      # primitive vectors (nearest-neighbour distance 1)
+a2 = [0.8660254037844386, 1.5]
+sites = [[0.0, 0.0], [0.0, -1.0]]   # sublattices A and B
+names = ["A", "B"]
+spins = [1, -1]                     # the Neel order
+
+[[interaction]]                     # nearest neighbours, antiferromagnetic (J > 0)
+type = "heisenberg"
+J = 1.0
+shell = 1
+
+[anisotropy]
+K = -0.01                           # easy axis z
+
+[field]
+Bz = 0.1                            # splits alpha (w0 + Bz) and beta (w0 - Bz)
+
+[collisions]                        # `qkt run`: magnon-phonon collisions (collisions.json, collisions.png)
+partner = "phonons"                 # in-plane phonons of the magnetic sites, nearest-neighbour springs
+vertex = "striction"                # J(r) = J + dJ (r - 1): normal, anomalous and pair (alpha + beta <-> phonon) terms
+k_L = 1.5                           # spring along the bond
+k_T = 0.3                           # spring across the bond
+mass = 1.0
+dJ = 0.3                            # exchange striction dJ/dr
+temperatures = [0.02, 0.1, 0.3, 1.0]
+points = [[0.6, 0.0]]               # the scattered magnon ...
+band = 0                            # ... of the alpha branch (S^z = -1)
+N_rate = 500                        # phonon grid of the rates
+sigma_rate = 1e-4
+adaptive = 0.5                      # adaptive width of the energy delta (sigma_rate is its floor)
+N = 25                              # common grid of the operator and the phonon drag (not a multiple of 3: the K
+                                    # points, where two phonon branches are degenerate, are off the grid)
+sigma = 0.02
+T_drag = 0.3
+tau_A = 20.0                        # magnon relaxation time (Gilbert, impurities)
+tau_B = 20.0                        # phonon relaxation time

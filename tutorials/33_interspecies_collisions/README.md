@@ -71,7 +71,7 @@ root finding. Its dispersions and vertices are written independently of the pack
 | m–p 1/τ, k = 0.8, T → 0 (Cherenkov) | 0.03618 | 0.03622 |
 | m–p 1/τ, T = 0.02 … 0.2 | 0.0464 … 0.4996 | 0.0466 … 0.5016 (≤ 0.6 %) |
 | m–p (1/τ)/T at T = 2 | 2.919 | classical limit 2.934 |
-| magnon slower than sound, 1/τ(T → 0) | 4e-7 of the fast one, ∝ dq² | 0 (no Cherenkov) |
+| magnon slower than sound, 1/τ(T → 0) | 3.7e-7 of the fast one, ∝ dq² (ratio 0.248 for N/2) | 0 (no Cherenkov) |
 | C symmetric, min eigenvalue | 0, −2e-18 | H theorem |
 | C·x for number, S^z, momentum | ≤ 1e-15 | 0 |
 | energy residual, grid 32 → 64 | ratio 0.28 | width² → 0.25 |

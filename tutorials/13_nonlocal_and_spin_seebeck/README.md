@@ -46,9 +46,33 @@ The factor tanh(t/2λ_s) is the finite Pt thickness, which Eq. 30 leaves out (t 
 injector accumulations, the SMR estimate and the closed 1D limits are checked in
 `benchmarks/cornelissen2016_nonlocal_pt` (Python interface).
 
+## Part 2: temperature dependence
+
+```bash
+python tutorials/13_nonlocal_and_spin_seebeck/check_temperature.py results/tutorial_13      # ~5 min
+```
+
+The engine's magnon conductivity σ_m(T), spin Seebeck coefficient and relaxation length λ_m(T) (Gilbert damping
+α_G = 10⁻³), and the LSSE signal of three films, 3–300 K, constant τ.
+
+![Magnon conductivity against temperature; LSSE coefficient of three films; magnon relaxation length against the YIG values](../../docs/images/tutorial_13_temperature.png)
+
+| quantity (`check_temperature.py`) | Qinetic | reference |
+|---|---|---|
+| ζT/σ at 0.5, 1, 2 K | to 0.04, 0.1, 0.3 % | 2D parabolic band: [2T Li₂(z) − Δ ln(1−z)] / [−ln(1−z)], z = e^{−Δ/T} |
+| σ_m(5 K)/σ_m(300 K) | 0.007 | 0.14 measured (YIG, Cornelissen et al. 2016) |
+| σ_SSE(T), fixed λ_m | rises monotonically | rises at low T (Kikkawa et al. 2015) |
+| λ_m(T) from damping | nearly flat | 9.6 µm (293 K), 5.5 µm (30 K) |
+
+**Qualitative comparison.** The low-temperature rise of both signals, set by the thermal magnon population, agrees
+with the experiments. Two features do not, for a known reason: the measured LSSE of Pt/YIG peaks (about 75 K in a
+1 mm slab, at higher T in thinner films) and falls towards 300 K (Kikkawa et al., PRB **92**, 064413 (2015)), and
+σ_m of YIG falls much less on cooling than here. Both need a temperature-dependent lifetime (magnon–phonon and
+magnon–magnon scattering grow with T); this tutorial uses a constant τ. Swap in τ(T) from tutorial 47 to see the
+peak.
+
 ## Try next
 
-* `T = [50.0, 100.0, 200.0, 300.0]` in an LSSE table: σ_SSE(T) from the engine's L(T) and σ_m(T).
 * Flip the magnet (`spins = [-1]`, `Bz = -0.0862`): the LSSE changes sign (odd in M).
 * `R_2w` is the thermally driven (second-harmonic) nonlocal signal, a prediction not compared with the paper.
 

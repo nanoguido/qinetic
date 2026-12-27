@@ -16,7 +16,14 @@ smallest length |r_j + R - r_i| over the supercell translations S n; equidistant
 minimum-image convention phonopy uses to interpolate the dynamical matrix).  The on-site blocks are rebuilt by
 build_phonons from the acoustic sum rule.  Units: with Phi in eV/A^2 and masses in amu the model frequencies are in
 sqrt(eV/A^2/amu); multiply by TO_THZ (= phonopy's VaspToTHz, nu = omega / 2 pi) for THz.
-The package's lattices are two-dimensional: the supercell must not repeat the cell along a3 (monolayers).
+Dimension.  A monolayer (a1, a2 in the plane, a3 along z, no supercell repetition along a3) becomes a 2D phonon
+QuadraticModel (models.phonons), the object of the QKTGrid engines.  Any other structure (bulk crystals, supercells
+repeated along a3) becomes a three-dimensional PhononTable: the dynamical matrix in the position gauge,
+    D_{ia,jb}(q) = sum_R Phi_{ia,jb}(R) e^{i q.(R + r_j - r_i)} / sqrt(m_i m_j),
+frequencies, polarization vectors, group velocities (Hellmann-Feynman, degenerate modes diagonalized along each
+direction as phonopy does), a 3D Monkhorst-Pack grid, the harmonic heat capacity and the RTA lattice thermal
+conductivity kappa^{ab} = (1 / N V) sum_{q s} c_{qs} v^a_{qs} v^b_{qs} tau (constant tau; Srivastava, The Physics of
+Phonons (1990), Ch. 6).  load(dimension=3) forces the 3D table for a monolayer as well.
 """
 import itertools
 import os
@@ -25,6 +32,9 @@ import re
 import numpy as np
 
 TO_THZ = 15.633302                    # sqrt(eV / (A^2 amu)) / (2 pi) in THz (phonopy's VaspToTHz)
+THZ_TO_MEV = 4.135667696              # h x 1 THz in meV (CODATA 2018)
+KB_MEV = 0.08617333262                # k_B in meV/K
+KB_SI = 1.380649e-23                  # J/K
 
 
 # ------------------------------------------------------------------ a small YAML reader for phonopy.yaml
@@ -238,12 +248,154 @@ def bond_blocks(structure, fc, rows, tol=1e-5):
     return blocks
 
 
-def load(structure_path, force_constants=None, directions="xyz", w0=1.0, name=None, raman=None):
+# ------------------------------------------------------------------ 3D phonons
+class PhononTable:
     """
-    The phonon QuadraticModel of a phonopy calculation.
+    Harmonic phonons of a three-dimensional crystal from force-constant bond blocks (module docstring).
+    lattice (3, 3) rows a_i (Angstrom); positions (n, 3) Cartesian (Angstrom); masses (n,) amu;
+    blocks [(i, j, R (3 ints), Phi (3, 3))] every off-site block (eV/A^2), on-site blocks from the acoustic sum rule.
+    Frequencies in sqrt(eV/A^2/amu) (x TO_THZ for THz, nu = omega / 2 pi), wave vectors in 1/Angstrom.
+    """
+
+    def __init__(self, lattice, positions, masses, blocks, name="phonons"):
+        from ..engines.photogalvanic import BlochTable
+        self.lattice = np.asarray(lattice, float)
+        self.positions = np.asarray(positions, float).reshape(-1, 3)
+        self.masses = np.asarray(masses, float)
+        self.n_atoms = len(self.masses)
+        self.n_modes = 3 * self.n_atoms
+        self.name = name
+        n = self.n_atoms
+        Phi = {}
+        onsite = np.zeros((n, 3, 3))
+        for i, j, R, X in blocks:
+            R = tuple(int(x) for x in R)
+            if i == j and R == (0, 0, 0):
+                continue
+            Phi.setdefault(R, np.zeros((n, 3, n, 3)))[i, :, j, :] += X
+            onsite[i] -= X
+        Phi.setdefault((0, 0, 0), np.zeros((n, 3, n, 3)))
+        for i in range(n):
+            Phi[(0, 0, 0)][i, :, i, :] += onsite[i]
+        s = 1.0 / np.sqrt(np.repeat(self.masses, 3))
+        D = {R: (M.reshape(3 * n, 3 * n) * s[:, None] * s[None, :]).astype(complex) for R, M in Phi.items()}
+        for R in list(D):                                                # every R with its partner -R
+            D.setdefault(tuple(-x for x in R), np.zeros_like(D[R]))
+        D = {R: 0.5 * (M + D[tuple(-x for x in R)].conj().T) for R, M in D.items()}   # D(-R) = D(R)^dag exactly
+        self.table = BlochTable(D, self.lattice, np.repeat(self.positions, 3, axis=0), name=name)
+        self.dim = 3
+        self.recip = self.table.recip
+        self.volume = abs(np.linalg.det(self.lattice))                   # Angstrom^3
+
+    def dynamical_matrix(self, q):
+        return self.table.H(q)
+
+    def modes(self, q):
+        """Frequencies (..., 3n) ascending (negative for unstable modes: -sqrt|w^2|) and polarization vectors."""
+        w2, e = np.linalg.eigh(self.dynamical_matrix(q))
+        return np.sign(w2) * np.sqrt(np.abs(w2)), e
+
+    def frequencies(self, q):
+        return self.modes(q)[0]
+
+    def group_velocities(self, q, tol=1e-7):
+        """v^a_s(q) = <e_s| d_a D |e_s> / (2 w_s) (Angstrom x frequency unit), shape (3, ..., 3n); degenerate modes
+        (|w^2_s - w^2_s'| < tol max w^2) are rotated to diagonalize d_a D inside the multiplet, direction by
+        direction.  Zero for w = 0."""
+        q = np.asarray(q, float)
+        D, dD, _ = self.table.derivatives(q)
+        w2, e = np.linalg.eigh(D)
+        w = np.sqrt(np.abs(w2))
+        flat_e = e.reshape(-1, self.n_modes, self.n_modes)
+        flat_w2 = w2.reshape(-1, self.n_modes)
+        scale = max(float(np.max(np.abs(w2))), 1e-300)
+        out = np.zeros((3,) + w2.shape)
+        for a in range(3):
+            M = np.conj(np.swapaxes(e, -1, -2)) @ dD[a] @ e                 # d_a D in the mode basis
+            Mf = M.reshape(-1, self.n_modes, self.n_modes)
+            va = np.real(np.diagonal(Mf, axis1=-2, axis2=-1)).copy()
+            for x in range(len(Mf)):
+                s = 0
+                while s < self.n_modes:
+                    t = s + 1
+                    while t < self.n_modes and abs(flat_w2[x, t] - flat_w2[x, s]) < tol * scale:
+                        t += 1
+                    if t - s > 1:
+                        va[x, s:t] = np.linalg.eigvalsh(Mf[x, s:t, s:t])
+                    s = t
+            out[a] = va.reshape(w2.shape)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.where(w > 0, out / (2 * np.where(w > 0, w, 1.0)), 0.0)
+
+    def grid(self, N, shift=0.0):
+        """Monkhorst-Pack q grid of the Brillouin zone (N: int or three ints) and the weight 1/N_q of each point."""
+        q, wq = self.table.grid(N, shift)
+        return q, np.full(len(q), 1.0 / len(q))
+
+    def energies_meV(self, q):
+        return self.frequencies(q) * TO_THZ * THZ_TO_MEV
+
+    def heat_capacity(self, T, N=12, shift=0.5):
+        """Harmonic heat capacity per cell in units of k_B, C = sum_qs x^2 e^x / (e^x - 1)^2 / N_q, x = hbar w / k_B T
+        (T in kelvin); -> 3 n_atoms at high T (Dulong-Petit)."""
+        q, wq = self.grid(N, shift)
+        E = self.energies_meV(q)
+        out = []
+        for TT in np.atleast_1d(T):
+            x = np.where(E > 0, E / (KB_MEV * TT), np.inf)
+            with np.errstate(over="ignore", invalid="ignore"):
+                c = np.where(np.isfinite(x), x ** 2 * np.exp(-x) / np.expm1(-x) ** 2, 0.0)
+            out.append(float(np.sum(c * wq[:, None])))
+        return np.array(out)
+
+    def velocity_products(self, q, tol=1e-7):
+        """G^{ab}_s(q) = sum_{s' in N(s)} <e_s|d_a D|e_s'> <e_s'|d_b D|e_s> / (4 w_s^2), the gauge-invariant product
+        v^a v^b of mode s (N(s) its degenerate multiplet; = v^a_s v^b_s for a single mode), shape (3, 3, ..., 3n),
+        in (Angstrom x frequency unit)^2.  Zero for w = 0."""
+        q = np.asarray(q, float)
+        D, dD, _ = self.table.derivatives(q)
+        w2, e = np.linalg.eigh(D)
+        ed = np.conj(np.swapaxes(e, -1, -2))
+        M = [ed @ X @ e for X in dD]
+        scale = max(float(np.max(np.abs(w2))), 1e-300)
+        same = np.abs(w2[..., :, None] - w2[..., None, :]) < tol * scale
+        G = np.zeros((3, 3) + w2.shape)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            inv = np.where(w2 > 0, 1.0 / (4 * np.where(w2 > 0, w2, 1.0)), 0.0)
+        for a in range(3):
+            for b in range(3):
+                G[a, b] = np.real(np.einsum("...st,...ts->...s", np.where(same, M[a], 0.0), M[b])) * inv
+        return G
+
+    def thermal_conductivity_rta(self, T, tau, N=12, shift=0.5):
+        """Lattice thermal conductivity tensor (W/m/K) in the relaxation-time approximation with a constant tau (s):
+        kappa^{ab} = k_B / (N_q V) sum_qs c_qs v^a v^b tau, c = x^2 e^x / (e^x - 1)^2 (velocity_products for
+        degenerate modes).  Shape (n_T, 3, 3)."""
+        q, wq = self.grid(N, shift)
+        E = self.energies_meV(q)
+        G = self.velocity_products(q) * (2 * np.pi * TO_THZ * 1e2) ** 2   # (m/s)^2 (Angstrom THz = 100 m/s)
+        out = []
+        for TT in np.atleast_1d(T):
+            x = np.where(E > 0, E / (KB_MEV * TT), np.inf)
+            with np.errstate(over="ignore", invalid="ignore"):
+                c = np.where(np.isfinite(x), x ** 2 * np.exp(-x) / np.expm1(-x) ** 2, 0.0)
+            out.append(KB_SI * tau / (self.volume * 1e-30) * np.einsum("qs,abqs->ab", c * wq[:, None], G))
+        return np.array(out)
+
+
+def _is_2d(A, S):
+    return bool(np.allclose(S[2], [0, 0, 1]) and np.allclose(S[:2, 2], 0) and np.allclose(A[:2, 2], 0)
+                and np.allclose(A[2, :2], 0))
+
+
+def load(structure_path, force_constants=None, directions="xyz", w0=1.0, name=None, raman=None, dimension=None):
+    """
+    The phonon model of a phonopy calculation.
     structure_path  : phonopy.yaml (unit cell, supercell matrix and supercell)
     force_constants : FORCE_CONSTANTS or force_constants.hdf5 (default: FORCE_CONSTANTS next to the yaml file)
-    directions, w0, raman : as models.phonons.build_phonons.  Frequencies in sqrt(eV/A^2/amu) (x TO_THZ for THz).
+    dimension       : 2 (QuadraticModel of a monolayer, for the QKTGrid engines), 3 (PhononTable), default: 2 when
+                      the structure is a monolayer (no bonds and no supercell repetition along a3), else 3
+    directions, w0, raman : as models.phonons.build_phonons (2D only).  Frequencies in sqrt(eV/A^2/amu) (x TO_THZ).
     """
     from ..models.lattice import Lattice
     from ..models.phonons import build_phonons
@@ -253,17 +405,61 @@ def load(structure_path, force_constants=None, directions="xyz", w0=1.0, name=No
     fc, rows = read_force_constants(force_constants)
     A, frac, sym, mass = st["unit"]
     S = st["supercell_matrix"]
-    if not (np.allclose(S[2], [0, 0, 1]) and np.allclose(S[:2, 2], 0) and np.allclose(A[:2, 2], 0)
-            and np.allclose(A[2, :2], 0)):
-        raise ValueError("a 2D model needs a1, a2 in the plane, a3 along z and no supercell repetition along a3")
     if np.any(~np.isfinite(mass)):
         raise ValueError("phonopy.yaml: every unit-cell point needs a mass")
     blocks = bond_blocks(st, fc, rows)
-    if any(R[2] != 0 for _, _, R, _ in blocks):
-        raise ValueError("bonds along a3: not a 2D model")
+    flat = _is_2d(A, S) and not any(R[2] != 0 for _, _, R, _ in blocks)
+    dimension = dimension or (2 if flat else 3)
     r = frac @ A
+    nm = name or os.path.basename(structure_path)
+    if dimension == 3:
+        model = PhononTable(A, r, mass, blocks, name=nm)
+        model.extra = dict(phonopy=dict(structure=structure_path, force_constants=force_constants, to_THz=TO_THZ),
+                           symbols=list(sym))
+        return model
+    if not _is_2d(A, S):
+        raise ValueError("a 2D model needs a1, a2 in the plane, a3 along z and no supercell repetition along a3")
+    if not flat:
+        raise ValueError("bonds along a3: not a 2D model (use dimension=3)")
     lat = Lattice(A[0, :2], A[1, :2], r[:, :2], names=[f"{s}{i + 1}" for i, s in enumerate(sym)], z=r[:, 2])
     model = build_phonons(lat, mass, [(i, j, R[0], R[1], X) for i, j, R, X in blocks], directions=directions,
-                          w0=w0, name=name or os.path.basename(structure_path), raman=raman)
+                          w0=w0, name=nm, raman=raman)
     model.extra.update(phonopy=dict(structure=structure_path, force_constants=force_constants, to_THz=TO_THZ))
     return model
+
+
+# ------------------------------------------------------------------ writers of synthetic supercells (examples, tests)
+def supercell(lattice, frac, n):
+    """Diagonal supercell n = (n1, n2, n3) in phonopy's atom order (atom by atom, lattice points inside):
+    (super lattice, super fractional coordinates, map [(unit atom j, (m1, m2, m3))])."""
+    n = np.asarray(n, int)
+    SL = np.diag(n) @ np.asarray(lattice, float)
+    sfrac, smap = [], []
+    for j, f in enumerate(np.asarray(frac, float)):
+        for m in itertools.product(*[range(x) for x in n]):
+            sfrac.append((f + np.array(m)) / n); smap.append((j, m))
+    return SL, np.array(sfrac), smap
+
+
+def spring_force_constants(lattice, frac, n, bonds, cutoff_tol=1e-6):
+    """Full force constants (n_super, n_super, 3, 3) of central springs on the diagonal supercell n: bonds =
+    [(distance, k_L, k_T)] (eV/A^2), the block of a pair at distance |d| equal to a listed one is
+    -[k_L e e^T + k_T (1 - e e^T)], e = d / |d|, with the minimum images of the supercell; on-site blocks from the
+    acoustic sum rule.  Returns (super lattice, super frac, fc)."""
+    SL, sfrac, _ = supercell(lattice, frac, n)
+    rc = sfrac @ SL
+    ns = len(rc)
+    fc = np.zeros((ns, ns, 3, 3))
+    for s in range(ns):
+        for t in range(ns):
+            if s == t:
+                continue
+            for m in itertools.product((-1, 0, 1), repeat=3):
+                d = rc[t] + np.array(m) @ SL - rc[s]
+                dist = np.linalg.norm(d)
+                for (b, kL, kT) in bonds:
+                    if abs(dist - b) < cutoff_tol:
+                        e = d / dist
+                        fc[s, t] -= kL * np.outer(e, e) + kT * (np.eye(3) - np.outer(e, e))
+        fc[s, s] = -fc[s].sum(0)
+    return SL, sfrac, fc

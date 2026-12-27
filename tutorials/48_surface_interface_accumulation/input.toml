@@ -1,0 +1,40 @@
+# Tutorial 48: accumulation at surfaces and interfaces.  The model is the Neel antiferromagnet on the honeycomb
+# lattice of examples/afm_honeycomb.toml (Saez, Qaiumzadeh & Troncoso 2026): `qkt check` and `qkt bands` read it;
+# check.py builds the drift-diffusion coefficients from it (engines.accumulation), check_strained_cut.py adds the bond
+# strain u on the vertical bond, J_y = J1 (1 + u), and check_microscopic.py uses examples/fm_honeycomb.toml.
+# Energies in J1, temperatures in J1/k_B, lengths in the nearest-neighbour distance.
+
+[model]
+name = "Neel AFM, honeycomb"
+S = 1.0
+quantum_anisotropy = true
+
+[lattice]
+a1 = [1.7320508075688772, 0.0]     # along x: ribbons need it
+a2 = [0.8660254037844386, 1.5]
+sites = [[0.0, 0.0], [0.0, -1.0]]
+names = ["A", "B"]
+spins = [1, -1]
+
+[[interaction]]
+type = "heisenberg"
+J = 1.0
+shell = 1
+
+[[interaction]]
+type = "dmi"
+D = 0.3
+shell = 2
+
+# Bond strain of check_strained_cut.py (u = +-0.1), added there:
+# [[interaction]]
+# type = "heisenberg"
+# J = 0.1
+# shell = 1
+# direction = [0.0, 1.0]
+
+[anisotropy]
+K = -0.1
+
+[calculation]
+temperatures = 1.0

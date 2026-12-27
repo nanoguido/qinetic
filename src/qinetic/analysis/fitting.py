@@ -17,8 +17,13 @@ the data cannot separate (|corr| -> 1; e.g. a uniform easy-axis anisotropy and a
 ferromagnet shift every magnon by the same constant and cannot be told apart by omega(k) or kappa_xy).
 
 Data:
-  Dispersion(k, omega, sigma=1, band=None): k (M, 2) Cartesian, in the lattice unit of the input; omega (M,) with band
-      indices band (M,) (0 = lowest positive band), or (M, n_b) for the lowest n_b bands at every k.
+  Dispersion(k, omega, sigma=1, band=None, unresolved=0): k (M, 2) Cartesian, in the lattice unit of the input; omega
+      (M,) with band indices band (M,) (0 = lowest positive band), or (M, n_b) for the lowest n_b bands at every k.
+      unresolved = n > 0: each omega is the centre of a peak that contains the lowest n bands unresolved (equal
+      weights): the model value is their mean (e.g. the two magnon branches of a collinear antiferromagnet seen by
+      unpolarized neutrons, split by a Dzyaloshinskii-Moriya interaction below the resolution).
+  unresolved_splitting_bound(...): the largest splitting of such a doublet that the measured peak width allows
+      (moment matching of two Gaussians of the resolution width: W^2 = W_res^2 + 2 ln2 delta^2).
   HallCurve(T, kappa, sigma=1, N=48, shift=None): kappa_xy per unit area (k_B^2/hbar per area of the length unit),
       the Matsumoto-Murakami band formula (engines.kinetic.linear_MM) on an N x N grid.
 """
@@ -40,10 +45,13 @@ class Dispersion:
     omega: np.ndarray
     sigma: object = 1.0
     band: Optional[np.ndarray] = None
+    unresolved: int = 0
 
     def predict(self, model):
         w = magnon_frequencies(model, self.k)                  # (M, n_bands) ascending
         om = np.asarray(self.omega, float)
+        if self.unresolved:
+            return np.mean(w[:, :int(self.unresolved)], axis=-1)
         if self.band is not None:
             return w[np.arange(len(w)), np.asarray(self.band, int)]
         return w[:, :om.shape[1]] if om.ndim == 2 else w[:, 0]
@@ -177,5 +185,25 @@ def synthetic(data_like, model, noise=0.0, seed=0, relative=False):
         if isinstance(d, HallCurve):
             out.append(HallCurve(d.T, y, s, d.N, d.shift))
         else:
-            out.append(Dispersion(d.k, y, s, d.band))
+            out.append(Dispersion(d.k, y, s, d.band, d.unresolved))
     return out
+
+
+def unresolved_splitting_bound(width, width_err, resolution, resolution_err, z=1.645):
+    """
+    Upper bound on the splitting delta of an unresolved doublet (two Gaussians of equal weight, each of the
+    resolution width) from the full width W of a single Gaussian fitted to the peak.  Moment matching gives
+        W^2 = W_res^2 + 2 ln2 delta^2,
+    (variance sigma_res^2 + delta^2 / 4, FWHM = 2 sqrt(2 ln2) sigma).  W (array of independent measurements, combined
+    by inverse-variance weighting) and W_res with Gaussian errors; the bound is the one-sided z-sigma limit of
+    W^2 - W_res^2 (z = 1.645: 95 %), clipped at zero.  Returns dict(delta_max, excess (W^2 - W_res^2), excess_err,
+    width_mean, width_mean_err).
+    """
+    W = np.atleast_1d(np.asarray(width, float)); dW = np.atleast_1d(np.asarray(width_err, float))
+    wts = 1.0 / dW ** 2
+    Wm = float(np.sum(wts * W) / np.sum(wts)); dWm = float(1.0 / np.sqrt(np.sum(wts)))
+    ex = Wm ** 2 - resolution ** 2
+    dex = float(np.hypot(2 * Wm * dWm, 2 * resolution * resolution_err))
+    upper = max(ex + z * dex, 0.0)
+    return dict(delta_max=float(np.sqrt(upper / (2 * np.log(2)))), excess=float(ex), excess_err=dex,
+                width_mean=Wm, width_mean_err=dWm)

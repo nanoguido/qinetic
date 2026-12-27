@@ -79,8 +79,9 @@ Hamiltonian) the one-magnon matrix element is
 the second term from the hole parts (normal ordering).  In the reduced collinear basis Psi_k = (a_k, b^dag_-k) of a
 Neel antiferromagnet the alpha magnon (S^z = -1) of the column L > 0 has w = 0, the beta magnon (S^z = +1) of the
 column L < 0 at the grid point k has u = 0, momentum -k and energy -L; Gamma_{alpha beta} = 0: a perturbation in
-this basis conserves S^z.  The extrinsic Hall parts (side jump, skew) are implemented for number-conserving models
-only; Born rates, transport times and Drude tensors work for both.
+this basis conserves S^z.  These mixed states give Born rates, transport times and Drude tensors; the extrinsic
+Hall parts (side jump, skew) of Bogoliubov magnons use the para-unitary sectors of impurity.sector_states
+(impurity.BogoliubovImpurityTransport).
 
 K-DEPENDENT TAU IN THE RESPONSES
 --------------------------------

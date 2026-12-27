@@ -295,3 +295,192 @@ def test_star_defect_c3_and_concentration_scaling():
         assert np.isclose(a["hall"][key], b["hall"][key], rtol=1e-6)
     assert np.isclose(a["hall"]["skew3"], 2 * b["hall"]["skew3"], rtol=1e-6)
     assert np.isclose(a["drude"][0, 0], 2 * b["drude"][0, 0], rtol=1e-6)
+
+
+# ---------------------------------------------------------------- Bogoliubov magnons: extrinsic Hall parts
+def _fm_cfg(bdg):
+    return {"model": {"name": "honeycomb FM", "S": 1.0, "bdg": bdg},
+            "lattice": {"a1": [1.7320508075688772, 0.0], "a2": [-0.8660254037844386, 1.5],
+                        "sites": [[0.0, 0.0], [0.0, -1.0]], "names": ["A", "B"], "spins": [1, 1]},
+            "interaction": [{"type": "heisenberg", "J": -1.0, "shell": 1}, {"type": "dmi", "D": 0.2, "shell": 2}],
+            "anisotropy": {"K": -0.1}, "field": {"Bz": 0.0}}
+
+
+def _afm(bdg=False, D=0.3, K=-0.1):
+    """Neel antiferromagnet on the honeycomb lattice (examples/afm_honeycomb.toml, PT symmetric)."""
+    cfg = {"model": {"name": "Neel AFM", "S": 1.0, "bdg": bdg},
+           "lattice": {"a1": [1.7320508075688772, 0.0], "a2": [0.8660254037844386, 1.5],
+                       "sites": [[0.0, 0.0], [0.0, -1.0]], "names": ["A", "B"], "spins": [1, -1]},
+           "interaction": [{"type": "heisenberg", "J": 1.0, "shell": 1}, {"type": "dmi", "D": D, "shell": 2}],
+           "anisotropy": {"K": K}, "field": {"Bz": 0.0}}
+    return C.model_from_config(cfg)
+
+
+# AFM star defect (changed exchange on the three bonds of a site + kappa on the centre), reduced basis (a, b^dag):
+# a bond dJ S_A.S_B = dJ S (a^dag a + b^dag b + a b + a^dag b^dag) + const -> profile [[1, 1], [1, 1]] (all S^z
+# conserving).  Centre A: neighbours B in the cells (0,0), (0,1), (-1,1); centre B: A in (0,0), (0,-1), (1,-1).
+_U_STAR = np.array([[3.7, 1, 1, 1], [1, 1, 0, 0], [1, 0, 1, 0], [1, 0, 0, 1]], float)
+
+
+def _afm_star(model, centre, density, V0, V1):
+    if centre == "A":
+        return IM.cluster_impurity(model, _U_STAR, [(0, 0), (0, 0), (0, 1), (-1, 1)], density, V0, V1, "star A",
+                                   orbitals=[0, 1, 1, 1])
+    return IM.cluster_impurity(model, _U_STAR, [(0, 0), (0, 0), (0, -1), (1, -1)], density, V0, V1, "star B",
+                               orbitals=[1, 0, 0, 0])
+
+
+def test_ferromagnet_in_bdg_form_equals_number_conserving():
+    """A ferromagnet written in the BdG basis (metric diag(1, 1, -1, -1)): its hole columns are never connected to
+    the magnons by a BdG-form profile diag(M, M^T), so every extrinsic part equals the number-conserving result."""
+    T, N, sig = 0.7, 12, 0.3
+    nc, bd = C.model_from_config(_fm_cfg(False)), C.model_from_config(_fm_cfg(True))
+    assert bd.bdg and not nc.bdg
+    M = np.array([[1.6, -1.0 + 0.3j], [-1.0 - 0.3j, 1.0]])
+    ch_nc = IM.site_impurities(nc, 0.03, 0.4, 0.4) + [IM.cluster_impurity(nc, M, [(0, 0), (0, 1)], 0.03, 0.5, 0.5)]
+    Ub = np.block([[M, np.zeros((2, 2))], [np.zeros((2, 2)), M.T]])
+    ch_bd = IM.site_impurities(bd, 0.03, 0.4, 0.4) + [IM.cluster_impurity(bd, Ub, [(0, 0), (0, 1), (0, 0), (0, 1)],
+                                                                          0.03, 0.5, 0.5)]
+    a = IM.ImpurityTransport(LT.grid_states(nc, N, (0.0, np.inf), sig), ch_nc).tensors(T, "heat")
+    tr = IM.BogoliubovImpurityTransport(bd, N, ch_bd, (0.0, np.inf), sig)
+    assert list(tr.sectors) == ["bdg"]
+    b = tr.tensors(T, "heat")
+    scale = abs(a["drude"][0, 0])
+    for key in IM.PARTS:
+        assert np.allclose(a[key], b[key], rtol=1e-7, atol=1e-10 * scale), (key, a[key], b[key])
+    for key in ("side_jump", "adist", "skew3", "skew4"):
+        assert abs(a["hall"][key]) > 1e-6 * scale, key
+    a2 = IM.ImpurityTransport(LT.grid_states(nc, N, (0.0, np.inf), sig), ch_nc).second_order(T, "heat")
+    b2 = tr.second_order(T, "heat")
+    scale2 = np.max(np.abs(a2["drude"]))
+    for key in IM.PARTS:
+        assert np.allclose(a2[key], b2[key], rtol=1e-7, atol=1e-9 * scale2), key
+
+
+def test_bogoliubov_sectors_amplitudes_and_spin():
+    """Reduced basis: the alpha (particle columns of K(k)) and beta (Phi_p basis, profile U^T) sectors give the same
+    Born rates as the mixed particle/hole amplitudes of lifetimes.grid_states (a complex cluster with offsets), spin
+    q = +1 (alpha) and -1 (beta) in the responses convention, and para-unitary columns."""
+    model = _afm()
+    N, sig = 10, 0.3
+    U = np.array([[1.0, 0.3 + 0.4j], [0.3 - 0.4j, 0.6]])
+    ch = IM.cluster_impurity(model, U, [(0, 0), (1, 0)], 0.05, 0.5)
+    mixed = LT.Lifetimes(LT.grid_states(model, N, (0.0, np.inf), sig), [ch]).total_rate()
+    secs = IM.sector_states(model, N, (0.0, np.inf), sig)
+    assert list(secs) == ["alpha", "beta"]
+    ours = np.concatenate([LT.Lifetimes(st, [IM.sector_channel(ch, st)]).total_rate() for st in secs.values()])
+    assert np.allclose(np.sort(ours), np.sort(mixed), rtol=1e-8)
+    assert np.allclose(secs["alpha"].q, 1.0) and np.allclose(secs["beta"].q, -1.0)
+    eta = np.array([1.0, -1.0])
+    for name, st in secs.items():
+        sgn = 1.0 if name == "alpha" else -1.0
+        assert np.allclose(np.einsum("pi,i,pi->p", np.conj(st.u), sgn * eta, st.u).real, 1.0)
+    with pytest.raises(NotImplementedError):
+        IM.ImpurityTransport(LT.grid_states(model, N, (0.0, np.inf), sig), [ch])
+
+
+def _afm_channels(model):
+    return IM.site_impurities(model, 0.02, 0.4, 0.4) + [_afm_star(model, "A", 0.02, 0.4, 0.4),
+                                                       _afm_star(model, "B", 0.02, 0.4, 0.4)]
+
+
+def test_afm_extrinsic_hall_pt_symmetry():
+    """PT-symmetric Neel antiferromagnet with a PT-symmetric disorder ensemble (impurities on both sublattices,
+    stars centred on A and on B): every extrinsic part of the beta magnons is the transpose of the alpha one, so the
+    heat Hall parts are opposite and cancel (no thermal Hall without a field), the spin Nernst parts add."""
+    T, N, sig = 0.7, 12, 0.3
+    model = _afm()
+    tr = IM.BogoliubovImpurityTransport(model, N, _afm_channels(model), (0.0, np.inf), sig)
+    heat, spin = tr.tensors(T, "heat"), tr.tensors(T, "spin")
+    a, b = heat["sectors"]["alpha"], heat["sectors"]["beta"]
+    scale = abs(a["drude"][0, 0])
+    for key in IM.PARTS:
+        assert np.allclose(a[key], b[key].T, rtol=1e-6, atol=1e-9 * scale), (key, a[key], b[key])
+        assert abs(heat["hall"][key]) < 1e-9 * scale, key
+    for key in ("side_jump", "adist", "skew3", "skew4"):
+        assert abs(a["hall"][key]) > 1e-6 * scale, key
+        assert np.isclose(spin["hall"][key], 2 * spin["sectors"]["alpha"]["hall"][key], rtol=1e-6)
+
+
+def test_afm_extrinsic_hall_reduced_equals_bdg_basis():
+    """The same antiferromagnet and disorder in the reduced basis (two sectors) and in the BdG basis (one sector with
+    hole columns as virtual states): identical heat and spin Nernst tensors, all extrinsic parts.  Disorder: site
+    impurities and an intracell A-B exchange defect with an extra kappa on A (rank 2); BdG profile of
+    (1 + kappa) a^dag a + b^dag b + a b + a^dag b^dag: [[M, Delta], [Delta, M]], M = diag(1 + kappa, 1),
+    Delta = sigma_x."""
+    T, N, sig, kap = 0.7, 12, 0.3, 0.7
+    out = {}
+    for bdg in (False, True):
+        model = _afm(bdg=bdg)
+        if bdg:
+            M, Dl = np.diag([1 + kap, 1.0]), np.array([[0.0, 1.0], [1.0, 0.0]])
+            U = np.block([[M, Dl], [Dl, M]])
+        else:
+            U = np.array([[1 + kap, 1.0], [1.0, 1.0]])
+        bond = IM.cluster_impurity(model, U, [(0, 0)] * U.shape[0], 0.03, 0.5, 0.5, "bond")
+        tr = IM.BogoliubovImpurityTransport(model, N, IM.site_impurities(model, 0.02, 0.4, 0.4) + [bond],
+                                            (0.0, np.inf), sig)
+        out[bdg] = (tr.tensors(T, "heat"), tr.tensors(T, "spin"))
+    for i in (0, 1):
+        a, b = out[False][i], out[True][i]
+        scale = abs(out[False][0]["drude"][0, 0])
+        for key in IM.PARTS:
+            assert np.allclose(a[key], b[key], rtol=1e-6, atol=1e-9 * scale), (i, key, a[key], b[key])
+    assert abs(out[False][1]["hall"]["skew4"]) > 1e-6 * abs(out[False][1]["drude"][0, 0])
+
+
+def test_afm_extrinsic_hall_concentration_scaling():
+    """Star defects in the antiferromagnet: side jump, anomalous distribution and Gaussian skew independent of n_i,
+    the non-Gaussian (V1^3) skew and kappa_xx proportional to 1/n_i (spin Nernst, alpha + beta)."""
+    T, N, sig = 0.7, 12, 0.3
+    model = _afm()
+    res = [IM.bogoliubov_hall(model, N, [_afm_star(model, "A", n, 0.4, 0.4)], (0.0, np.inf), sig, T, "spin")
+           for n in (0.02, 0.04)]
+    a, b = res
+    scale = abs(a["drude"][0, 0])
+    for key in ("side_jump", "adist", "skew3", "skew4"):
+        assert abs(a["hall"][key]) > 1e-6 * scale, key
+    for key in ("side_jump", "adist", "skew4"):
+        assert np.isclose(a["hall"][key], b["hall"][key], rtol=1e-6), key
+    assert np.isclose(a["hall"]["skew3"], 2 * b["hall"]["skew3"], rtol=1e-6)
+    assert np.isclose(a["drude"][0, 0], 2 * b["drude"][0, 0], rtol=1e-6)
+
+
+# ---------------------------------------------------------------- second order in the temperature gradient
+def test_second_order_drude_equals_engine_with_constant_rate():
+    """Relaxation-time limit (ConstantRate): the Boltzmann tau^2 term of ImpurityTransport.second_order equals the
+    kinetic engine's gradient Drude term, kappa^(2) per cell = -A_c L2 (heat and spin, both sectors of the AFM)."""
+    T, N, gam = 0.8, 12, 0.4
+    model = _afm()
+    g = QKTGrid(model, N=N)
+    tr = IM.BogoliubovImpurityTransport(model, N, [LT.ConstantRate(gam)], (0.0, np.inf), 0.3)
+    scale = None
+    for obs in ("heat", "spin"):                 # spin: zero (alpha and beta cancel in the PT-symmetric Drude term)
+        ours = -model.lattice.cell_area * tr.second_order(T, obs)["drude"]
+        ref = RS.second_order(g, T, obs, "gradient", tau=1 / gam)["tau"][2]
+        scale = np.max(np.abs(ref)) if scale is None else scale / T
+        assert scale > 0
+        assert np.allclose(ours, ref, rtol=1e-7, atol=1e-9 * scale), obs
+
+
+def test_second_order_extrinsic_pt_and_scaling():
+    """PT-symmetric antiferromagnet and disorder: the terms linear in one extrinsic insertion cancel in the heat
+    current and add in the spin current; star defects on A only: Drude and V1^3 skew ~ 1/n_i^2 (tau^2), side jump,
+    anomalous distribution and Gaussian skew ~ 1/n_i (tau^1)."""
+    T, N, sig = 0.7, 12, 0.3
+    model = _afm()
+    tr = IM.BogoliubovImpurityTransport(model, N, _afm_channels(model), (0.0, np.inf), sig)
+    heat, spin = tr.second_order(T, "heat"), tr.second_order(T, "spin")
+    scale = np.max(np.abs(heat["drude"]))
+    assert scale > 0
+    for key in ("side_jump", "adist", "skew3", "skew4"):
+        a = np.max(np.abs(heat["sectors"]["alpha"][key]))
+        assert a > 1e-8 * scale, key                    # the Gaussian skew is small here (4e-7 of the Drude term)
+        assert np.max(np.abs(heat[key])) < 1e-6 * a, key
+        assert np.allclose(spin[key], 2 * spin["sectors"]["alpha"][key], rtol=1e-6, atol=1e-10 * scale), key
+    res = [IM.BogoliubovImpurityTransport(model, N, [_afm_star(model, "A", n, 0.4, 0.4)], (0.0, np.inf),
+                                          sig).second_order(T, "spin") for n in (0.02, 0.04)]
+    for key, ratio in (("drude", 4), ("skew3", 4), ("side_jump", 2), ("adist", 2), ("skew4", 2)):
+        a, b = res[0][key], res[1][key]
+        i = np.unravel_index(np.argmax(np.abs(a)), a.shape)
+        assert np.isclose(a[i], ratio * b[i], rtol=1e-6), (key, a[i] / b[i])

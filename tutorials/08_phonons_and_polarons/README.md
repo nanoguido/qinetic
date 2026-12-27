@@ -6,7 +6,7 @@
 hybrid bands (magnon polarons) can carry Chern numbers although neither magnons nor phonons do alone. Whether the
 magnon lies above or below the phonon at X and at M fixes |C| = 0, 1 or 2.
 
-**Publication:** G. Go, S. K. Kim and K.-J. Lee, PRL **123**, 107201 (2019), Eqs. (1)-(4), (14)-(19) and Fig. 1(b):
+**Publication:** G. Go, S. K. Kim and K.-J. Lee, PRL **123**, 237207 (2019), Eqs. (1)-(4), (14)-(19) and Fig. 1(b):
 square ferromagnet, S = 3/2, ħω₀ = 10 meV, here J = 2.5 meV and H_eff = 2 meV (the |C| = 2 phase).
 
 ## Run

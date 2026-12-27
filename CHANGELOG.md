@@ -15,6 +15,32 @@
   antiferromagnets), Callaway normal processes, Bogoliubov magnons in grid states and impurity rates, thermal
   symmetrization for inelastic channels. `responses.linear` / `second_order(..., tau=...)` accept a mode-resolved
   tau_n(k) (array, callable or Lifetimes); tau=None or a constant tau give exactly the previous results; tutorial 47.
+* Extrinsic Hall (side jump, anomalous distribution, skew) for Bogoliubov magnons via para-unitary sectors
+  (`impurity.BogoliubovImpurityTransport`); `ImpurityTransport.second_order` (thermal drive, extrinsic insertions to
+  linear order); `responses.second_order(..., drive="force"|"electric", tau=tau_n(k))`.
+* Polar-optical (Fröhlich) scattering in `engines.electron_phonon`: bulk, quantum-well and monolayer (Sohier et al. 2016)
+  vertices, activated resistivity. Phonon drag (`PhononDrag2D`): coupled electron-phonon Boltzmann equation with
+  non-equilibrium phonons, drag and diffusion thermopower, Herring's formula and the 2D T^3 law; tutorial 47.
+* Non-Abelian (degenerate-band) shift and injection currents (`engines.photogalvanic`; Ahn-Guo-Nagaosa 2020,
+  Watanabe-Yanase 2021): Wilson-line covariant derivative, full shift tensor (linear shift + gyration current),
+  PT-symmetric test model; tutorial 43.
+* 3D imports: `inputs.phonopy.PhononTable` for bulk crystals (modes, velocities, heat capacity, RTA conductivity);
+  3D Wannier90 tables in the photogalvanic engine; tutorial 45.
+* `analysis.experimental_data`: digitized MnPS3 neutron dispersion (Wildes et al.) with provenance; fitting with
+  unresolved doublets and splitting bounds; MnPS3 fit and bound |D2| < 2.1 ueV (95 %); tutorial 44.
+* Temperature sweep of nonlocal magnon and LSSE signals; tutorial 13.
+* Accumulation at surfaces and interfaces (`engines.accumulation`): drift-diffusion stacks with relaxation lengths,
+  open/sink/interface boundary conditions (Valet-Fert 1993, Zhang 2000, SMR of Chen et al. 2013), coupled magnon
+  (mu, T_m) channels (Cornelissen et al. 2016), coefficients from the engine, kinetic-ribbon accumulation, tensor tools
+  for cuts; net second-order heat through a cut of the strained Neel AFM; tutorial 48.
+* Scattering channels (`engines.channels`): magnon-phonon, electron-magnon (s-d, both sides) and four-magnon (FM Born,
+  momentum-conserving operator or Callaway projection) as channels of the lifetimes API; `all_channels` recipe for
+  tau_mag(k) = impurities + Gilbert + magnon-phonon + four-magnon; tutorial 47.
+* Collisions for collinear antiferromagnets (`engines.interspecies` with Bogoliubov carriers): normal, anomalous and
+  pair (alpha + beta <-> phonon) processes, reduced or BdG basis, `[collisions]` accepts antiferromagnets; magnon drag
+  of an AFM metal against the ideal-drag limit; tutorial 37.
+* Viscosity: bulk (zeta_B) and rotational (eta_R) channels, kagome intrinsic Hall viscosity, Bogoliubov (AFM) stress
+  vertex; `[viscosity]` writes eta, zeta_B, eta_R; tutorial 38. Input reference: `[film]` table (tutorial 41).
 * Phonon lifetimes (`engines.phonon_scattering`) as channels of `engines.lifetimes`: Tamura mass disorder, Casimir
   boundary scattering with specularity, three-phonon normal/umklapp scattering from cubic force constants (symmetric
   collision matrix); lattice thermal conductivity from the RTA, the Callaway model and the full Boltzmann equation;

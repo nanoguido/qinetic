@@ -6,7 +6,7 @@
 # gamma H = 2.80 GHz (H = 1000 Oe) along the in-plane magnetization x.  Energies in GHz (h x 1 GHz), lengths in l.
 # check.py checks these numbers against yig_film, stacks L layers into a film (L = d / l) and adds the
 # magnetic dipole-dipole interaction with Ewald sums (qinetic.models.dipolar.add_dipolar); `qkt bands` shows the
-# exchange-only layer.  [film] is read by check.py only (qkt check reports it as an unknown table).
+# exchange-only layer.  [film] is read by check.py only.
 
 [model]
 name = "YIG film, one coarse-grained layer (cell = 4)"

@@ -20,7 +20,7 @@ The metric is diag(1, ..., -1, ...) on the joint basis: the para-unitary engine 
 be relaxed (equilibrium positions), so it is dropped.  S^z is no longer conserved by itself (spin angular momentum
 is exchanged with the lattice); the spin charge is kept as a tracked density on the magnon components.
 
-Examples of Lambda: the single-ion magnetostriction of Go, Kim and Lee, PRL 123, 107201 (2019) (square-lattice
+Examples of Lambda: the single-ion magnetostriction of Go, Kim and Lee, PRL 123, 237207 (2019) (square-lattice
 ferromagnet, kappa (S^x S^z + S^z S^x) d_x u_z + (y)), discretized on the bonds to the neighbours of site i.
 """
 import numpy as np

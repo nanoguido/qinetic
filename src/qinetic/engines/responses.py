@@ -276,22 +276,35 @@ def moyal_tensor(g, T, observable="heat"):
 TAU_INF = 200.0
 
 
-def _force_tau0_correction(g, T, e, c, tau_inf=TAU_INF, relaxation="same", observable="heat"):
+def _solve_rates(g, S, Gam):
+    """Exact solution with the relaxation matrix Gam (eigenbasis of K):  N~_qp = S~_qp / (i L_qp + Gam_qp)."""
+    return g.from_qp(g.to_qp(S) / (1j * g.Lqp + Gam))
+
+
+def _force_tau0_correction(g, T, e, c, tau_inf=TAU_INF, relaxation="same", observable="heat", W=None):
     """Current of order tau^0 that the force drive adds beyond the engine, per E_T^2 (engine convention).
     heat: [dZ + J1]_{tau -> inf} + J2 + Moyal (own current of the local state and the potential in the current
     operator); spin: dZ only, because the Weyl symbol of the spin current, (1/2){Q, V_psi} = (1 + psi) j^S for a
     linear psi, has no correction at the point where psi = 0.  Checked against ribbons driven by psi(y).
-    Static intracell rotor excluded."""
+    Static intracell rotor excluded.
+    W (optional): mode-resolved weights W = 1/Gamma (_tau_weights) of a tau_n(k); the limit tau -> inf is then taken
+    along tau_n(k) -> lambda tau_n(k) with lambda min(tau) = tau_inf (the shape of tau_n(k) kept)."""
     e = np.asarray(e, float); K, V = g.K, g.V
     anti = lambda X, Y: X @ Y + Y @ X
     comm = lambda X, Y: X @ Y - Y @ X
     tr = lambda J, X: float(np.real(np.sum(np.trace(J @ X, axis1=-2, axis2=-1)))) * g.meas * g.nambu
     N0 = g.N0(T)
     j0 = 0.5 * anti(g.charge(observable), V[c])
-    rho1 = g.solve_exact(g.DT(N0, e), 1, tau_inf)
     m = E.relaxation_rate(relaxation, 2)
-    Y = g.solve_exact(-1j * comm(K, rho1), m, tau_inf)
-    dZ = g.solve_exact(0.5 * sum(e[a] * anti(V[a], Y) for a in (0, 1)), m, tau_inf)
+    if W is None:
+        solve = lambda S, n: g.solve_exact(S, n, tau_inf)
+    else:
+        diagW = np.diagonal(W, axis1=-2, axis2=-1)
+        Gam = np.min(diagW) / (tau_inf * W)                  # Gamma_nm / lambda, lambda = tau_inf / min tau_n(k)
+        solve = lambda S, n: _solve_rates(g, S, n * Gam)
+    rho1 = solve(g.DT(N0, e), 1)
+    Y = solve(-1j * comm(K, rho1), m)
+    dZ = solve(0.5 * sum(e[a] * anti(V[a], Y) for a in (0, 1)), m)
     if observable != "heat":
         return tr(j0, dZ)
     J1 = -0.25j * sum(e[a] * (comm(K, g.Dk(V[c], a)) + comm(V[c], V[a])) for a in (0, 1))
@@ -316,11 +329,13 @@ def second_order(g, T, observable="heat", drive="gradient", transport=True, rela
     ordering (force drive only): 'luttinger' (default, K_psi = K + (1/2){K, psi}) or 'varshney' (the source term of
     Varshney et al., PRB 108, 165412 (2023), Eq. 2, with the interband Berry connection).  The force's own current
     (transport=True) is derived for the Luttinger ordering; with 'varshney' use transport=False (state only).
-    tau (gradient drive; a number, an array tau_n(k) of the shape of g.L, a callable tau(k, E) or a Lifetimes on the
+    tau (any drive; a number, an array tau_n(k) of the shape of g.L, a callable tau(k, E) or a Lifetimes on the
     same grid, see the module text) adds the key "tau": {2, 1, 0: the contributions with tau_n(k) included, and
-    "total": their sum}, the current j_c = -sum_ab total_cab d_aT d_bT.  A constant tau gives exactly tau^n times the
-    coefficients; a k-dependent tau also changes the tau^0 part (the 1/tau interband terms then weigh the bands
-    differently), and needs tau > 0 on every grid point.
+    "total": their sum}, in the units of the coefficients (gradient: j_c = -sum_ab total_cab d_aT d_bT).  A constant
+    tau gives exactly tau^n times the coefficients; a k-dependent tau also changes the tau^0 part (the 1/tau interband
+    terms then weigh the bands differently), and needs tau > 0 on every grid point.  Mechanical drives (force,
+    electric): d_k acts on tau_n(k) as well (Boltzmann: tau F.d_k (tau F.d_k f0)); the force's own tau^0 current is
+    its tau -> inf limit taken along lambda tau_n(k).
     Returns dict {2: (2,2,2), 1: ..., 0: ...} (and "tau").
     """
     sg = _sign(observable); A = g.cell_area
@@ -360,8 +375,8 @@ def second_order(g, T, observable="heat", drive="gradient", transport=True, rela
                 cxy = 0.5 * (cs - cx - cy)
                 out[0][c] += -A * sg * np.array([[cx, cxy], [cxy, cy]]) / T ** 2
         if tau is not None:
-            raise NotImplementedError("second_order: a mode-resolved tau is implemented for the gradient drive (with "
-                                      "the force drive d_k acts on tau_n(k))")
+            out["tau"] = _second_order_tau_mechanical(g, T, observable, drive, out, tau, relaxation, ordering,
+                                                      transport and ordering == "luttinger")
     elif drive == "electric":
         # uniform electric field (a mechanical drive: no magnetization correction), j_c = sum_n tau^n chi^(n)_cab E_a E_b
         for n in (2, 1, 0):
@@ -371,10 +386,62 @@ def second_order(g, T, observable="heat", drive="gradient", transport=True, rela
                 X = g.nonlinear(T, c, a, b, kind=observable, form="electric", relaxation=relaxation)[key[n]]
                 out[n][c, a, b] = out[n][c, b, a] = A * sg * X
         if tau is not None:
-            raise NotImplementedError("second_order: a mode-resolved tau is implemented for the gradient drive")
+            out["tau"] = _second_order_tau_mechanical(g, T, observable, drive, out, tau, relaxation, "electric", False)
     else:
         raise ValueError("drive must be 'gradient', 'force' or 'electric'")
     return out
+
+
+def _mechanical_series_tau(g, T, e1, e2, form, relaxation, W):
+    """kinetic.QKTGrid.second_order with the mode-resolved relaxation W = 1/Gamma (module text), tau included:
+    rho1 = W o Pd(S0) + G(S0) - Gamma o G^2(S0),  S0 = D(N0, e1);  second order with the rate m Gamma (m = 1 'same',
+    2 'adiabatic'):  tau2 = W o Pd(DA)/m,  tau1 = W o Pd(DB)/m + G(DA),  tau0 = W o Pd(DC)/m + G(DB) - m Gamma o G^2(DA),
+    D_a acting on W(k) too (the Boltzmann tau E.d_k (tau E.d_k f0) of a k-dependent tau)."""
+    m = E.relaxation_rate(relaxation, 2)
+    S0 = g.DT(g.N0(T), e1, form)
+    A1, B1, C1 = _pd_tau(g, S0, W), g.G(S0), _c_tau(g, S0, W)
+    DA, DB, DC = (g.DT(X, e2, form) for X in (A1, B1, C1))
+    return dict(tau2=_pd_tau(g, DA, W) / m,
+                tau1=_pd_tau(g, DB, W) / m + g.G(DA),
+                tau0=_pd_tau(g, DC, W) / m + g.G(DB) + m * _c_tau(g, DA, W))
+
+
+def _second_order_tau_mechanical(g, T, observable, drive, coef, tau, relaxation, form, correction):
+    """Contributions {2, 1, 0, 'total'} of the force ('luttinger'/'varshney' form) or electric drive with tau_n(k),
+    in the units of second_order's coefficients for that drive.  correction: add the force's own tau^0 current
+    (_force_tau0_correction, its tau -> inf limit along lambda tau_n(k))."""
+    from .lifetimes import tau_grid
+    tg = tau_grid(g, tau)
+    if np.ndim(tg) == 0:
+        res = {n: tg ** n * coef[n] for n in (2, 1, 0)}
+        res["total"] = res[2] + res[1] + res[0]
+        return res
+    if np.any(tg <= 0):
+        raise ValueError("second_order: tau must be positive on every grid point (fill the states outside the "
+                         "energy window with a finite tau, e.g. Lifetimes.on_grid(fill=...))")
+    sg = _sign(observable); A = g.cell_area
+    W = _tau_weights(tg)
+    key = {2: "tau2", 1: "tau1", 0: "tau0"}
+    unit = (lambda X: -A * sg * X / T ** 2) if drive == "force" else (lambda X: A * sg * X)
+    res = {n: np.zeros((2, 2, 2)) for n in (2, 1, 0)}
+    ex = np.eye(2)
+    ser = {(a, b): _mechanical_series_tau(g, T, ex[a], ex[b], form, relaxation, W)
+           for a, b in itertools.product((0, 1), repeat=2)}
+    for n in (2, 1, 0):
+        for c, a, b in itertools.product((0, 1), repeat=3):
+            if b < a:
+                continue
+            X = 0.5 * (g.current(ser[a, b][key[n]], c, observable) + g.current(ser[b, a][key[n]], c, observable))
+            res[n][c, a, b] = res[n][c, b, a] = unit(X)
+    if correction:
+        for c in (0, 1):
+            e0, e1 = np.array([1.0, 0.0]), np.array([0.0, 1.0])
+            fc = lambda e: _force_tau0_correction(g, T, e, c, relaxation=relaxation, observable=observable, W=W)
+            cx, cy, cs = fc(e0), fc(e1), fc(e0 + e1)
+            cxy = 0.5 * (cs - cx - cy)
+            res[0][c] += -A * sg * np.array([[cx, cxy], [cxy, cy]]) / T ** 2
+    res["total"] = res[2] + res[1] + res[0]
+    return res
 
 
 def _second_order_tau(g, T, observable, coef, tau, transport, use_mag):

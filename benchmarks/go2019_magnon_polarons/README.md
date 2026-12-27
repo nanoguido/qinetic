@@ -1,7 +1,7 @@
 # Go, Kim and Lee (2019): topological magnon polarons in a square-lattice ferromagnet
 
 G. Go, S. K. Kim and K.-J. Lee, *Topological magnon-phonon hybrid excitations in two-dimensional ferromagnets with
-tunable Chern numbers*, PRL **123**, 107201 (2019), arXiv:1907.02224.
+tunable Chern numbers*, PRL **123**, 237207 (2019), arXiv:1907.02224.
 
 **Model** (their Eqs. 1–4):
 - magnons: ω_m = 2JS(2 − cos k_x − cos k_y) + H_eff;

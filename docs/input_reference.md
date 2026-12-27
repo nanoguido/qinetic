@@ -524,6 +524,12 @@ Collisions between the magnons and a partner species (engines/interspecies.py): 
 | `tau_B` | number | `5.0` | time (`"ps"`) | intrinsic relaxation time of the bosons (0: equilibrium) |
 | `normal_only` | bool | `true` |  | drop umklapp processes (momentum conserved exactly) |
 
+## `[film]`
+
+Film parameters read by tutorial 41's check.py (models.dipolar.yig_film): thickness_nm, field_Oe, cells.
+
+Any key name.
+
 ## `[[experiment]]`
 
 Virtual experiments: type and its parameters (lab units in the key names).
@@ -643,3 +649,4 @@ Common keys: `type`, `N` (k grid). The plain numbers are in the unit named in th
 | `G_s_over_chi` | number |  |  |  |
 | `g_s` | number |  |  |  |
 | `length_mm` | any |  | length |  |
+

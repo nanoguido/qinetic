@@ -4,6 +4,10 @@
   phonopy.yaml, FORCE_CONSTANTS                                  nearest-neighbour springs SPRINGS on a 4 x 4 x 1
                                                                  supercell of a carbon honeycomb sheet (compact
                                                                  force constants: the rows of the two primitive atoms)
+  weyl_hr.dat, weyl.win, weyl_centres.xyz                        3D: the two-node Weyl semimetal of tutorial 43
+                                                                 (cubic cell, A_CUBIC), 10 decimals
+  cscl/phonopy.yaml, cscl/FORCE_CONSTANTS                        3D: CsCl-type crystal, nearest-neighbour springs
+                                                                 SPRINGS_3D, masses MASSES_3D, 4 x 4 x 4 supercell
     python make_files.py"""
 import os
 import sys
@@ -22,6 +26,42 @@ VACUUM = 15.0                                           # a3 (Angstrom)
 SPRINGS = dict(kL=25.0, kT=10.0, kZ=4.0)                # eV / A^2, illustrative (longitudinal, transverse, flexural)
 MASS = 12.011                                           # amu
 NSUPER = 4
+A_CUBIC = 4.0                                           # Angstrom (3D examples)
+SPRINGS_3D = dict(kL=4.0, kT=1.0)                       # eV / A^2, illustrative
+MASSES_3D = (39.1, 79.9)                                # amu (K, Br-like masses on a CsCl lattice), illustrative
+
+
+def weyl_table(lam=0.5):
+    """H = sin kx sx + sin ky sy + (2 - cos kx - cos ky + cos kz) sz + lam sin kz (tutorial 43), k in units of 1/a."""
+    sx = np.array([[0, 1], [1, 0]], complex); sy = np.array([[0, -1j], [1j, 0]]); sz = np.diag([1.0, -1.0]) + 0j
+    H = {(0, 0, 0): 2 * sz}
+    for e, s in (((1, 0, 0), sx), ((0, 1, 0), sy)):
+        H[e] = s / 2j - sz / 2
+        H[tuple(-x for x in e)] = -s / 2j - sz / 2
+    H[(0, 0, 1)] = sz / 2 + lam * np.eye(2) / 2j
+    H[(0, 0, -1)] = sz / 2 - lam * np.eye(2) / 2j
+    return H
+
+
+def write_wannier90_3d(folder=HERE):
+    seed = os.path.join(folder, "weyl")
+    W90.write_hr(seed + "_hr.dat", weyl_table(), digits=10,
+                 comment="weyl: two-node Weyl semimetal of qinetic tutorials 43/45 (not a DFT calculation)")
+    W90.write_win_cell(seed + ".win", A_CUBIC * np.eye(3))
+    W90.write_centres(seed + "_centres.xyz", np.zeros((2, 3)), atoms=[("X", np.zeros(3))])
+
+
+def write_phonopy_3d(folder=os.path.join(HERE, "cscl"), n=4):
+    os.makedirs(folder, exist_ok=True)
+    A = A_CUBIC * np.eye(3)
+    frac = np.array([[0.0, 0.0, 0.0], [0.5, 0.5, 0.5]])
+    d = A_CUBIC * np.sqrt(3) / 2
+    SL, sfrac, fc = PH.spring_force_constants(A, frac, (n, n, n), [(d, SPRINGS_3D["kL"], SPRINGS_3D["kT"])])
+    cells = n ** 3
+    rows = [0, cells]
+    PH.write_structure(os.path.join(folder, "phonopy.yaml"), A, frac, ["K", "Br"], list(MASSES_3D), np.diag([n] * 3),
+                       SL, sfrac, ["K"] * cells + ["Br"] * cells, [MASSES_3D[0]] * cells + [MASSES_3D[1]] * cells)
+    PH.write_force_constants(os.path.join(folder, "FORCE_CONSTANTS"), fc[rows], rows)
 
 
 def write_wannier90(folder=HERE):
@@ -63,5 +103,5 @@ def write_phonopy(folder=HERE, n=NSUPER, kL=SPRINGS["kL"], kT=SPRINGS["kT"], kZ=
 
 
 if __name__ == "__main__":
-    write_wannier90(); write_phonopy()
+    write_wannier90(); write_phonopy(); write_wannier90_3d(); write_phonopy_3d()
     print("wrote", sorted(f for f in os.listdir(HERE) if not f.endswith(".py")))
