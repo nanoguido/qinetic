@@ -30,7 +30,8 @@ import numpy as np
 
 from .nonlocal_pt import PtContact, MagnonChannel, bulk_from_engine, fm_spin_conductance_from_engine
 
-__all__ = ["lsse_1d", "sigma_sse_closed_form", "build_grid", "lsse_from_engine", "field_sweep"]
+__all__ = ["lsse_1d", "sigma_sse_closed_form", "build_grid", "lsse_from_engine", "field_sweep",
+           "rate_of_energy", "tau_of_energy"]
 
 
 def lsse_1d(d, channel, pt, delta_T=1.0, npts=0):
@@ -83,7 +84,9 @@ def lsse_from_engine(g, temperatures, tau, film_thickness, pt, *, energy_unit, l
                      tau_mr=None, alpha_G=None, lambda_m=None, g_mix=None, spin_density=None, delta_T=1.0):
     """
     LSSE vs temperature with the bulk coefficients of the engine (nonlocal_pt.bulk_from_engine) for a fixed model g.
-      temperatures  K (iterable);  tau  transport relaxation time, s (number or callable tau(T))
+      temperatures  K (iterable);  tau  transport relaxation time, s: a number, or a callable tau(T) that returns a
+                    number, an array tau_n(k) of the grid's shape or a callable tau(k, E) (mode-resolved lifetimes,
+                    e.g. tau_of_energy of the microscopic channel rates at T; nonlocal_pt.bulk_from_engine)
       lambda_m      input relaxation length (m, number or callable) when tau_mr / alpha_G are not given
       g_mix, spin_density  if both given, g_s(T) = fm_spin_conductance_from_engine(...) (ferromagnets); otherwise
                     pt.g_s is used at every temperature
@@ -130,3 +133,39 @@ def field_sweep(cfg, fields, T, tau, film_thickness, pt, *, energy_unit, length_
     out = dict(zip(("B", "gap", "sigma_m", "L", "lambda_m", "sigma_sse", "spin_conserved"), a.T))
     out["spin_conserved"] = out["spin_conserved"].astype(bool)
     return out
+
+
+def rate_of_energy(E, rate, n_bins=40, E_min=None, E_max=None):
+    """
+    Energy-resolved rate Gamma(E) from mode-resolved rates (e.g. the channel rates 1/tau_l of engines.lifetimes /
+    engines.channels on grid states with energies E_l): the mean rate in n_bins logarithmic energy bins (empty bins
+    skipped) and linear interpolation between the bin centres (mean energy of the bin), constant beyond the first and
+    last bin.  For an isotropic (or nearly isotropic) band this transfers rates computed on a coarse k grid to the
+    fine grid of the transport sums.  Returns a callable Gamma(E) (same units as rate).
+    """
+    E, rate = np.asarray(E, float).ravel(), np.asarray(rate, float).ravel()
+    lo = max(E_min if E_min is not None else E.min(), 1e-12)
+    hi = E_max if E_max is not None else E.max()
+    edges = np.geomspace(lo, hi * (1 + 1e-12), n_bins + 1)
+    idx = np.digitize(E, edges) - 1
+    ok = (idx >= 0) & (idx < n_bins)
+    cnt = np.bincount(idx[ok], minlength=n_bins)
+    keep = cnt > 0
+    Ec = (np.bincount(idx[ok], E[ok], n_bins)[keep] / cnt[keep])
+    Rc = (np.bincount(idx[ok], rate[ok], n_bins)[keep] / cnt[keep])
+    return lambda e: np.interp(np.asarray(e, float), Ec, Rc)
+
+
+def tau_of_energy(rates_of_energy, energy_unit):
+    """
+    Matthiessen transport time tau(k, E) = hbar / (E0 sum_c Gamma_c(E)) in seconds (E and Gamma_c in engine energy
+    units, E0 = energy_unit in J), for nonlocal_pt.bulk_from_engine / lsse_from_engine (a callable tau(k, E) of
+    lifetimes.tau_grid).  rates_of_energy: iterable of callables Gamma_c(E) (rate_of_energy of every channel).
+    """
+    from scipy.constants import hbar
+    fs = list(rates_of_energy)
+
+    def tau(k, E):
+        G = sum(f(E) for f in fs)
+        return hbar / (float(energy_unit) * np.maximum(G, 1e-300))
+    return tau

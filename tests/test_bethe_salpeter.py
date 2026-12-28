@@ -233,3 +233,64 @@ def test_plasmon_2deg():
     q = np.array([0.002, 0.004])
     r = np.array([g.plasmon(x) / g.plasmon_long_wavelength(x) for x in q])
     assert abs(r[0] - 1) < 0.01 and abs(r[0] - 1) < abs(r[1] - 1)
+
+
+# ------------------------------------------------------------------ excitons at finite Q: Berry curvature
+def _finite_q(tau=1, N=24, n_phi=16):
+    X = BS.IsotropicExcitons("dirac", Delta=1.0, v=1.0, eps=2.0, valley=tau)
+    return X, BS.FiniteMomentumExcitons(X, N=N, n_phi=n_phi)
+
+
+def test_finite_q_excitons_at_q0_equal_radial_solver():
+    X, F = _finite_q(N=40)
+    E, *_ = F.solve([0.0, 0.0], 4)                                  # 1s, 2p(-1), 2s, 2p(+1) in valley K
+    s_ = X.solve(0, 240)[0]
+    ref = [s_[0], X.solve(-1, 240)[0][0], s_[1], X.solve(1, 240)[0][0]]
+    assert np.allclose(E, ref, rtol=1e-4)
+
+
+def test_band_berry_curvature_sign_and_value():
+    X, _ = _finite_q()
+    k0, d = np.array([0.25, -0.4]), 1e-3
+    cs = [k0 + 0.5 * d * np.array(s) for s in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    u = [np.linalg.eigh(X.bloch(c[0], c[1]))[1][:, 1] for c in cs]
+    loop = np.prod([np.vdot(u[a], u[(a + 1) % 4]) for a in range(4)])
+    assert -np.angle(loop) / d ** 2 == pytest.approx(X.band_berry_curvature(*k0), rel=1e-5)
+
+
+def test_exciton_berry_curvature_gauge_valley_and_q0():
+    X, F = _finite_q()
+    _, Fm = _finite_q(-1)
+    Om, _ = F.berry_curvature([0.15, 0.0])
+    Omg, _ = F.berry_curvature([0.15, 0.0], rng=np.random.default_rng(1))
+    assert Omg == pytest.approx(Om, rel=1e-9)
+    assert Fm.berry_curvature([0.15, 0.0])[0] == pytest.approx(-Om, rel=1e-8)
+    assert F.berry_curvature([0.0, 0.0])[0] == pytest.approx(F.band_term([0.0, 0.0]), rel=1e-3)
+    assert Om < 0                                                   # valley K, sign of Omega_c
+
+
+def test_rigid_band_term_flux_is_minus_two_pi_tau():
+    X, F = _finite_q()
+    _, b0, _, _ = F.solve([0.0, 0.0], 1)
+    w0 = np.abs(b0[:, 0]) ** 2
+    w0 /= w0.sum()
+    t, w = np.polynomial.legendre.leggauss(300)
+    t, w = 0.5 * (t + 1), 0.5 * w
+    Q = np.tan(0.5 * pi * t)
+    wQ = w * 0.5 * pi / np.cos(0.5 * pi * t) ** 2
+    band = [np.sum(w0 * (0.25 * X.band_berry_curvature(F.kx + 0.5 * q, F.ky)
+                         + 0.25 * X.band_berry_curvature(F.kx - 0.5 * q, F.ky))) for q in Q]
+    assert 2 * pi * np.sum(wQ * Q * band) == pytest.approx(-2 * pi, rel=3e-3)
+
+
+def test_exciton_hall_coefficient_cold_gas():
+    Q = np.linspace(0.0, 1.0, 401)
+    E = 0.9 + Q ** 2 / 2
+    Om = np.full_like(Q, -0.8)
+    T, zeta = 0.01, 0.2
+    mu = 0.9 + T * np.log(zeta)
+    n = np.trapezoid(Q / np.expm1((E - mu) / T), Q) / (2 * pi) if hasattr(np, "trapezoid") else \
+        np.trapz(Q / np.expm1((E - mu) / T), Q) / (2 * pi)
+    assert BS.exciton_hall_coefficient(Q, Om, E, T, density_zeta=zeta) == pytest.approx(-0.8 * n, rel=1e-9)
+    # Yao-Niu closed form: constant occupation over the curvature
+    assert BS.yao_niu_hall(-2 * pi, zeta) == pytest.approx(-2 * pi * zeta / (4 * pi ** 2 * (1 - zeta)))

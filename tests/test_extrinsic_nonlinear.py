@@ -2,7 +2,9 @@
 collision superoperator against its direct application, the relaxation-time limit against engines.responses, the
 golden-rule rates against engines.lifetimes, the side jump of the linear response against the semiclassical theory
 (engines.impurity), a ferromagnet in BdG form against the number-conserving basis, PT selection rules, disorder
-scaling, the Cauchy extraction of the powers of tau and the massive-Dirac closed forms (Sinitsyn et al. 2007)."""
+scaling, the Cauchy extraction of the powers of tau and the massive-Dirac closed forms (Sinitsyn et al. 2007); beyond
+Gaussian point disorder: the third-order (V1^3) skew rate against Sinitsyn's Eq. (72) and the semiclassical code,
+rank-1 impurities without skew, and the PT-even tau^1 heat current of V1^3 skew x coordinate shift."""
 import os
 
 import numpy as np
@@ -182,3 +184,79 @@ def test_dirac_side_jump_closed_form():
     hall = lambda L: 0.5 * (L[0, 1] - L[1, 0])
     assert np.isclose(lp["drude"][0, 0], np.sum(wt * cf["sigma_xx"]), rtol=2e-2)
     assert np.isclose(hall(lp["side_jump"]), np.sum(wt * cf["sj"]), rtol=2e-2)
+    # non-Gaussian point impurities (<V^3> = V1^3): the population skew rate omega^(3a) gives Sinitsyn's Eq. (72)
+    V1 = 0.2
+    ex3 = EX.ExtrinsicNonlinear(b, [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(0.05), V1)], sig, third=True)
+    lp3 = {}
+    for s in (1.0, -1.0):
+        ex3.set_third_scale(s)
+        lp3[s] = ex3.linear_parts(1.0, "number")
+    sk3 = 0.5 * (hall(lp3[1.0]["drude"]) - hall(lp3[-1.0]["drude"]))
+    assert np.isclose(sk3, np.sum(wt * IM.dirac_closed_forms(Es, Delta, 1.0, 0.05, V1 ** 3)["sk3"]), rtol=2e-2)
+    # the Born ladder skew is part (c) of the Gaussian omega^(4a): one third of Sinitsyn's Eq. (68)
+    assert np.isclose(hall(lp["skew"]), np.sum(wt * cf["sk4"]) / 3, rtol=2e-2)
+
+
+# ---------------------------------------------------------------- beyond Gaussian point disorder
+_U_STAR = np.array([[3.7, 1, 1, 1], [1, 1, 0, 0], [1, 0, 1, 0], [1, 0, 0, 1]], float)
+
+
+def _afm_stars(model, density, V0, V1):
+    """C3-symmetric star defects (a site and its three neighbours) centred on A and on B (a PT-symmetric ensemble)."""
+    return [IM.cluster_impurity(model, _U_STAR, [(0, 0), (0, 0), (0, 1), (-1, 1)], density, V0, V1, "star A",
+                                orbitals=[0, 1, 1, 1]),
+            IM.cluster_impurity(model, _U_STAR, [(0, 0), (0, 0), (0, -1), (1, -1)], density, V0, V1, "star B",
+                                orbitals=[1, 0, 0, 0])]
+
+
+def test_third_order_skew_matches_semiclassical():
+    """Ferromagnet with star defects: the V1^3 skew rate in the kinetic equation gives the linear thermal Hall skew
+    part of impurity.ImpurityTransport (Sinitsyn 2007) on the same grid; the population block conserves the number.
+    Uniform anisotropy K = -0.1: with K = [-0.1, -0.3] the semiclassical Boltzmann solve of engines.impurity is not
+    grid-stable at N = 9 (Drude 1.3 % off, skew part 20x off; this kinetic result is stable to 1 %)."""
+    c = {"model": {"name": "honeycomb FM", "S": 1.0},
+         "lattice": {"a1": [1.7320508075688772, 0.0], "a2": [-0.8660254037844386, 1.5],
+                     "sites": [[0.0, 0.0], [0.0, -1.0]], "names": ["A", "B"], "spins": [1, 1]},
+         "interaction": [{"type": "heisenberg", "J": -1.0, "shell": 1}, {"type": "dmi", "D": 0.2, "shell": 2}],
+         "anisotropy": {"K": -0.1}, "field": {"Bz": 0.0}}
+    model = C.model_from_config(c)
+    U = np.array([[4.0, -1, -1, -1], [-1, 1, 0, 0], [-1, 0, 1, 0], [-1, 0, 0, 1]])
+    ch = [IM.cluster_impurity(model, U, [(0, 0), (0, 0), (1, 1), (0, 1)], 0.02, 0.5, 0.5, "star",
+                              orbitals=[0, 1, 1, 1])]
+    g = QKTGrid(model, N=9, shift=0.5)
+    ex = EX.ExtrinsicNonlinear(EX.Bands.from_grid(g), ch, SIG, n_cauchy=10, third=True)
+    assert np.max(np.abs(np.sum(ex.J03, axis=0))) < 1e-12 * np.max(np.abs(ex.J03))      # uniform measure
+    tr = IM.ImpurityTransport(LT.grid_states(model, 9, (0.0, np.inf), SIG, shift=0.5, cutoff=8.0), ch)
+    eps = 0.01                      # linear in V1^3: the V1^9 remainder is eps^2 smaller
+    first = {}
+    for s in (eps, -eps):
+        ex.set_third_scale(s)
+        first[s] = ex.run([T], ("heat",), ("boltzmann",))["boltzmann"][T]["heat"]["first"][-1]
+    lin = (first[eps] - first[-eps]) / (2 * eps)
+    hall = lambda L: 0.5 * (L[0, 1] - L[1, 0])
+    assert np.isclose(-hall(lin), tr.tensors(T, "heat")["hall"]["skew3"], rtol=1e-4)
+
+
+def test_site_impurity_has_no_third_order_skew(afm_setup):
+    """A single-site impurity (rank-1 profile) has a factorized T matrix: omega^(3a) = 0."""
+    _, _, b, chs, ex = afm_setup
+    om = EX.BornCollisions(b, chs, SIG, third=True).skew_rates3()
+    assert np.max(np.abs(om)) < 1e-12 * np.max(ex.rates)
+
+
+def test_v3_skew_gives_pt_even_tau1_heat():
+    """PT-symmetric antiferromagnet with star defects: Gaussian disorder gives no tau^1 heat current; the V1^3 skew
+    rate (PT-odd) times the coordinate shift (PT-odd) gives one (odd in V1^3), absent in the Boltzmann variant."""
+    model = _afm()
+    b = EX.Bands.from_grid(QKTGrid(model, N=9))
+    ex = EX.ExtrinsicNonlinear(b, _afm_stars(model, 0.02, 0.4, 0.4), SIG, n_cauchy=10, third=True)
+    r = {}
+    for s in (0.0, 1.0, -1.0):
+        ex.set_third_scale(s)
+        r[s] = ex.coefficients([T], ("heat",), ("full", "boltzmann"))
+    scale = np.max(np.abs(r[0.0]["full"][T]["heat"][0]))
+    assert np.max(np.abs(r[0.0]["full"][T]["heat"][1])) < 1e-8 * scale
+    odd = 0.5 * (r[1.0]["full"][T]["heat"][1] - r[-1.0]["full"][T]["heat"][1])
+    assert np.max(np.abs(odd)) > 1e-2 * scale
+    oddB = 0.5 * (r[1.0]["boltzmann"][T]["heat"][1] - r[-1.0]["boltzmann"][T]["heat"][1])
+    assert np.max(np.abs(oddB)) < 1e-8 * scale

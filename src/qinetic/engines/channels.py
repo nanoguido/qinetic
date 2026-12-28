@@ -55,7 +55,17 @@ in the delta function); operator='callaway' replaces the microscopic operator by
 diag(gamma)(1 - P_k) with the same rates (lifetimes.NormalProcesses; J. Callaway, Phys. Rev. 113, 1046 (1959)).
 Because the channel conserves momentum, the full solution with momentum-relaxing channels (impurities, Gilbert
 damping) is not limited by it: Matthiessen's rule fails strongly, as in the Callaway model (tutorial 47).
-Collinear antiferromagnets: the four-magnon vertex of FerromagnetQuartic is for one-site Bravais ferromagnets only.
+
+FOUR-MAGNON SCATTERING (collinear antiferromagnet, Bogoliubov magnons)
+---------------------------------------------------------------------
+FourMagnonChannel also takes a magnon_interactions.AntiferromagnetQuartic (Neel honeycomb AFM with J1, Kane-Mele D2
+and K_z; square-lattice AFM; any collinear up/down order), on lifetimes.grid_states of afm.quadratic_model() (the
+reduced (a, b^dag) basis: alpha magnons S^z = -1, beta magnons S^z = +1).  Rates: the native Born rates
+AntiferromagnetQuartic.relaxation_rate (2-2, 1-3 and 3-1 processes, linear triangle method).  Operator: the
+linearized process matrix AntiferromagnetQuartic.process_matrix on the grid states, C = sum_p P e e^T with e = +1
+(incoming) / -1 (outgoing): the 2-2 processes (alpha alpha -> alpha alpha, alpha beta -> alpha beta, beta beta ->
+beta beta) conserve the alpha and beta numbers separately and the crystal momentum; 1-3 / 3-1 (alpha <-> alpha alpha
+beta, ...) conserve the momentum and S^z only.  operator='callaway' again keeps the rates and projects out the momentum.
 
 Units: hbar = k_B = 1, energies in the model unit, lengths in the lattice unit, rates in energy units.
 """
@@ -63,7 +73,7 @@ import numpy as np
 
 from . import interspecies as IS
 from .lifetimes import Channel, GilbertDamping, NormalProcesses, minus_df0
-from .magnon_interactions import FerromagnetQuartic, Patch, bose
+from .magnon_interactions import AntiferromagnetQuartic, FerromagnetQuartic, Patch, bose
 
 
 # ====================================================================== states <-> Bands modes
@@ -250,8 +260,10 @@ def default_patches(fm, k, T, cut=20.0, n_q=32, n_kp=96):
 
 
 class FourMagnonChannel(Channel):
-    """Four-magnon (Born) scattering of a two-dimensional one-site ferromagnet (module text).
-        fm       : magnon_interactions.FerromagnetQuartic (the states: lifetimes.grid_states(ferromagnet_model(fm), ..))
+    """Four-magnon (Born) scattering of a two-dimensional one-site ferromagnet or collinear antiferromagnet
+    (module text).
+        fm       : magnon_interactions.FerromagnetQuartic (states: lifetimes.grid_states(ferromagnet_model(fm), ..)) or
+                   AntiferromagnetQuartic (the states: grid_states(fm.quadratic_model(), N, ..., shift=0.5))
         T        : temperature
         operator : 'full' (microscopic linearized operator on the grid states, delta width sigma) or 'callaway'
                    (diag(gamma)(1 - P_k), lifetimes.NormalProcesses with the native rates)
@@ -270,18 +282,37 @@ class FourMagnonChannel(Channel):
     symmetric = False
 
     def __init__(self, fm, T, operator="full", sigma=None, cutoff=5.0, patches=None, scale=1.0, chunk=200,
-                 symmetry=True, adaptive=None, name="four-magnon"):
-        if not isinstance(fm, FerromagnetQuartic):
-            raise TypeError("FourMagnonChannel: a magnon_interactions.FerromagnetQuartic")
+                 symmetry=True, adaptive=None, name="four-magnon", processes=("2-2", "1-3", "3-1"), workers=None,
+                 rate_options=None):
+        """Antiferromagnets (fm an AntiferromagnetQuartic): processes the Born processes kept in rates and operator,
+        workers the number of processes (fork) for the native rates and the operator rows, rate_options extra
+        arguments of AntiferromagnetQuartic.relaxation_rate (n_q, n_kp, q_patch, kp_patch, ...); patches(k, T) may
+        return (q_patch, kp_patch) as for the ferromagnet."""
+        if not isinstance(fm, (FerromagnetQuartic, AntiferromagnetQuartic)):
+            raise TypeError("FourMagnonChannel: a magnon_interactions.FerromagnetQuartic or AntiferromagnetQuartic")
         if operator not in ("full", "callaway"):
             raise ValueError("operator must be 'full' or 'callaway'")
         self.fm, self.T, self.kind, self.sigma, self.cutoff = fm, float(T), operator, sigma, float(cutoff)
+        self.afm = isinstance(fm, AntiferromagnetQuartic)
         self.symmetry, self.adaptive = bool(symmetry), adaptive
-        self.patches = patches or (lambda k, T: default_patches(fm, k, T))
+        if self.afm:
+            self.patches = patches
+        else:
+            self.patches = patches or (lambda k, T: default_patches(fm, k, T))
         self.scale, self.chunk, self.name = float(scale), int(chunk), name
+        self.processes, self.workers = tuple(processes), workers
+        self.rate_options = dict(rate_options or {})
         self._cache = {}
 
     def _check(self, states):
+        if self.afm:
+            if not states.bogoliubov or states.amp != 1.0 or states.u.shape[1] != self.fm.n:
+                raise ValueError("FourMagnonChannel: Bogoliubov states of AntiferromagnetQuartic.quadratic_model() "
+                                 "(reduced basis)")
+            E = self.fm.energies(states.k)[np.arange(states.P), states.band]
+            if np.max(np.abs(E - states.E)) > 1e-8 * max(1.0, float(np.max(np.abs(E)))):
+                raise ValueError("FourMagnonChannel: the states' energies differ from the AntiferromagnetQuartic bands")
+            return
         if states.bogoliubov or states.u.shape[1] != 1:
             raise ValueError("FourMagnonChannel: states of the one-site ferromagnet (ferromagnet_model)")
         E = self.fm.eps(states.k)
@@ -302,9 +333,20 @@ class FourMagnonChannel(Channel):
         k = states.momentum()
         if not self.symmetry:
             return k, np.arange(states.P)
-        ops = point_group(self.fm)
+        ops = self.fm.point_group() if self.afm else point_group(self.fm)
         orb = np.stack([k @ R.T for R in ops], axis=1)                            # (P, G, 2)
         key = np.round(orb, 9)
+        if self.afm:                                  # orbits per band: the band index rides along as a third key
+            bd = np.broadcast_to(states.band[:, None, None].astype(float), key.shape[:2] + (1,))
+            key = np.concatenate([bd, key], axis=-1)
+            g = np.zeros(states.P, int)
+            for j in range(1, len(ops)):
+                a, b = key[np.arange(states.P), g], key[:, j]
+                better = (b[:, 1] > a[:, 1]) | ((b[:, 1] == a[:, 1]) & (b[:, 2] > a[:, 2]))
+                g = np.where(better, j, g)
+            rep = key[np.arange(states.P), g]
+            _, first, inverse = np.unique(rep, axis=0, return_index=True, return_inverse=True)
+            return (orb[first, g[first]], states.band[first]), inverse.ravel()
         g = np.zeros(states.P, int)                       # lexicographic maximum (k_x, then k_y) of every orbit
         for j in range(1, len(ops)):
             a, b = key[np.arange(states.P), g], key[:, j]
@@ -321,7 +363,17 @@ class FourMagnonChannel(Channel):
         c = self._store(states)
         if c[1] is None:
             reps, inv = self.representatives(states)
-            vals = np.array([self.fm.relaxation_rate(k, self.T, *self.patches(k, self.T)) for k in reps])
+            if self.afm:
+                # AntiferromagnetQuartic.relaxation_rate of (band, k) per orbit (point group of bands and vertex)
+                ks, bands = reps if self.symmetry else (reps, states.band)
+                kw = dict(self.rate_options, processes=self.processes)
+                if self.patches is not None:
+                    vals = np.array([self.fm.relaxation_rate(k, b, self.T, *self.patches(k, self.T), **kw)
+                                     for k, b in zip(ks, bands)])
+                else:
+                    vals = self.fm.rates(ks, bands, self.T, workers=self.workers, **kw)
+            else:
+                vals = np.array([self.fm.relaxation_rate(k, self.T, *self.patches(k, self.T)) for k in reps])
             c[1] = vals[inv]
         return c[1]
 
@@ -339,6 +391,9 @@ class FourMagnonChannel(Channel):
     def _build(self, st):
         if st.grid is None:
             raise ValueError("FourMagnonChannel: grid states (lifetimes.grid_states) for the operator")
+        if self.afm:
+            return self.fm.process_matrix(st, self.T, float(self.sigma or st.sigma), self.cutoff, self.adaptive,
+                                          self.processes, workers=self.workers)
         N1, N2, ik, _ = st.grid
         P = st.P
         look = np.full(N1 * N2, -1)
@@ -411,8 +466,9 @@ def all_channels(model, states, T, impurities=None, alpha=None, phonons=None, fo
         alpha       : Gilbert damping (a number or one value per component; lifetimes.GilbertDamping)
         phonons     : dict(model=, dJ=, S=, bonds=, sigma=[, shift=, adaptive=, normal_only=, window=, boson_max=])
                       exchange-striction magnon-phonon (magnon_phonon_channel)
-        four_magnon : a FerromagnetQuartic, or dict(fm=[, operator=, sigma=, patches=, scale=]) (FourMagnonChannel;
-                      one-site ferromagnets)
+        four_magnon : a FerromagnetQuartic (one-site ferromagnet) or AntiferromagnetQuartic (collinear AFM; the states
+                      from grid_states(afm.quadratic_model(), ...)), or dict(fm=[, operator=, sigma=, patches=, scale=,
+                      processes=, workers=, rate_options=]) (FourMagnonChannel)
         electrons   : dict(model=, J_sd=, S=, sigma=[, pairs=, adaptive=, normal_only=, window=]) magnon damping by
                       the s-d exchange with conduction electrons (electron_magnon_channel, side 'magnon'; BdG or
                       metric-1 magnons on the unshifted grid)
@@ -440,7 +496,8 @@ def all_channels(model, states, T, impurities=None, alpha=None, phonons=None, fo
         out["magnon-phonon"] = magnon_phonon_channel(model, ph, kw.pop("dJ"), kw.pop("S"), kw.pop("bonds"), states,
                                                      T, kw.pop("sigma"), **kw)
     if four_magnon is not None:
-        kw = {"fm": four_magnon} if isinstance(four_magnon, FerromagnetQuartic) else dict(four_magnon)
+        kw = ({"fm": four_magnon} if isinstance(four_magnon, (FerromagnetQuartic, AntiferromagnetQuartic))
+              else dict(four_magnon))
         out["four-magnon"] = FourMagnonChannel(kw.pop("fm"), T, **kw)
     if electrons is not None:
         kw = dict(electrons)

@@ -14,6 +14,11 @@ pairs and electron–hole pairs, and sum the RPA bubbles of an interacting elect
 * **Excitons** of a massive Dirac (hBN/TMD-like) or parabolic two-band model (`IsotropicExcitons`). The BSE with a
   Coulomb or Rytova–Keldysh interaction is solved per angular momentum m, with the Bloch form factors. Optical
   weights follow the valley selection rules: σ^τ couples to s excitons, σ^−τ to d excitons (m = −2τ).
+* **Exciton Berry curvature and exciton Hall effect** (`FiniteMomentumExcitons`). An exciton moving with
+  centre-of-mass momentum Q carries a Berry curvature Ω_X(Q), inherited from the electron and hole bands. A force
+  on the exciton (a gradient of its energy) then gives an anomalous velocity −Q̇ × Ω_X, opposite in the two valleys:
+  an exciton valley Hall current. The BSE is solved at finite Q and Ω_X is computed from gauge-invariant Wilson
+  loops of the exciton states.
 * **RPA.** Lindhard bubble, Stoner and Néel instabilities of the Hubbard model (U χ₀ = 1), and the 2D plasmon,
   1 = v_q Re χ₀(q, ω).
 
@@ -24,6 +29,9 @@ pairs and electron–hole pairs, and sum the RPA bubbles of an interacting elect
 * M. Shinada and S. Sugano, J. Phys. Soc. Jpn. **21**, 1936 (1966) (2D hydrogen); L. V. Keldysh, JETP Lett. **29**, 658 (1979)
 * W. Yao, D. Xiao and Q. Niu, PRB **77**, 235406 (2008) (valley optical selection)
 * E. C. Stoner, Proc. R. Soc. A **165**, 372 (1938); F. Stern, PRL **18**, 546 (1967)
+* W. Yao and Q. Niu, PRL **101**, 106401 (2008) (exciton Berry curvature, Eq. (1); exciton Hall effect) [YN]
+* J. Zhou, W.-Y. Shan, W. Yao and D. Xiao, PRL **115**, 166803 (2015) (Berry curvature of excitons in TMDs)
+* T. Fukui, Y. Hatsugai and H. Suzuki, J. Phys. Soc. Jpn. **74**, 1674 (2005) (lattice Wilson loops)
 
 ## Run
 
@@ -45,6 +53,10 @@ R = BS.SquareAFMRaman(S=0.5, J=1.0); R.intensity(w), R.peak()
 X = BS.IsotropicExcitons("dirac", Delta=1.0, v=1.0, eps=2.0, r0=0.0, valley=+1)
 E, a, k, w = X.solve(m=0); X.absorption(omega, pol=+1)
 BS.lindhard_static(e_k, e_kq, mu, T); BS.ElectronGas2D().plasmon(q)
+F = BS.FiniteMomentumExcitons(X, N=40, n_phi=24)              # BSE at finite centre-of-mass momentum Q
+E, b, uc, uv = F.solve([Qx, Qy], n_states=1)
+Omega, E_Q = F.berry_curvature([Qx, Qy]); F.band_term([Qx, Qy])   # exact (Wilson loop) and YN band term
+BS.exciton_hall_coefficient(Qs, Omega_Q, E_Q, T, density_zeta=0.1)
 ```
 
 ## Reference figure
@@ -89,8 +101,42 @@ The B1g peak position depends on how the ladder is treated. Summed exactly at S 
 (Parkinson) to 2.92 J (Canali–Girvin), so `check.py` asks only for a peak inside this range. The reference for the
 numerics is the one-dimensional CF integral, Eq. (47), which the mesh reproduces to 7·10⁻⁶.
 
+## Exciton Berry curvature and the exciton Hall effect (`check_exciton_hall.py`)
+
+```bash
+python tutorials/49_bethe_salpeter_bound_states/check_exciton_hall.py results/tutorial_49     # ~1 min (check.py runs it too)
+```
+
+The massive Dirac excitons of panel (d) (α = e²/εħv = 0.5), 1s state, units Δ = v = ħ = 1. The electron carries
+the fraction α_e = m_e/M of Q, the hole the rest (½ each here).
+
+![Exciton Berry curvature, dispersion and valley Hall coefficient](../../docs/images/tutorial_49_exciton_hall.png)
+
+(a) Ω_X(Q) in the two valleys, exact and the band term of YN Eq. (1) (band curvatures weighted by |F_Q(k)|²); the
+difference is the Q dependence of the envelope. (b) Exciton dispersion. (c) Valley Hall coefficient per exciton,
+(σ_K − σ_K′)/n_X, for a gas with fugacity ζ = 0.1.
+
+| quantity (`check_exciton_hall.py`) | Qinetic | reference |
+|---|---|---|
+| finite-Q BSE at Q = 0: 1s, 2p(−1), 2s, 2p(+1) | to 5·10⁻⁶ | radial BSE of `check.py` |
+| conduction-band curvature, plaquette | −1.06725 | −τv²Δ/4d³ = −1.06725 |
+| Ω_X(Q = 0) | −0.793126 | YN Eq. (1) band term −0.793127 (envelope terms vanish at Q = 0) |
+| Ω_X(0.2) / band term | −0.7468 / −0.7557 | envelope terms: 1 % at Q = 0.2, 4 % at Q = 0.4 |
+| random gauge of every Bloch state | 2·10⁻¹² | Wilson loop: gauge invariant |
+| valley K′ / K | −1 | time reversal (valley-odd) |
+| flux of the band term (Q = 0 envelope) / 2π | −1.0002 | −τ: two half-quantized Dirac fluxes |
+| cold gas: σ_K / (n_X Ω_X(0)), T = 0.002Δ | 0.993 | YN: J = F × (1/ħ)∫ f Ω_X |
+| exciton mass from E(Q), small Q | 1.205 | free pair m_e + m_h = 1 (reported, not checked) |
+
+The curvature belongs to the exciton band, not to the band edges alone. At Q = 0 it is ¼(Ω_e + Ω_h) for equal
+masses, averaged over the 1s envelope: −0.79 instead of the band-edge value ¼(Ω_e + Ω_h)(k = 0) = −1, because the
+envelope spreads over k ~ 1/a*. The total Hall response of both valleys vanishes; the valley Hall
+response does not.
+
 ## Try next
 
 * `FerromagnetTwoMagnon(d=3, ...)`: where in the zone do bound states survive in 3D? (Use `n=400` in `bound_states`.)
 * `vertex="hp"`: the truncated Holstein–Primakoff vertex; compare its bound states with the exact ones as S grows.
 * `IsotropicExcitons(..., r0=...)`: the non-hydrogenic Rydberg series of a screened monolayer.
+* `FiniteMomentumExcitons(X, alpha=0.3)`: unequal electron and hole masses; or `berry_curvature(Q, state=1)` for the
+  2p(−1) exciton, whose curvature differs from the 1s one.

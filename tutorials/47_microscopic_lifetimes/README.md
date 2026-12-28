@@ -205,3 +205,51 @@ entirely from the coordinate-shift terms. Gaussian Born disorder only (no crosse
 
 ![Extrinsic vs intrinsic τ⁰ heat coefficient vs T and D2](../../docs/images/tutorial_47_extrinsic_q0.png)
 
+
+### Beyond Gaussian point disorder (`check_extrinsic_beyond_born.py`)
+
+Adds the third-order (V1³) skew scattering of Sinitsyn et al. (2007) (`third=True`), C3-symmetric star defects, the
+energy renormalization (`principal=True`) and an estimate of the crossed diagrams of Ado et al. (2015). The extrinsic
+τ⁰ heat coefficient stays comparable to the intrinsic one, with a sign that depends on the defect; V1³ skew of extended
+defects adds a PT-allowed τ¹ (1/n_i) heat current.
+
+![Extrinsic τ⁰ heat beyond Born](../../docs/images/tutorial_47_extrinsic_q0_beyond_born.png)
+
+| check | Qinetic | reference |
+|---|---|---|
+| Dirac V1³ skew / Sinitsyn Eq. (72) | 0.997 | 1 |
+| Born ladder skew / Sinitsyn Eq. (68) | 0.331 | 1/3 |
+| FM star defect V1³ Hall, kinetic / semiclassical | 0.999997 | 1 |
+
+## Flexural phonons (`check_flexural.py`)
+
+A flat crystal is symmetric under z → −z, so no anharmonic process has an odd number of flexural (ZA) phonons
+(Lindsay, Broido and Mingo, PRB 82, 115427 (2010)). Bending force constants give the quadratic branch
+ω_ZA = √(κ/m) k² (`PS.flexural_blocks`); the bond-length expansion of the central springs gives the membrane cubic
+term (k_L/2r) s dz² (`PS.membrane_bonds`, `ThreePhononTriples(..., flexural=...)`), the allowed ZA + ZA ↔ LA/TA
+processes.
+
+![ZA branch, three-phonon lifetimes, ZA share of κ](../../docs/images/tutorial_47_flexural.png)
+
+| quantity | Qinetic | reference |
+|---|---|---|
+| ZA dispersion vs κ(4 − 2cos kx − 2cos ky)²/m | 3·10⁻¹³ | exact |
+| ω/k² at small k | 0.316225 | √κ = 0.316228 |
+| vertex with one or three ZA phonons | 0 | reflection symmetry |
+| ZA rates without / with the membrane term | 0 / all finite | selection rule |
+| ZA share of κ (RTA), T = 0.25 → 1.4 | 0.77 → 0.36 | ZA dominate (LBM, graphene) |
+
+## Four-magnon scattering in antiferromagnets (`check_afm_four_magnon.py`)
+
+Quartic Holstein–Primakoff scattering of Bogoliubov magnons (`magnon_interactions.AntiferromagnetQuartic`) as a
+lifetime channel (`channels.FourMagnonChannel`).
+
+* Square AFM: Hartree–Fock Z_c = 1.158 (Oguchi), Goldstone-safe vertex equal on shell to the Dyson–Maleev form of
+  Harris et al. (1971); low-T Born rate Γ = T³F(ck/T), Γ ∝ k at ck ≪ T (Bayrakci et al. 2013), two-in/two-out only.
+* Néel honeycomb (J1, D2, K_z): four-magnon scattering lowers κ_xx by ×0.3 at T = 0.7J and shrinks the Drude/intrinsic
+  ratio of the second-order heat current from ~400 to ~35.
+
+![four-magnon](../../docs/images/tutorial_47_afm_four_magnon.png)
+
+On a cluster the heavy parts run as an array: `AFM4M_PART=<square|T0.4|T0.7|T1|K0..K7>` caches each part; a plain run
+then assembles the checks and the figure.

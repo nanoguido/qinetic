@@ -202,7 +202,11 @@ def bulk_from_engine(g, T, tau, *, energy_unit, length_unit, layer_spacing, tau_
     interlayer distance layer_spacing.
 
       T            temperature, K
-      tau          transport relaxation time, s (constant)
+      tau          transport relaxation time, s: a constant, an array tau_n(k) of the shape of g.L, or a callable
+                   tau(k, E) (k = g.k, E the physical energies in engine units; lifetimes.tau_grid), e.g. the
+                   microscopic transport times of engines.lifetimes / engines.channels.  For a mode-resolved tau the
+                   Drude sums carry tau_n(k) inside (responses.linear(..., tau=...)) and the returned .tau is the
+                   conductivity-weighted mean, sigma_N(tau_n(k)) / sigma_N(per unit tau)
       energy_unit  J per engine energy unit (1 meV = 1.602176634e-22 J)
       length_unit  m per engine length unit (the unit of the lattice vectors of the input file)
       layer_spacing  m
@@ -219,17 +223,32 @@ def bulk_from_engine(g, T, tau, *, energy_unit, length_unit, layer_spacing, tau_
 
     E0 = float(energy_unit)
     Tn = K_B * T / E0                                     # temperature in engine units
-    tau_e = tau * E0 / HBAR
     A = g.cell_area
     c = float(layer_spacing)
     bb = band_boltzmann(g, Tn)
     conserved = bb["spin_conserved"]
-    kap = R.linear(g, Tn, "heat", "gradient")["drude_xx"] / A
-    if conserved:
-        sig = R.linear(g, Tn, "spin", "zeeman")["drude_xx"] / A
-        zet = R.linear(g, Tn, "spin", "gradient")["drude_xx"] / A
+    if callable(tau) or np.ndim(tau) > 0:
+        # mode-resolved transport time tau_n(k) (s) -> engine units, inside the Drude sums
+        from ..engines.lifetimes import tau_grid
+        tg = tau_grid(g, tau) * (E0 / HBAR)
+        lin = lambda obs, drv: R.linear(g, Tn, obs, drv, tau=tg)["drude_xx_tau"] / A
+        kap = lin("heat", "gradient")
+        if conserved:
+            sig, zet = lin("spin", "zeeman"), lin("spin", "gradient")
+            sig1 = R.linear(g, Tn, "spin", "zeeman")["drude_xx"] / A
+            tau = float(sig / sig1) * HBAR / E0                          # conductivity-weighted mean tau (s)
+        else:
+            sig = zet = float("nan")
+            tau = float(kap / (R.linear(g, Tn, "heat", "gradient")["drude_xx"] / A)) * HBAR / E0
+        tau_e = 1.0                                                      # already inside sig, zet, kap
     else:
-        sig = zet = float("nan")
+        tau_e = tau * E0 / HBAR
+        kap = R.linear(g, Tn, "heat", "gradient")["drude_xx"] / A
+        if conserved:
+            sig = R.linear(g, Tn, "spin", "zeeman")["drude_xx"] / A
+            zet = R.linear(g, Tn, "spin", "gradient")["drude_xx"] / A
+        else:
+            sig = zet = float("nan")
     sigma_N = sig * tau_e / (HBAR * c)
     zeta_N = zet * tau_e * K_B / (HBAR * c)
     kappa_m = kap * tau_e * K_B * E0 / (HBAR * c)

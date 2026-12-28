@@ -76,6 +76,38 @@ GENERIC LADDER WITH A SEPARABLE KERNEL (SeparableLadder)
    <c|v_x - i tau v_y|v> = -v (1 - cos theta) e^{-2 i tau phi} couples to m = -2 tau.  Interband circular
    polarization eta(k) = 2 tau cos theta / (1 + cos^2 theta) (Yao, Xiao and Niu, PRB 77, 235406 (2008)).
 
+   Exciton Berry curvature and exciton Hall effect (finite centre-of-mass momentum Q; FiniteMomentumExcitons).
+   Exciton at Q (W. Yao and Q. Niu, PRL 101, 106401 (2008), YN below):
+       |X_Q> = sum_k F_Q(k) c^dag_{c, k + alpha Q} c_{v, k - beta Q} |0>,   alpha = m_e/M, beta = m_h/M = 1 - alpha
+   (hole momentum -k + beta Q; massive Dirac: m_e = m_h, alpha = beta = 1/2).  BSE at Q (direct screened term):
+       E F(k) = [e_c(k + alpha Q) - e_v(k - beta Q)] F(k)
+                - int d^2k'/(2pi)^2 W(|k - k'|) <c, k+alpha Q | c, k'+alpha Q> <v, k'-beta Q | v, k-beta Q> F(k').
+   It is solved on a polar grid of the relative momentum k (radial nodes of radial_grid, n_phi angles), writing the
+   kernel as W M = W + W (M - 1): the pure interaction W is the radial-harmonic operator of the Q = 0 solver (closed
+   form, regularized diagonal; angular harmonics |m| <= n_phi/2), the remainder W (M - 1) is bounded (M -> 1 at
+   k' = k in the smooth gauge u_c = (cos theta/2, sin theta/2 e^{i tau phi}), u_v = (-sin theta/2 e^{-i tau phi},
+   cos theta/2)) and is summed point by point.  At Q = 0 the energies equal the radial solver's per m.
+   Berry curvature of the exciton band (A = i<X_Q|grad_Q X_Q>, Omega = d_x A_y - d_y A_x; the same sign convention as
+   the band curvature Omega_c = -tau v^2 Delta / (4 d^3), d = sqrt(Delta^2/4 + v^2 k^2), of the conduction band):
+   gauge-invariant plaquette (Wilson loop) of the overlaps
+       <X_Q|X_Q'> = sum_k F_Q(k)^* F_Q'(k) <c, k+alpha Q|c, k+alpha Q'> <v, k-beta Q'|v, k-beta Q>,
+       Omega(Q) = -arg(S_12 S_23 S_34 S_41) / delta^2      (corners counter-clockwise around Q)
+   (Fukui, Hatsugai and Suzuki, J. Phys. Soc. Jpn. 74, 1674 (2005)), exact for any gauge of the Bloch states and of
+   the envelope.  YN Eq. (1) splits it into the band term with the envelope weight,
+       Omega_band(Q) = sum_k |F_Q(k)|^2 [alpha^2 Omega_c(k + alpha Q) + beta^2 Omega_h(-k + beta Q)],
+       Omega_h(p) = -Omega_v(-p)       (hole curvature, opposite to the valence electron's; Zhou, Shan, Yao, Xiao,
+                                         PRL 115, 166803 (2015))
+   plus envelope terms (the Q dependence of F).  With |F|^2 normalized, the band term carries the total flux
+       int d^2Q Omega_band = int d^2p Omega_c + int d^2p Omega_h = -2 pi tau   (two half-quantized Dirac fluxes),
+   whatever the interaction.  Time reversal maps valley tau at Q to valley -tau at -Q: Omega_{-tau}(-Q) =
+   -Omega_tau(Q), and isotropy gives a valley-odd curvature, Omega_{-tau}(Q) = -Omega_tau(Q).
+   Exciton Hall effect (YN Eqs. (2a), (2b)): a force F on the centre of mass gives the anomalous velocity
+   -Qdot x Omega z_hat = Omega F_x y_hat (hbar Qdot = F_x x_hat), so the exciton current density of valley tau is
+       J_y = F_x sigma_tau,   sigma_tau = int d^2Q/(2pi)^2 f(E_Q - mu) Omega_tau(Q)      (hbar = 1)
+   (f the Bose function); the valley Hall coefficient is sigma_+ - sigma_- = 2 sigma_+, the total sigma_+ + sigma_- = 0.
+   When f is constant over the region of the curvature (k_B T much larger than the exciton kinetic energy there),
+   sigma = (1/h)(Phi/2 pi) zeta/(1 - zeta), zeta = e^{mu/T}, Phi = int d^2Q Omega (YN, after Eq. (3)).
+
 4. RPA
    Lindhard bubble (per spin, times the spin degeneracy g_s):
        chi0(q, w) = g_s (1/N) sum_k [f(e_k) - f(e_{k+q})] / (w + e_k - e_{k+q} + i eta)
@@ -646,6 +678,33 @@ class IsotropicExcitons:
         Pp, Pm = np.abs(el(vx + 1j * vy)) ** 2, np.abs(el(vx - 1j * vy)) ** 2
         return Pp, Pm, (Pp - Pm) / (Pp + Pm)
 
+    def band_berry_curvature(self, kx, ky):
+        """Berry curvature of the conduction band, Omega_c(k) = -tau v^2 Delta / (4 d^3), d = sqrt(Delta^2/4 +
+        v^2 k^2) (Omega = d_x A_y - d_y A_x, A = i<u|grad u>); the valence band has Omega_v = -Omega_c and a hole
+        Omega_h(p) = -Omega_v(-p) = Omega_c(p) (Zhou et al. 2015: Omega_e = Omega_h).  Parabolic: zero."""
+        k2 = np.asarray(kx, float) ** 2 + np.asarray(ky, float) ** 2
+        if self.kind != "dirac":
+            return np.zeros_like(k2)
+        d = np.sqrt(0.25 * self.Delta ** 2 + self.v ** 2 * k2)
+        return -self.valley * self.v ** 2 * self.Delta / (4 * d ** 3)
+
+    def smooth_bloch(self, kx, ky):
+        """Conduction and valence eigenvectors (..., 2) of the Dirac valley in the gauge smooth at k = 0:
+        u_c = (cos theta/2, sin theta/2 e^{i tau phi}), u_v = (-sin theta/2 e^{-i tau phi}, cos theta/2)."""
+        kx, ky = np.asarray(kx, float), np.asarray(ky, float)
+        k = np.hypot(kx, ky)
+        ct = self.cos_theta(k)
+        c, sn = np.sqrt(0.5 * (1 + ct)), np.sqrt(np.clip(0.5 * (1 - ct), 0, None))
+        ph = np.exp(1j * self.valley * np.arctan2(ky, kx))
+        uc = np.stack([c + 0j, sn * ph], -1)
+        uv = np.stack([-sn * np.conj(ph), c + 0j], -1)
+        return uc, uv
+
+    def pair_bands(self, kx, ky):
+        """Conduction and valence energies e_c(k), e_v(k) (particle-hole symmetric, e_c - e_v = pair_energy)."""
+        e = 0.5 * self.pair_energy(np.hypot(kx, ky))
+        return e, -e
+
     # ---------------------------------------------------------------- radial kernel
     def _form(self, k1, k2):
         """C_0, C_1, C_2 of the form factor (c c' + s s' e^{i alpha})^2 = sum_n C_n e^{i n alpha}."""
@@ -757,6 +816,147 @@ class IsotropicExcitons:
             P = self.optical_amplitude(m, a, k, w, pol)
             out += np.sum(np.abs(P) ** 2 * (gamma / pi) / ((omega[:, None] - E) ** 2 + gamma ** 2), -1)
         return out
+
+
+class FiniteMomentumExcitons:
+    """Excitons of an IsotropicExcitons model at finite centre-of-mass momentum Q, their Berry curvature and the
+    exciton (valley) Hall coefficient (module docstring, section 3, 'Exciton Berry curvature').
+        exc      : IsotropicExcitons (kind 'dirac' or 'parabolic')
+        N        : radial nodes (radial_grid of exc, scale kscale)
+        n_phi    : angles (even); the pure interaction is kept for angular harmonics -n_phi/2 < m <= n_phi/2
+        alpha    : electron mass fraction m_e/M (default 1/2: the particle-hole symmetric Dirac model)
+    Units of exc (hbar = 1, e^2 = 1)."""
+
+    def __init__(self, exc, N=60, n_phi=32, kscale=None, alpha=0.5):
+        if n_phi % 2:
+            raise ValueError("n_phi must be even")
+        self.exc, self.N, self.n_phi, self.alpha = exc, int(N), int(n_phi), float(alpha)
+        self.beta = 1.0 - self.alpha
+        self.kscale = kscale or 1.0 / exc.bohr
+        k, w = exc.radial_grid(self.N, self.kscale)
+        self.phi = 2 * pi * np.arange(self.n_phi) / self.n_phi
+        self.kr, self.wr = k, w
+        K, P = np.meshgrid(k, self.phi, indexing="ij")
+        self.kx, self.ky = (K * np.cos(P)).ravel(), (K * np.sin(P)).ravel()
+        self.mu = np.repeat(w * k / (2 * pi * self.n_phi), self.n_phi)     # d^2k/(2pi)^2 per point
+        self._V = None
+
+    # ---------------------------------------------------------------- the pure interaction on the polar grid
+    def interaction(self):
+        """-W in the symmetrized polar basis (sqrt(mu) F): sum_m V_m (radial, closed-form harmonics with the
+        regularized diagonal of IsotropicExcitons.hamiltonian, no form factor) x e^{i m (phi - phi')}/n_phi."""
+        if self._V is None:
+            helper = IsotropicExcitons("parabolic", Eg=0.0, mu=1.0, eps=self.exc.eps, r0=self.exc.r0)
+            n, nr = self.n_phi, self.N
+            ms = np.arange(-n // 2 + 1, n // 2 + 1)
+            dphi = self.phi[:, None] - self.phi[None, :]
+            V = np.zeros((nr, n, nr, n), complex)
+            for m in ms:
+                H, k, _ = helper.hamiltonian(int(m), nr, self.kscale)
+                Vm = H - np.diag(helper.pair_energy(k))
+                V += np.einsum("ab,jl->ajbl", Vm, np.exp(1j * m * dphi) / n)
+            self._V = V.reshape(nr * n, nr * n)
+        return self._V
+
+    # ---------------------------------------------------------------- BSE at Q
+    def bloch(self, Q, gauge_phases=None):
+        """u_c(k + alpha Q), u_v(k - beta Q) on the grid (smooth gauge), optionally times phases (P, 2) (a gauge
+        transformation, for tests)."""
+        Q = np.asarray(Q, float)
+        if self.exc.kind == "dirac":
+            uc, _ = self.exc.smooth_bloch(self.kx + self.alpha * Q[0], self.ky + self.alpha * Q[1])
+            _, uv = self.exc.smooth_bloch(self.kx - self.beta * Q[0], self.ky - self.beta * Q[1])
+        else:
+            uc = np.tile([1.0 + 0j, 0.0], (len(self.kx), 1))
+            uv = np.tile([0.0 + 0j, 1.0], (len(self.kx), 1))
+        if gauge_phases is not None:
+            uc = uc * gauge_phases[:, 0, None]
+            uv = uv * gauge_phases[:, 1, None]
+        return uc, uv
+
+    def hamiltonian(self, Q):
+        """Hermitian BSE matrix at Q in the symmetrized basis b = sqrt(mu) F (smooth gauge), and the Bloch vectors
+        used."""
+        Q = np.asarray(Q, float)
+        uc, uv = self.bloch(Q)
+        ec, _ = self.exc.pair_bands(self.kx + self.alpha * Q[0], self.ky + self.alpha * Q[1])
+        _, ev = self.exc.pair_bands(self.kx - self.beta * Q[0], self.ky - self.beta * Q[1])
+        M = (np.conj(uc) @ uc.T) * (np.conj(uv) @ uv.T).T                    # <c,p|c,p'> <v,h'|v,h>
+        dx = self.kx[:, None] - self.kx[None, :]
+        dy = self.ky[:, None] - self.ky[None, :]
+        q = np.hypot(dx, dy)
+        np.fill_diagonal(q, 1.0)
+        Wq = 2 * pi / (self.exc.eps * q * (1 + self.exc.r0 * q))
+        R = -np.sqrt(self.mu)[:, None] * Wq * (M - 1.0) * np.sqrt(self.mu)[None, :]
+        np.fill_diagonal(R, 0.0)
+        H = np.diag(ec - ev).astype(complex) + self.interaction() + R
+        return 0.5 * (H + H.conj().T), uc, uv
+
+    def solve(self, Q, n_states=1, gauge_phases=None):
+        """Lowest n_states excitons at Q: (E (n,), b (P, n) symmetrized envelopes, uc, uv).  gauge_phases (P, 2):
+        multiply the Bloch vectors by these phases and the envelope covariantly (|X_Q> unchanged)."""
+        from scipy.linalg import eigh
+        H, uc, uv = self.hamiltonian(Q)
+        E, b = eigh(H, subset_by_index=[0, n_states - 1])
+        if gauge_phases is not None:
+            # c^dag_c c_v -> (phase_c conj(phase_v)) c^dag_c c_v: F -> F conj(phase_c) phase_v keeps |X_Q>
+            b = b * (np.conj(gauge_phases[:, 0]) * gauge_phases[:, 1])[:, None]
+            uc, uv = uc * gauge_phases[:, 0, None], uv * gauge_phases[:, 1, None]
+        return E, b, uc, uv
+
+    @staticmethod
+    def overlap(sa, sb, state=0):
+        """<X_a|X_b> = sum_k F_a^* F_b <c_a|c_b> <v_b|v_a> for solve() results sa, sb."""
+        _, ba, uca, uva = sa
+        _, bb, ucb, uvb = sb
+        mc = np.sum(np.conj(uca) * ucb, -1)
+        mv = np.sum(np.conj(uvb) * uva, -1)
+        return np.sum(np.conj(ba[:, state]) * bb[:, state] * mc * mv)
+
+    def berry_curvature(self, Q, delta=None, state=0, rng=None):
+        """Omega(Q) of exciton `state` from the Wilson loop of a square plaquette of side delta (default
+        0.02 kscale) centred at Q; rng: a numpy Generator to give every corner independent random gauges (test).
+        Returns (Omega, mean energy of the four corners)."""
+        Q = np.asarray(Q, float)
+        d = delta or 0.02 * self.kscale
+        corners = [Q + 0.5 * d * np.array(s) for s in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        sols = []
+        for c in corners:
+            ph = None if rng is None else np.exp(2j * pi * rng.random((len(self.kx), 2)))
+            sols.append(self.solve(c, state + 1, ph))
+        loop = 1.0 + 0j
+        for a in range(4):
+            loop *= self.overlap(sols[a], sols[(a + 1) % 4], state)
+        return -np.angle(loop) / d ** 2, float(np.mean([s_[0][state] for s_ in sols]))
+
+    def band_term(self, Q, state=0, sol=None):
+        """YN Eq. (1), band term: sum_k |F_Q(k)|^2 [alpha^2 Omega_c(k + alpha Q) + beta^2 Omega_h(-k + beta Q)]
+        with Omega_h(-k + beta Q) = -Omega_v(k - beta Q) = Omega_c(k - beta Q) (two-band model, Omega_v = -Omega_c).
+        sol: a solve(Q) result to reuse."""
+        Q = np.asarray(Q, float)
+        _, b, _, _ = sol if sol is not None else self.solve(Q, state + 1)
+        Oc = self.exc.band_berry_curvature(self.kx + self.alpha * Q[0], self.ky + self.alpha * Q[1])
+        Oh = self.exc.band_berry_curvature(self.kx - self.beta * Q[0], self.ky - self.beta * Q[1])
+        w = np.abs(b[:, state]) ** 2
+        return float(np.sum(w * (self.alpha ** 2 * Oc + self.beta ** 2 * Oh)) / np.sum(w))
+
+
+def exciton_hall_coefficient(Q, omega, energy, T, mu=None, density_zeta=None):
+    """sigma = int d^2Q/(2pi)^2 f(E_Q - mu) Omega(Q) for an isotropic exciton band sampled on the radial nodes Q
+    (trapezoidal rule in Q, 2 pi Q dQ), f the Bose function, hbar = 1 (J_y = F_x sigma for a force F_x on the
+    centre of mass).  mu: exciton chemical potential (below min E), or density_zeta = zeta = e^{(mu - E_min)/T}."""
+    Q, omega, energy = (np.asarray(x, float) for x in (Q, omega, energy))
+    if mu is None:
+        mu = float(np.min(energy)) + T * np.log(density_zeta)
+    f = 1.0 / np.expm1((energy - mu) / T)
+    y = Q * f * omega
+    return float(np.sum(0.5 * (y[1:] + y[:-1]) * np.diff(Q))) / (2 * pi)
+
+
+def yao_niu_hall(flux, zeta):
+    """YN closed form for an exciton gas whose occupation is constant over the curvature: sigma = (1/h)(Phi/2pi)
+    zeta/(1 - zeta) = Phi zeta / (4 pi^2 (1 - zeta)) for hbar = 1."""
+    return flux * zeta / (4 * pi ** 2 * (1 - zeta))
 
 
 # ====================================================================================== 4. RPA

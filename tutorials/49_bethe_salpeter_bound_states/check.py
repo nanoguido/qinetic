@@ -431,4 +431,9 @@ a.legend(fontsize=7)
 fig.tight_layout()
 save_figure(fig, "tutorial_49_bethe_salpeter", out)
 say("figure written")
+
+# exciton Berry curvature at finite Q and the exciton Hall effect: own script (about 2 min)
+import subprocess  # noqa: E402
+rc = subprocess.call([sys.executable, os.path.join(HERE, "check_exciton_hall.py")] + sys.argv[1:2])
+r.true("exciton Hall section (check_exciton_hall.py)", rc == 0, "all pass" if rc == 0 else f"exit code {rc}")
 r.finish()

@@ -286,7 +286,10 @@ for script, what in (("check_electron_phonon.py", "electron-phonon section"), ("
                      ("check_frohlich_drag.py", "Frohlich / drag section"),
                      ("check_extrinsic_bdg.py", "extrinsic Hall of Bogoliubov magnons"),
                      ("check_channels.py", "scattering channels section"),
-                     ("check_extrinsic_q0.py", "extrinsic tau^0 second-order section")):
+                     ("check_extrinsic_q0.py", "extrinsic tau^0 second-order section"),
+                     ("check_extrinsic_beyond_born.py", "extrinsic beyond Born section"),
+                     ("check_afm_four_magnon.py", "four-magnon AFM section"),
+                     ("check_flexural.py", "flexural section")):
     path = os.path.join(HERE, script)
     if not os.path.exists(path):
         continue

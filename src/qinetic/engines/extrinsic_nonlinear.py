@@ -86,6 +86,32 @@ distribution is removed: its 1/lambda part (Drude) at tau^1 as tau1_magnetizatio
 anomalous distribution, skew and coherence feed-back populations) at tau^0, with the same formula
 (magnetization_curl).
 
+NON-GAUSSIAN DISORDER (third=True)
+---------------------------------
+Impurities of one fixed strength have <V^3> = V1^3 != 0 (impurity.ImpurityChannel.nV3 = n V1^3).  The leading
+non-Gaussian term is the skew scattering of the populations by the antisymmetric third-order rate of the T matrix
+(N. A. Sinitsyn et al., PRB 75, 045315 (2007), Eq. (9); Z. Z. Du et al., Nat. Commun. 10, 3047 (2019), Eq. (5)),
+    d rho_l/dt |_3 = sum_l' m_l' omega^(3a)_{ll'} (rho_l' + rho_l),
+added to the population block of J_0 with the same disorder scaling z (n V1^3 is linear in n): BornCollisions.
+skew_rates3, superoperator3; ExtrinsicNonlinear(third=True), set_third_scale(s) (s = +-1: the part odd in V1^3).
+Adaptations, stated explicitly: (i) matrix elements G = T^-1 (eta U) T of the generator (bosons; equal to the
+para-unitary t_l^dag U t_l' on particle columns); (ii) momentum local: the V^3 correction to the coordinate shift
+and to the interband coherences is not included (as in the semiclassical theory); a time-convolutionless third-order
+term with only the energy-conserving parts of both time integrals gives Sinitsyn's rate only up to an O(1) factor
+(the products of principal parts also carry the antisymmetric loop), so the literature rate is used instead.
+Counting powers of the concentration: one omega^(3a) insertion (~ n) with two Born inverses (~ 1/n each) and one
+coordinate-shift insertion (J1 ~ n) gives a tau^1 (1/n_i) second-order current; in a PT-symmetric magnet it is
+PT-even (skew and shift both reverse between alpha and beta), so it survives in the heat current.
+A single-site (rank-1) profile has a factorized T matrix and no skew scattering (impurity.site_impurities);
+cluster impurities (impurity.cluster_impurity) have.
+
+CROSSED DIAGRAMS
+----------------
+Gaussian skew scattering beyond the ladder comes from pairs of close impurities (the X and Psi diagrams of I. A. Ado,
+I. A. Dmitriev, P. M. Ostrovsky and M. Titov, EPL 111, 37004 (2015)); they are not in the Born collision integral.
+Variant 'nofeed' ('full' with the coherence -> population block of J_0 removed: no Born skew, no intrinsic coherence
+fed back) isolates the skew-type part of the tau^0 current, the part such terms would correct.
+
 Units: hbar = k_B = 1; second-order coefficients per cell, j_c = -sum kappa^(2)_{c;ab} d_aT d_bT (responses).
 """
 import itertools
@@ -98,7 +124,7 @@ from . import statistics as STAT
 from .diagonalize import colpa_grid
 from .impurity import ImpurityChannel, _channels
 
-VARIANTS = ("rta", "boltzmann", "shift", "coherent", "full")
+VARIANTS = ("rta", "boltzmann", "shift", "coherent", "full", "nofeed")
 DIRS = {"x": np.array([1.0, 0.0]), "y": np.array([0.0, 1.0]), "s": np.array([1.0, 1.0])}
 
 
@@ -219,7 +245,7 @@ class BornCollisions:
     """The Born collision integral J_q of impurity channels on Bands (module text), the superoperator of J_0 on the
     eigenbasis of K and the finite-difference gradient corrections J1_g, J2_gg."""
 
-    def __init__(self, bands, channels, sigma, cutoff=8.0, h=2e-3, principal=False):
+    def __init__(self, bands, channels, sigma, cutoff=8.0, h=2e-3, principal=False, third=False):
         self.b = bands
         self.principal = bool(principal)
         self.channels = [c for c in _channels(channels) if isinstance(c, ImpurityChannel) and c.nV2 != 0]
@@ -228,6 +254,8 @@ class BornCollisions:
         self.sigma, self.cutoff, self.h = float(sigma), float(cutoff), float(h)
         self.pair_free = bool(np.any(np.asarray(bands.eta) < 0))
         self.sites = [_channel_sites(c, bands.pos) for c in self.channels]
+        # third-order (non-Gaussian, n <V^3>) term: only on request (module text, NON-GAUSSIAN DISORDER)
+        self.third_idx = [i for i, c in enumerate(self.channels) if third and c.nV3 != 0]
 
     def _I(self, x):
         """int_0^inf dt e^{-i x t}: pi delta_sigma(x) (Gaussian, cut at cutoff sigma: the default 8 keeps the jump at
@@ -305,6 +333,52 @@ class BornCollisions:
             out = out - lam * (t1 - t2 - t3 + t4)
         return ph[:, :, None] * out * np.conj(ph)[:, None, :]                  # back to periodic
 
+    # ---- third order in the impurity potential (non-Gaussian disorder, n <V^3>): skew scattering of populations
+    def skew_rates3(self):
+        """Antisymmetric third-order rates omega^(3a) (P d, P d), flat index (k, n), rate density from (p, m) into
+        (k, n) (no measure): N. A. Sinitsyn et al., PRB 75, 045315 (2007), Eq. (9) (impurity.skew_rates_third), with
+        the matrix elements G = T^-1 W T of the generator perturbation W = eta U between the columns of K:
+            omega_{l l'} = (2 pi)^2 n <V^3> sum_l'' m_l'' delta(L_l - L_l'') delta(L_l - L_l')
+                           Im[G_{l' l} G_{l l''} G_{l'' l'}],   antisymmetrized.
+        Particle-hole pairs are closed as in _Y.  Zero without channels with third=True."""
+        b = self.b
+        P, d = b.P, b.d
+        n = P * d
+        out = np.zeros((n, n))
+        if not self.third_idx:
+            return out
+        ph = b.phase(b.k)
+        Tpi, Tipi = np.conj(ph)[:, :, None] * b.T, b.Ti * ph[:, None, :]
+        L = b.L.reshape(-1)
+        D = self._I(L[:, None] - L[None, :]) / np.pi                     # delta_sigma(L_l - L_l')
+        if self.pair_free:
+            D = np.where(L[:, None] * L[None, :] > 0, D, 0.0)
+        mflat = np.repeat(b.meas, d)
+        for i in self.third_idx:
+            G = np.einsum("iab,ijbc,jcd->iajd", Tipi, self._W(i, b.k, b.k), Tpi).reshape(n, n)
+            loop = ((G * D) * mflat[None, :]) @ G                       # [l, l'] = sum_l'' m G_ll'' d(l,l'') G_l''l'
+            om = (2 * np.pi) ** 2 * self.channels[i].nV3 * D * np.imag(G.T * loop)
+            out += 0.5 * (om - om.T)
+        return out
+
+    def superoperator3(self, q=(0.0, 0.0)):
+        """Population block of the third-order term on the eigenbasis of K (superoperator layout):
+        d rho_l / dt = sum_l' m_l' omega^(3a)_{ll'} (rho_l' + rho_l)   (the skew source of impurity.ImpurityTransport).
+        Momentum-local (q = 0): the coordinate shift of the third-order rates (a V^3 correction to the side jump) is
+        not included, as in the semiclassical theory (module text)."""
+        b = self.b
+        P, d = b.P, b.d
+        Sup = np.zeros((P, d, d, P, d, d), complex)
+        if not self.third_idx:
+            return Sup.reshape(P * d * d, P * d * d)
+        om = self.skew_rates3() * np.repeat(b.meas, d)[None, :]
+        om = om + np.diag(om.sum(axis=1))
+        om = om.reshape(P, d, P, d)
+        n_ = np.arange(d)
+        for a in range(d):
+            Sup[:, a, a, :, n_, n_] = np.transpose(om[:, a, :, :], (2, 0, 1))
+        return Sup.reshape(P * d * d, P * d * d)
+
     def J1(self, Xper, g):
         """sum_a g_a J1^a[X] = -i d/de J_{e g}[X] at e = 0 (central difference)."""
         g = np.asarray(g, float)
@@ -365,14 +439,15 @@ class BornCollisions:
             del L3, R3, W_pp, W_mm, Y_mm, Y_pp
         return Sup.reshape(P * d * d, P * d * d), rates
 
-    def gradient_superoperators(self, g, J0=None):
+    def gradient_superoperators(self, g, J0=None, third=False):
         """(J1_g, J2_g) superoperators (eigenbasis): -i d/de J_{e g} and -d^2/de^2 J_{e g} at e = 0, central
-        differences with step h (module text)."""
+        differences with step h (module text); third=True: those of the third-order term J3 instead."""
         g = np.asarray(g, float)
         h = self.h / max(1.0, float(np.linalg.norm(g)))
-        Sp = self.superoperator(h * g)[0]
-        Sm = self.superoperator(-h * g)[0]
-        J0 = self.superoperator()[0] if J0 is None else J0
+        op = self.superoperator3 if third else (lambda q: self.superoperator(q)[0])
+        Sp = op(h * g)
+        Sm = op(-h * g)
+        J0 = op(np.zeros(2)) if J0 is None else J0
         J1 = (-1j / (2 * h)) * (Sp - Sm)
         Sp += Sm
         Sp -= 2 * J0
@@ -388,10 +463,13 @@ class ExtrinsicNonlinear:
     once (the superoperator, the null vectors)."""
 
     def __init__(self, bands, channels, sigma, cutoff=8.0, h=2e-3, n_cauchy=12, radius=None, degen_tol=1e-7,
-                 principal=False):
+                 principal=False, third=False, third_scale=1.0):
         self.b = bands
-        self.coll = BornCollisions(bands, channels, sigma, cutoff, h, principal)
-        self.J0, self.rates = self.coll.superoperator()
+        self.coll = BornCollisions(bands, channels, sigma, cutoff, h, principal, third)
+        self.J0b, self.rates = self.coll.superoperator()
+        self.J03 = self.coll.superoperator3() if self.coll.third_idx else None
+        self.third_scale = float(third_scale)
+        self.J0 = self.J0b if self.J03 is None else self.J0b + self.third_scale * self.J03
         b = bands
         P, d = b.P, b.d
         self.n = P * d * d
@@ -404,7 +482,9 @@ class ExtrinsicNonlinear:
         self._null()
         if radius is None:
             gap = np.min(np.abs(self.Delta[self.isO])) if np.any(self.isO) else 1.0
-            norm = np.max(np.sum(np.abs(self.J0), axis=1))
+            norm = np.max(np.sum(np.abs(self.J0b), axis=1))
+            if self.J03 is not None:          # bound for any third_scale up to max(1, |third_scale|)
+                norm += max(1.0, abs(self.third_scale)) * np.max(np.sum(np.abs(self.J03), axis=1))
             radius = 0.25 * gap / max(norm, 1e-300)
         self.radius = float(radius)
         floor = 1e-12 * max(float(np.max(self.rates)), 1e-300)
@@ -415,7 +495,7 @@ class ExtrinsicNonlinear:
         b = self.b
         P, d = b.P, b.d
         Dpos = np.flatnonzero(self.isD)                                       # flat index of (k, n, n)
-        JDD = self.J0[np.ix_(Dpos, Dpos)]
+        JDD = self.J0b[np.ix_(Dpos, Dpos)]           # Born part: J3 has the same null vectors (module text)
         from scipy.sparse.csgraph import connected_components
         top = max(float(np.max(np.abs(JDD))), 1e-300)
         # sets of states linked by more than 1e-9 of the largest rate: the Gaussian tails below that (energies more
@@ -437,6 +517,11 @@ class ExtrinsicNonlinear:
         """i[K,.] - z J (flat superoperator) for the variant (module text)."""
         if variant in ("full", "coherent"):
             J = self.J0
+        elif variant == "nofeed":
+            # 'full' without the coherence -> population block of J_0 (no Born skew, no intrinsic coherence fed
+            # back into the populations; the side-jump velocity stays): isolates the skew-type part (module text)
+            J = self.J0.copy()
+            J[np.ix_(np.flatnonzero(self.isD), np.flatnonzero(~self.isD))] = 0.0
         else:
             tau = self.tau.reshape(self.b.P, self.b.d)
             Gam = (0.5 * (1 / tau[:, :, None] + 1 / tau[:, None, :])).reshape(-1)
@@ -480,12 +565,19 @@ class ExtrinsicNonlinear:
     # ---- order-by-order solution at every z
     def _gradient_ops(self):
         """J1_g superoperators and J2_g[d_T^2 N0]-ready superoperators for the gradients x, y, x + y (cached)."""
-        if getattr(self, "_grad", None) is None:
-            self._grad = {}
+        # the third-order skew term is momentum-local (superoperator3): only the Born J_q has gradient corrections
+        if getattr(self, "_grad_b", None) is None:
+            self._grad_b = {}
             for key, gv in DIRS.items():
-                J1, J2 = self.coll.gradient_superoperators(gv, self.J0)
-                self._grad[key] = (J1.astype(np.complex64), J2.astype(np.complex64))     # memory; 1e-7 is enough
-        return self._grad
+                J1, J2 = self.coll.gradient_superoperators(gv, self.J0b)
+                self._grad_b[key] = (J1.astype(np.complex64), J2.astype(np.complex64))   # memory; 1e-7 is enough
+        return self._grad_b
+
+    def set_third_scale(self, s):
+        """Multiply the third-order (n <V^3>) term by s (e.g. +-s for the part linear in V1^3) without rebuilding."""
+        self.third_scale = float(s)
+        if self.J03 is not None:
+            self.J0 = self.J0b + self.third_scale * self.J03
 
     def run(self, temperatures, observables=("heat",), variants=("full",), j1_scale=1.0, j2_scale=1.0, moyal=True):
         """Laurent coefficients of the first- and second-order currents for every temperature, observable and variant.
@@ -502,7 +594,7 @@ class ExtrinsicNonlinear:
         Dd = b.to_qp(np.stack([x[0] for x in dN])).reshape(nT, -1)            # eigenbasis, flat
         D2 = b.to_qp(np.stack([x[1] for x in dN])).reshape(nT, -1)
         jts = {o: b.current_vertices(o) for o in observables}
-        grad = self._gradient_ops() if any(v in ("shift", "coherent", "full") for v in variants) else None
+        grad = self._gradient_ops() if any(v in ("shift", "coherent", "full", "nofeed") for v in variants) else None
         src = {}
         for key, gv in DIRS.items():
             dr1 = b.to_qp(b.drift(np.stack([x[0] for x in dN]), gv)).reshape(nT, -1)
@@ -523,8 +615,8 @@ class ExtrinsicNonlinear:
         keys = list(DIRS)
         out = {}
         for v in variants:
-            s1 = j1_scale if v in ("shift", "full") else 0.0
-            s2 = j2_scale if v in ("shift", "full") else 0.0
+            s1 = j1_scale if v in ("shift", "full", "nofeed") else 0.0
+            s2 = j2_scale if v in ("shift", "full", "nofeed") else 0.0
             acc1 = {o: {mm: np.zeros((nT, 3, 2), complex) for mm in (-2, -1, 0)} for o in observables}
             acc2 = {o: {mm: np.zeros((nT, 3, 2), complex) for mm in (-2, -1, 0)} for o in observables}
             accd = {mm: np.zeros((nT, 3, P, d), complex) for mm in (-2, -1, 0)}

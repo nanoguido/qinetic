@@ -2,6 +2,22 @@
 
 ## Unreleased (0.6.0)
 
+* Four-magnon scattering of Bogoliubov magnons in collinear antiferromagnets (`AntiferromagnetQuartic`): exact quartic
+  Holstein-Primakoff vertex (or Dyson-Maleev, equal on shell), Hartree-Fock (Z_c = 1 + 0.158/2S), Born rates, the grid
+  collision operator (row slices for cluster arrays); `FourMagnonChannel` and `all_channels` accept it.
+  Tutorial 47: Gamma = T^3 F(ck/T) in the square AFM, effect on kappa_xx and on the Drude/intrinsic second-order heat.
+* Extrinsic second-order heat beyond Gaussian Born: third-order (n<V^3>) skew rate in the kinetic equation
+  (`extrinsic_nonlinear`, `third=True`, `set_third_scale`), variant `'nofeed'`; tutorial 47
+  `check_extrinsic_beyond_born.py` (V^3 skew, star defects, Re Sigma, crossed-diagram estimate).
+* LSSE and nonlocal transport with microscopic lifetimes: `nonlocal_pt.bulk_from_engine` accepts tau_n(k) (array or
+  callable tau(k, E)); `spin_seebeck.rate_of_energy` / `tau_of_energy` (Matthiessen tau(E) from channel rates).
+  Tutorial 13: impurities + Gilbert + magnon-phonon + four-magnon give the LSSE peak (77 K, 1 mm) that moves up in
+  thinner films (Kikkawa et al. 2015).
+* Exciton Berry curvature at finite centre-of-mass momentum and the exciton valley Hall effect
+  (`bethe_salpeter.FiniteMomentumExcitons`, Wilson loops; Yao-Niu Eq. (1) band term; `exciton_hall_coefficient`);
+  tutorial 49.
+* Flexural phonons in three-phonon scattering: bending force constants (`flexural_blocks`, omega_ZA ~ k^2), membrane
+  cubic vertex (`membrane_bonds`, `flexural=`), reflection selection rule of Lindsay-Broido-Mingo (2010); tutorial 47.
 * **Fermions.** `[model] statistics = "fermi"` (quadratic models without pairing) and `mu`; drive `"electric"`
   (uniform field, j = sigma E) for any model with a charge named `charge`; Fermi occupations, their analytic
   derivatives and the magnetization corrections (thermal Hall) for fermions. Checked against TKNN (sigma_xy = e^2/h

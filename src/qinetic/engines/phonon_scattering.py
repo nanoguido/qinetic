@@ -45,6 +45,27 @@ CHANNELS  (rates in frequency units, hbar = k_B = 1; the convention of engines.l
   Energy conservation is a Gaussian of width sigma; the 1/sinh weights need sigma < T / 3 or so (off the shell they
   differ from the Bose factors by e^{(w_a - w_b - w_c)/2T}).
 
+FLEXURAL (OUT-OF-PLANE) PHONONS  (directions 'xyz' or 'z')
+-------------------------------
+A flat two-dimensional crystal is symmetric under the reflection z -> -z, so its force constants never couple an odd
+number of out-of-plane displacements: the harmonic modes split into in-plane (x, y) and flexural (z: ZA, ZO) modes,
+and every anharmonic process has an even number of flexural phonons (L. Lindsay, D. A. Broido and N. Mingo, PRB 82,
+115427 (2010), LBM below: the selection rule that makes ZA phonons dominate kappa of graphene).
+* Bending (flexural_blocks): the zz force constants of the lattice Laplacian squared on the square lattice,
+  k_zz = 8 kappa, -2 kappa, -kappa on the shells |R| = 1, sqrt 2, 2:  m omega_ZA^2 = kappa (4 - 2 cos k_x - 2 cos k_y)^2,
+  so omega_ZA = sqrt(kappa/m) k^2 at small k (rotational invariance: no k^2 term in omega^2; LBM; the quadratic ZA
+  branch of a membrane, Landau and Lifshitz, Theory of Elasticity, Sec. 25).
+* Anharmonic coupling (membrane_bonds): the length of a bond to second order in the displacements,
+  delta r = e.(u_j - u_i) + (u_j^z - u_i^z)^2 / 2r, in the energy (k_L/2) delta r^2 of a central spring gives the cubic
+  term (k_L / 2r) s_b (dz_b)^2: one stretching factor and two flexural factors, the lowest flexural anharmonicity of
+  a flat membrane (geometric nonlinearity).  With z_b(k, s) = z.[e_j e^{i k.R_b}/sqrt(m_j) - e_i/sqrt(m_i)] the vertex
+  of V3 = sum_b g_b s_b dz_b^2 in the normalization of the module text is
+      Psi_z(1, 2, 3) = 2 sum_b g_b [f_b(1) z_b(2) z_b(3) + z_b(1) f_b(2) z_b(3) + z_b(1) z_b(2) f_b(3)],
+  added to the stretching vertex (ThreePhononTriples(..., flexural=membrane_bonds(...))).  Processes with one or three
+  flexural phonons vanish identically (f = 0 on flexural modes, z = 0 on in-plane modes): ZA + ZA <-> LA/TA and
+  ZA + LA/TA <-> ZA are the allowed ones.  A model with z displacements only (directions 'z') has no three-phonon
+  processes at all.
+
 THERMAL CONDUCTIVITY  (thermal_conductivity; 2D, per unit area: kappa in units of k_B [omega], hbar = k_B = 1)
 --------------------
       kappa_ab = sum_l m_l (-dn0/dw)_l w_l v_la psi_lb,     C psi_b = (w / T) v_b,
@@ -288,10 +309,60 @@ def cubic_bonds(lattice, shells):
     return out
 
 
+def flexural_blocks(lattice, kappa):
+    """Bending force constants (zz blocks) of a one-site square lattice: k_zz = 8 kappa, -2 kappa, -kappa on the
+    shells 1, 2, 3 (module text), so that m omega_ZA^2 = kappa (4 - 2 cos k_x - 2 cos k_y)^2.  Returns blocks for
+    models.phonons.build_phonons (both ends of every bond, as lattice.shell lists them); add the in-plane springs."""
+    from ..models.phonons import spring_block
+    if lattice.n != 1 or abs(np.dot(lattice.a1, lattice.a2)) > 1e-12 or \
+            abs(np.linalg.norm(lattice.a1) - np.linalg.norm(lattice.a2)) > 1e-12:
+        raise NotImplementedError("flexural_blocks: one-site square lattice")
+    out = []
+    for sh, kz in ((1, 8.0 * kappa), (2, -2.0 * kappa), (3, -1.0 * kappa)):
+        for i, j, n1, n2, d in lattice.shell(sh):
+            out.append((i, j, n1, n2, spring_block(d, kZ=kz)))
+    return out
+
+
+def membrane_bonds(lattice, shells):
+    """Cubic flexural (membrane) couplings g_b = k_L / (2 r_b) of central springs k_L on neighbour shells, every
+    physical bond once: {shell: k_L} -> [(i, j, n1, n2, g)]  (V3 = sum g s dz^2 per bond; module text)."""
+    out = []
+    for i, j, n1, n2, lam in cubic_bonds(lattice, shells):
+        r = np.linalg.norm(lattice.bond_vector(i, j, n1, n2))
+        out.append((i, j, n1, n2, lam / (2.0 * r)))
+    return out
+
+
+def _bond_projection(dyn, bonds, k, e, axis):
+    """n_b . [e_j(k, s) e^{i k.R_b}/sqrt(m_j) - e_i(k, s)/sqrt(m_i)] with n_b = axis(bond vector) -> (nb, P, d)."""
+    lat, nd = dyn.lattice, dyn.nd
+    k = np.atleast_2d(k)
+    out = np.zeros((len(bonds), len(k), dyn.d), complex)
+    for ib, (i, j, n1, n2, _) in enumerate(bonds):
+        eb = axis(lat.bond_vector(i, j, n1, n2))[dyn.comp]
+        ej = np.einsum("a,pas->ps", eb, e[:, j * nd:(j + 1) * nd, :])
+        ei = np.einsum("a,pas->ps", eb, e[:, i * nd:(i + 1) * nd, :])
+        ph = np.exp(1j * k @ lat.R(n1, n2))
+        out[ib] = ej * ph[:, None] / np.sqrt(dyn.masses[j]) - ei / np.sqrt(dyn.masses[i])
+    return out
+
+
+def flexural_factors(dyn, bonds, k, e):
+    """z_b(k, s) = z . [e_j(k, s) e^{i k.R_b}/sqrt(m_j) - e_i(k, s)/sqrt(m_i)] -> (n_bonds, P, d); zero without
+    z displacements."""
+    if "z" not in dyn.directions:
+        return np.zeros((len(bonds), len(np.atleast_2d(k)), dyn.d), complex)
+    return _bond_projection(dyn, bonds, k, e, lambda d: np.array([0.0, 0.0, 1.0]))
+
+
 def bond_factors(dyn, bonds, k, e):
-    """f_b(k, s) = e_b . [e_j(k, s) e^{i k.R_b}/sqrt(m_j) - e_i(k, s)/sqrt(m_i)]  ->  (n_bonds, P, d)."""
+    """f_b(k, s) = e_b . [e_j(k, s) e^{i k.R_b}/sqrt(m_j) - e_i(k, s)/sqrt(m_i)]  ->  (n_bonds, P, d).  A model
+    with out-of-plane displacements only ('z') has f = 0 (no bond stretching to first order)."""
     if "x" not in dyn.directions or "y" not in dyn.directions:
-        raise NotImplementedError("three-phonon bond stretching needs in-plane displacements ('xy' or 'xyz')")
+        if dyn.directions == "z":
+            return np.zeros((len(bonds), len(np.atleast_2d(k)), dyn.d), complex)
+        raise NotImplementedError("three-phonon bond stretching needs both in-plane displacements ('xy' or 'xyz')")
     lat, nd = dyn.lattice, dyn.nd
     k = np.atleast_2d(k)
     out = np.zeros((len(bonds), len(k), dyn.d), complex)
@@ -306,15 +377,25 @@ def bond_factors(dyn, bonds, k, e):
     return out
 
 
-def cubic_vertex(dyn, bonds, ks, branches, conjugate=(False, False, False)):
-    """Psi = sum_b lambda_b f_b(1) f_b(2) f_b(3) for three modes (k_i, s_i) (f^* where conjugate[i])."""
+def cubic_vertex(dyn, bonds, ks, branches, conjugate=(False, False, False), flexural=None):
+    """Psi = sum_b lambda_b f_b(1) f_b(2) f_b(3) for three modes (k_i, s_i) (f^* where conjugate[i]), plus the
+    membrane vertex Psi_z of the flexural bonds (membrane_bonds; module text) when given."""
     lam = np.array([b[4] for b in bonds])
     out = lam.astype(complex)
+    fs, zs = [], []
     for kq, s, c in zip(ks, branches, conjugate):
         om, e, _ = dyn.modes(np.atleast_2d(kq))
         f = bond_factors(dyn, bonds, np.atleast_2d(kq), e)[:, 0, s]
         out = out * (np.conj(f) if c else f)
-    return complex(out.sum())
+        if flexural:
+            ff = bond_factors(dyn, flexural, np.atleast_2d(kq), e)[:, 0, s]
+            zz = flexural_factors(dyn, flexural, np.atleast_2d(kq), e)[:, 0, s]
+            fs.append(np.conj(ff) if c else ff); zs.append(np.conj(zz) if c else zz)
+    total = complex(out.sum())
+    if flexural:
+        g = np.array([b[4] for b in flexural])
+        total += complex(np.sum(2 * g * (fs[0] * zs[1] * zs[2] + zs[0] * fs[1] * zs[2] + zs[0] * zs[1] * fs[2])))
+    return total
 
 
 def _log2sinh(x):
@@ -326,10 +407,11 @@ class ThreePhononTriples:
     """Every ordered decay triple (a -> b + c) of grid_states with k_a = k_b + k_c (+ G) inside the Gaussian energy
     window, its weight A_abc (module text; frequency units) and its umklapp label.  T independent: build once."""
 
-    def __init__(self, states, dyn, bonds, sigma=None, cutoff=None):
+    def __init__(self, states, dyn, bonds, sigma=None, cutoff=None, flexural=None):
         if not hasattr(states, "N"):
             raise ValueError("three-phonon scattering needs grid_states (a Gamma-centred grid closed under k + k')")
         self.states, self.dyn, self.bonds = states, dyn, list(bonds)
+        self.flexural = list(flexural) if flexural else []
         N = states.N; Nq = N * N
         sigma = states.sigma if sigma is None else float(sigma)
         cutoff = states.cutoff if cutoff is None else float(cutoff)
@@ -337,6 +419,10 @@ class ThreePhononTriples:
         om, e, k = states.grid_omega, states.grid_e, states.grid_k
         F = bond_factors(dyn, self.bonds, k, e)                               # (nb, Nq, d)
         lam = np.array([b[4] for b in self.bonds], float)
+        if self.flexural:                                                     # membrane vertex (module text)
+            Ff = bond_factors(dyn, self.flexural, k, e)
+            Zf = flexural_factors(dyn, self.flexural, k, e)
+            gf = 2.0 * np.array([b[4] for b in self.flexural], float)
         index = -np.ones((Nq, dyn.d), int)
         index[states.ik, states.band] = np.arange(states.P)
         kf = dyn.fold(k)
@@ -347,6 +433,11 @@ class ThreePhononTriples:
         for a in range(Nq):
             c = ((i1[a] - i1) % N) * N + (i2[a] - i2) % N                  # k_c = k_a - k_b
             psi = np.einsum("b,bs,bpt,bpu->pstu", lam, F[:, a, :], np.conj(F), np.conj(F[:, c, :]))
+            if self.flexural:
+                Zb, Zc, Fb, Fc = np.conj(Zf), np.conj(Zf[:, c, :]), np.conj(Ff), np.conj(Ff[:, c, :])
+                psi = psi + np.einsum("b,bs,bpt,bpu->pstu", gf, Ff[:, a, :], Zb, Zc) \
+                    + np.einsum("b,bs,bpt,bpu->pstu", gf, Zf[:, a, :], Fb, Zc) \
+                    + np.einsum("b,bs,bpt,bpu->pstu", gf, Zf[:, a, :], Zb, Fc)
             wa, wb, wc = om[a][None, :, None, None], om[:, None, :, None], om[c][:, None, None, :]
             delta = wa - wb - wc
             mask = (np.abs(delta) < cutoff * sigma) & (index[a][None, :, None, None] >= 0) \
@@ -435,9 +526,9 @@ class ThreePhononChannel(Channel):
         return self.scale * self.triples.matrix(self.T, self.processes, symmetric=True)
 
 
-def three_phonon_channels(states, dyn, bonds, T=None, sigma=None):
-    """{'normal': ..., 'umklapp': ...} channels sharing one set of triples."""
-    tr = ThreePhononTriples(states, dyn, bonds, sigma)
+def three_phonon_channels(states, dyn, bonds, T=None, sigma=None, flexural=None):
+    """{'normal': ..., 'umklapp': ...} channels sharing one set of triples (flexural: membrane_bonds)."""
+    tr = ThreePhononTriples(states, dyn, bonds, sigma, flexural=flexural)
     return {"normal": ThreePhononChannel(tr, T, "normal", name="normal"),
             "umklapp": ThreePhononChannel(tr, T, "umklapp", name="umklapp")}
 

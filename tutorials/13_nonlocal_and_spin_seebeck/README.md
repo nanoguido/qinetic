@@ -49,27 +49,50 @@ injector accumulations, the SMR estimate and the closed 1D limits are checked in
 ## Part 2: temperature dependence
 
 ```bash
-python tutorials/13_nonlocal_and_spin_seebeck/check_temperature.py results/tutorial_13      # ~5 min
+python tutorials/13_nonlocal_and_spin_seebeck/check_temperature.py results/tutorial_13      # ~30 min on 12 cores
 ```
 
-The engine's magnon conductivity σ_m(T), spin Seebeck coefficient and relaxation length λ_m(T) (Gilbert damping
-α_G = 10⁻³), and the LSSE signal of three films, 3–300 K, constant τ.
+First with a constant τ (top row): the engine's σ_m(T), the LSSE of three films with λ_m = 9.4 µm, and λ_m(T)
+from Gilbert damping. Then with **microscopic lifetimes τ(E, T)** (bottom row): four scattering channels of the
+same magnons (`engines.lifetimes`, `engines.channels`), summed with Matthiessen's rule and put inside the Drude sums
+(`bulk_from_engine(g, T, tau)` with `tau(k, E)`):
 
-![Magnon conductivity against temperature; LSSE coefficient of three films; magnon relaxation length against the YIG values](../../docs/images/tutorial_13_temperature.png)
+| channel | what sets it |
+|---|---|
+| site impurities (Born) | n = 0.06 per cell, V₀ = 10 meV: the one fitted number (it places the peak) |
+| Gilbert damping | 2αE, α = 10⁻³ |
+| magnon–phonon | exchange striction dJ/dr = 0.2 meV/a, square-lattice phonons (LA up to 12 meV) in equilibrium |
+| four-magnon | Born, Dyson vertex of the same ferromagnet (normal processes) |
+
+```python
+from qinetic.experiments import nonlocal_pt as NL, spin_seebeck as SS
+fs = [SS.rate_of_energy(states.E, channel.rates(states)) for channel in channels]   # Gamma_c(E) on a coarse grid
+b = NL.bulk_from_engine(g, T, SS.tau_of_energy(fs, energy_unit), alpha_G=1e-3, **units)   # tau(k, E) inside
+```
+
+![Magnon conductivity, LSSE and relaxation length against temperature; channel rates; LSSE with microscopic τ(T)](../../docs/images/tutorial_13_temperature.png)
 
 | quantity (`check_temperature.py`) | Qinetic | reference |
 |---|---|---|
 | ζT/σ at 0.5, 1, 2 K | to 0.04, 0.1, 0.3 % | 2D parabolic band: [2T Li₂(z) − Δ ln(1−z)] / [−ln(1−z)], z = e^{−Δ/T} |
-| σ_m(5 K)/σ_m(300 K) | 0.007 | 0.14 measured (YIG, Cornelissen et al. 2016) |
-| σ_SSE(T), fixed λ_m | rises monotonically | rises at low T (Kikkawa et al. 2015) |
-| λ_m(T) from damping | nearly flat | 9.6 µm (293 K), 5.5 µm (30 K) |
+| impurity rate, 2–8 meV magnons | 1.099 meV | 2πnV₀²ρ(E), exact square-lattice DOS: 1.096 meV |
+| magnon–phonon rate, 300 K / 150 K (1–4 meV magnons) | 2.07 | 2 (classical phonons) |
+| **thick film (1 mm): LSSE peak** | **77 K**, then down to 0.65 of the peak at 300 K | ~75 K (Kikkawa et al. 2015) |
+| peak vs thickness: 1 mm, 50, 5, 0.5 µm | 77, 78, 113, 119 K | moves up in thinner films (Kikkawa et al. 2015, Fig. 7) |
+| σ_m(5 K)/σ_m(300 K) | 0.010 (constant τ: 0.007) | 0.14 measured (YIG, Cornelissen et al. 2016) |
+| λ_m(T), microscopic | 9.4 µm (300 K) → 12.3 µm (10–20 K) | 9.6 µm (293 K), 5.5 µm (30 K) |
 
-**Qualitative comparison.** The low-temperature rise of both signals, set by the thermal magnon population, agrees
-with the experiments. Two features do not, for a known reason: the measured LSSE of Pt/YIG peaks (about 75 K in a
-1 mm slab, at higher T in thinner films) and falls towards 300 K (Kikkawa et al., PRB **92**, 064413 (2015)), and
-σ_m of YIG falls much less on cooling than here. Both need a temperature-dependent lifetime (magnon–phonon and
-magnon–magnon scattering grow with T); this tutorial uses a constant τ. Swap in τ(T) from tutorial 47 to see the
-peak.
+**How the peak arises.** At low T the impurity rate dominates, τ is constant and the signal grows with the thermal
+magnon population. Magnon–phonon and four-magnon scattering grow with T and overtake the impurities near 100 K:
+τ falls and the signal falls with it. In a thin film the signal is limited by d/λ_m instead (σ_SSE ∝ d²/λ_m² for
+d ≪ λ_m), which does not depend on τ, so the peak moves to higher T. This is the explanation of Kikkawa et al.
+(2015).
+
+**What does not match.** σ_m of YIG falls much less on cooling than here, and the measured λ_m decreases on cooling
+while ours increases slightly. Both point to physics missing from this 2D stand-in: the 3D density of states, the
+subthermal magnons that dominate the measured transport, and the true magnon-number relaxation. Gilbert damping
+(α = 10⁻³) alone gives λ_m ≈ 0.05 µm; the measured 9.4 µm needs a number relaxation 4·10⁴ times weaker. That
+strength is fixed by λ_m(300 K) = 9.4 µm; only its temperature dependence is microscopic.
 
 ## Try next
 

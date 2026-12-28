@@ -49,6 +49,43 @@ diagonalized by the paraunitary T(k) of Colpa [Physica A 93, 327 (1978)]: Psi = 
                 = (9 pi J/4) <Gamma-tilde_1^2 delta(omega_k - omega_q - omega_k-q)>_BZ                       [CZ (55)]
    The delta function is integrated with the linear triangle method (exact for piecewise-linear energies).
    -> TriangularAFM.
+
+4. FOUR-MAGNON SCATTERING IN COLLINEAR ANTIFERROMAGNETS (Bogoliubov magnons)
+   Collinear magnet (sigma_i = +-1),  H = sum_b [J_b S_i.S_j + D_b z.(S_i x S_j)] + sum_i [K_i (S^z_i)^2 - B_i S^z_i]
+   (Heisenberg, out-of-plane DMI such as the Kane-Mele NNN term of the Neel honeycomb AFM, single-ion anisotropy,
+   field).  Holstein-Primakoff to order 1/S in the local frame of every site (a down spin rotated by pi about x):
+        S^z = sigma (S - n),  S^+ = sqrt(2S) (1 - n/4S) c (up) or sqrt(2S) c^dag (1 - n/4S) (down),
+   so that, with W = (J + iD)/2,  J S_i.S_j + D z.(S_i x S_j) = J S^z_i S^z_j + W S^+_i S^-_j + W* S^-_i S^+_j gives
+        parallel bond     :  J n_i n_j - (W_s/2) [c^dag_j c^dag_i c_i c_i + c^dag_j c^dag_j c_j c_i] + h.c.
+        antiparallel bond : -J n_i n_j - (W/2) [c^dag_i c_i c_i c_j + c^dag_j c_i c_j c_j] + h.c.     (i up, j down)
+   (W_s = W for up, W* for down spins) and K (S^z)^2 = K (S - n)^2 the exact quartic term K c^dag c^dag c c; the
+   quadratic part is that of models.spins.collinear (quantum_anisotropy: -K(2S - 1) n).  Harris, Kumar, Halperin and
+   Hohenberg, PRB 3, 961 (1971) [HKHH], Sec. II (Dyson-Maleev form, equal on shell); Rastelli, "Statistical Mechanics
+   of Magnetic Excitations" (World Scientific, 2013), Ch. 7; Chernyshev and Zhitomirsky, RMP 85, 219 (2013).
+   Every term conserves S^z: in the reduced basis psi_k = (a_k [up sites], b^dag_-k [down sites]) it has two psi and two
+   psi^dag.  psi_k = T(k) phi_k with the para-unitary T of K = eta h(k) (Colpa): particle columns annihilate the
+   alpha magnons (S^z = -1) at k, hole columns create the beta magnons (S^z = +1) at -k.  The tree-level amplitude
+        <out| H_4 |in> = M / N,
+   M = sum over the terms and over the assignments of their operators to the external legs, a leg of band b at
+   momentum p contributing  t_b(p) e^{+i p.r} (alpha in, through psi), t_b(p)^* e^{-i p.r} (alpha out, psi^dag),
+   t_b(-p)^* e^{+i p.r} (beta in, psi^dag), t_b(-p) e^{-i p.r} (beta out, psi), r the cell of the operator.  The
+   vertex functions of HKHH (alpha alpha -> alpha alpha, alpha beta -> alpha beta, and the number-changing alpha ->
+   alpha alpha beta, alpha alpha beta -> alpha) all follow from this one rule.  Holstein-Primakoff (Hermitian, the
+   default) and Dyson-Maleev (vertex="dyson", HKHH's form) differ off shell and give the same on-shell M.  Goldstone
+   decoupling: every Bogoliubov amplitude diverges as k^-1/2, yet for the gapless Heisenberg AFM the on-shell M stays
+   finite when all momenta go to zero (two of the four powers k^-1/2 cancel), as for M = A / sqrt(16 w1 w2 w3 w4) with
+   the O(3) sigma-model amplitude A ~ k^2 (S. Weinberg, PRL 17, 616 (1966); HKHH Sec. II).
+   Born (golden-rule) relaxation rate of the occupation of mode 1 = (b, k), the other modes in equilibrium:
+        2-2 (1 + 2 -> 3 + 4): 1/tau = (pi/N^2) sum_{2,3} |M|^2 delta(E1 + E2 - E3 - E4) [n2(1+n3)(1+n4) - (1+n2)n3 n4]
+        1-3 (1 -> 2 + 3 + 4): 1/tau = (pi/3N^2) sum_{2,3} |M|^2 delta(E1 - E2 - E3 - E4) [(1+n2)(1+n3)(1+n4) - n2n3n4]
+        3-1 (1 + 2 + 3 -> 4): 1/tau = (pi/N^2) sum_{2,3} |M|^2 delta(E1 + E2 + E3 - E4) [n2n3(1+n4) - (1+n2)(1+n3)n4]
+   (sums over the bands allowed by S^z and over the momenta, mode 4 fixed by momentum conservation; the factors 1/2,
+   1/6, 1/2 undo the ordered sums over identical final or initial pairs).  For a one-site ferromagnet the 2-2 rate is
+   that of FerromagnetQuartic (M = 4V).  Bayrakci et al., PRL 111, 017204 (2013): two-in/two-out dominates, the
+   one-in/three-out process is negligible, Gamma_k ~ k in 2D at fixed T.
+   Hartree-Fock: the Wick decoupling of the same quartic terms, self-consistent (= CollinearHeisenberg for pure
+   Heisenberg models; Oguchi's Z_c = 1 + 0.157947/2S of the square lattice).
+   -> AntiferromagnetQuartic, AFMHFResult.
 """
 from dataclasses import dataclass, field
 from math import pi, sqrt
@@ -527,6 +564,640 @@ class TriangularAFM:
         return float(self.eps(np.asarray(k, float)) - np.min(self.eps(q) + self.eps(np.asarray(k, float) - q)))
 
 
+# ====================================================================================== 4. collinear AFM, quartic
+def _hp_transverse(i, R, sigma, S, kind="hp"):
+    """(S^+, S^-) / sqrt(2S) of site i in cell R (global frame) to order 1/S, as lists of (coefficient, operators); an
+    operator is (site, R, dag) of the local boson c_i (a down spin is rotated by pi about x: S^z = -(S - n), the global
+    S^+ is the local S^-).  kind hp: Holstein-Primakoff, S^+_loc = (1 - n/4S) c, S^-_loc = c^dag (1 - n/4S);
+    dyson: Dyson-Maleev, S^+_loc = (1 - n/2S) c, S^-_loc = c^dag (HKHH Eq. (2.3); not Hermitian)."""
+    c, cd = (i, R, False), (i, R, True)
+    if kind == "dyson":
+        lower = [(1.0, (c,)), (-1.0 / (2 * S), (cd, c, c))]
+        upper = [(1.0, (cd,))]
+    else:
+        lower = [(1.0, (c,)), (-1.0 / (4 * S), (cd, c, c))]          # sqrt(1 - n/2S) c      -> (1 - n/4S) c
+        upper = [(1.0, (cd,)), (-1.0 / (4 * S), (cd, cd, c))]        # c^dag sqrt(1 - n/2S)  -> c^dag (1 - n/4S)
+    return (lower, upper) if sigma > 0 else (upper, lower)
+
+
+def _mul(A, B):
+    return [(a * b, oa + ob) for a, oa in A for b, ob in B]
+
+
+_PAIRINGS = (((0, 1), (2, 3)), ((0, 2), (1, 3)), ((0, 3), (1, 2)))
+
+# process: (sign of k2, sign of k3 in k4 = k1 + s2 k2 + s3 k3, (leg 2, 3, 4 outgoing?), prefactor of the rate)
+_PROCESSES = {"2-2": (1, -1, (False, True, True), pi),
+              "1-3": (-1, -1, (True, True, True), pi / 3),
+              "3-1": (1, 1, (False, False, True), pi)}
+
+_POOL = {}                                   # context of the worker processes (fork)
+
+
+def _pool_rate(job):
+    m, T, kw = _POOL["rate"]
+    k, band = job
+    return m.relaxation_rate(k, band, T, **kw)
+
+
+def _pool_rows(ls):
+    m, args = _POOL["rows"]
+    return ls, m._rows(ls, *args)
+
+
+def _run_pool(name, ctx, func, jobs, workers):
+    if workers is None or workers <= 1 or len(jobs) < 2:
+        _POOL[name] = ctx
+        try:
+            return [func(j) for j in jobs]
+        finally:
+            _POOL.pop(name, None)
+    import multiprocessing as mp
+    _POOL[name] = ctx
+    try:
+        with mp.get_context("fork").Pool(int(workers)) as pool:
+            return pool.map(func, jobs, chunksize=1)
+    finally:
+        _POOL.pop(name, None)
+
+
+class AntiferromagnetQuartic:
+    """Two-dimensional collinear magnet (every site up or down along z) with the quartic Holstein-Primakoff interaction
+    in the reduced Bogoliubov basis (module text, section 4).  Built for Neel antiferromagnets (alpha and beta
+    magnons); a ferromagnet (all sites up) is a limit, where the 2-2 rate equals FerromagnetQuartic's.
+        a      : lattice vectors (rows)
+        sigma  : +1 / -1 per site
+        S      : spin length
+        bonds  : [(i, j, (n1, n2), J, D)], each a term J S_i.S_j + D z.(S_i x S_j) (site j in the cell n1 a1 + n2 a2);
+                 a physical bond may be given once, or from both ends with half the values (as the input files)
+        K, B   : single-ion K (S^z)^2 and field -B S^z (numbers or one value per site)
+        quantum_anisotropy : quadratic part of K (S - n)^2: -K(2S - 1) n (True, exact; models.spins.collinear's
+                 default) or -2KS n (False); the quartic part is K c^dag c^dag c c
+        positions : site positions (only for quadratic_model)
+        vertex : 'hp' (Holstein-Primakoff, Hermitian; default) or 'dyson' (Dyson-Maleev, HKHH): the quartic terms of
+                 the scattering vertex (equal on shell); Hartree-Fock always uses the Hermitian HP terms
+    Methods: bloch / modes (LSWT), amplitude (four-magnon vertex M), relaxation_rate (Born), process_matrix (grid
+    collision operator), hartree_fock (1/S renormalization), quadratic_model (for QKTGrid, grid_states)."""
+
+    def __init__(self, a, sigma, S, bonds, K=0.0, B=0.0, quantum_anisotropy=True, positions=None,
+                 name="collinear antiferromagnet", vertex="hp"):
+        self.a = np.atleast_2d(np.asarray(a, float))
+        if self.a.shape != (2, 2):
+            raise ValueError("AntiferromagnetQuartic: two-dimensional lattices (a: 2 x 2)")
+        self.b = 2 * pi * np.linalg.inv(self.a).T
+        self.bz_area = abs(np.linalg.det(self.b))
+        self.cell_area = abs(np.linalg.det(self.a))
+        self.sigma = np.asarray(sigma, int)
+        if not np.all(np.isin(self.sigma, (-1, 1))):
+            raise ValueError("sigma: +1 or -1 per site")
+        self.n = len(self.sigma)
+        self.eta = self.sigma.astype(float)
+        self.n_plus = int(np.sum(self.sigma > 0))
+        # quasiparticle S^z of every band (colpa order: particle columns first): alpha -1, beta +1
+        self.spin = np.where(np.arange(self.n) < self.n_plus, -1, 1)
+        self.S = float(S)
+        self.bonds = [(int(i), int(j), (int(R[0]), int(R[1])), float(J), float(D)) for i, j, R, J, D in bonds]
+        self.K = np.broadcast_to(np.asarray(K, float), (self.n,)).copy()
+        self.B = np.broadcast_to(np.asarray(B, float), (self.n,)).copy()
+        self.quantum_anisotropy = bool(quantum_anisotropy)
+        self.positions = np.zeros((self.n, 2)) if positions is None else np.asarray(positions, float)
+        self.name = name
+        self._fast = self.n == 2 and tuple(self.sigma) == (1, -1)
+        if vertex not in ("dyson", "hp"):
+            raise ValueError("vertex: 'dyson' (Dyson-Maleev) or 'hp' (Holstein-Primakoff)")
+        self.vertex = vertex
+        self._expand()
+
+    # ---------------------------------------------------------------- constructors
+    @classmethod
+    def from_config(cls, cfg, vertex="hp"):
+        """From an input-file dictionary (collinear [lattice] spins, [[interaction]] heisenberg / dmi, [anisotropy] K,
+        [field] Bz): the same bonds and DMI orientations as inputs.config.model_from_config."""
+        from ..inputs import config as C
+        model = C.model_from_config(cfg)
+        eta = np.asarray(model.species.metric, float)
+        eta = np.diag(eta) if eta.ndim == 2 else eta
+        if model.bdg or not np.allclose(np.abs(eta), 1):
+            raise ValueError("AntiferromagnetQuartic.from_config: a collinear model (reduced basis) is needed")
+        lat = model.lattice
+        m = cfg.get("model", {})
+        bonds = []
+        for k, it in enumerate(cfg.get("interaction", []), 1):
+            kind = it["type"]
+            val = float(it["J"] if kind == "heisenberg" else it["D"])
+            for i, j, n1, n2, nu in C._bonds(lat, it, k):          # ordered bonds from both ends: weight 1/2
+                J, D = (0.5 * val, 0.0) if kind == "heisenberg" else (0.0, 0.5 * val * nu)
+                bonds.append((i, j, (n1, n2), J, D))
+        K = cfg.get("anisotropy", {}).get("K", 0.0)
+        B = cfg.get("field", {}).get("Bz", 0.0)
+        return cls(np.array([lat.a1, lat.a2]), np.round(eta).astype(int), float(m.get("S", 1.0)), bonds, K, B,
+                   bool(m.get("quantum_anisotropy", True)), positions=lat.sites, name=m.get("name", "model"),
+                   vertex=vertex)
+
+    @classmethod
+    def honeycomb(cls, S=1.0, J=1.0, D2=0.3, K=-0.1, B=0.0, vertex="hp"):
+        """Neel antiferromagnet on the honeycomb lattice of examples/afm_honeycomb.toml (Saez, Qaiumzadeh and Troncoso):
+        J1, Kane-Mele NNN DMI D2, single-ion K (S^z)^2, field Bz; nearest-neighbour distance 1."""
+        cfg = {"model": {"name": "Neel AFM, honeycomb", "S": S, "quantum_anisotropy": True},
+               "lattice": {"a1": [sqrt(3), 0.0], "a2": [sqrt(3) / 2, 1.5], "sites": [[0.0, 0.0], [0.0, -1.0]],
+                           "names": ["A", "B"], "spins": [1, -1]},
+               "interaction": [{"type": "heisenberg", "J": J, "shell": 1}]
+               + ([{"type": "dmi", "D": D2, "shell": 2}] if D2 else []),
+               "anisotropy": {"K": K}, "field": {"Bz": B}}
+        return cls.from_config(cfg, vertex)
+
+    @classmethod
+    def square(cls, S=0.5, J=1.0, K=0.0, B=0.0, vertex="hp"):
+        """Neel antiferromagnet on the square lattice (lattice constant 1), magnetic cell a1 = (1, 1), a2 = (1, -1),
+        A at (0, 0) up, B at (1, 0) down (as square_afm)."""
+        bonds = [(0, 1, R, J, 0.0) for R in ((0, 0), (-1, 0), (0, -1), (-1, -1))]
+        return cls([[1.0, 1.0], [1.0, -1.0]], [1, -1], S, bonds, K, B, positions=[[0.0, 0.0], [1.0, 0.0]],
+                   name="square-lattice Neel AFM", vertex=vertex)
+
+    # ---------------------------------------------------------------- Holstein-Primakoff expansion
+    def _terms(self, kind):
+        """(classical constant, quadratic, quartic terms) in psi operators, Holstein-Primakoff (kind "hp") or
+        Dyson-Maleev ("dyson"; same constant and quadratic part)."""
+        S, sg = self.S, self.sigma
+        terms = {0: [], 2: [], 4: []}
+        o = (0, 0)
+
+        def add(c, ops):
+            if c != 0 and len(ops) in terms:                  # order S^-1 kept; six-boson terms dropped
+                terms[len(ops)].append((c, tuple(ops)))
+        for i, j, R, J, D in self.bonds:
+            Pi, Mi = _hp_transverse(i, o, sg[i], S, kind)
+            Pj, Mj = _hp_transverse(j, R, sg[j], S, kind)
+            W = 0.5 * (J + 1j * D)
+            for c, ops in _mul(Pi, Mj):                       # W S^+_i S^-_j
+                add(2 * S * W * c, ops)
+            for c, ops in _mul(Mi, Pj):                       # W* S^-_i S^+_j
+                add(2 * S * np.conj(W) * c, ops)
+            zz = J * sg[i] * sg[j]                             # J sigma_i sigma_j (S - n_i)(S - n_j)
+            ni, nj = ((i, o, True), (i, o, False)), ((j, R, True), (j, R, False))
+            add(zz * S * S, ()); add(-zz * S, ni); add(-zz * S, nj); add(zz, ni + nj)
+        for i in range(self.n):
+            c, cd = (i, o, False), (i, o, True)
+            Ki, Bi = self.K[i], self.B[i]
+            add(Ki * S * S, ())
+            add(-Ki * (2 * S - 1) if self.quantum_anisotropy else -2 * Ki * S, (cd, c))
+            add(Ki, (cd, cd, c, c))
+            add(-Bi * sg[i] * S, ()); add(Bi * sg[i], (cd, c))
+        psi = lambda op: (op[0], op[1], bool(op[2]) ^ bool(sg[op[0]] < 0))
+        return (float(np.real(sum(c for c, _ in terms[0]))), [(c, tuple(psi(x) for x in ops)) for c, ops in terms[2]],
+                [(c, tuple(psi(x) for x in ops)) for c, ops in terms[4]])
+
+    def _expand(self):
+        # Holstein-Primakoff (Hermitian): classical energy per cell, LSWT and the quartic terms of Hartree-Fock
+        self.const, self.quad_psi, self.quart_psi = self._terms("hp")
+        self.hop0 = {}
+        for c, (o1, o2) in self.quad_psi:
+            self._add_quad(self.hop0, c, o1, o2)
+        vq = self.quart_psi if self.vertex == "hp" else self._terms("dyson")[2]
+        # vertex tables: slots (site, cell) and the terms psi_x1 psi_x2 psi^dag_y1 psi^dag_y2 (order irrelevant at
+        # tree level), merged
+        slots, merged = {}, {}
+        sl = lambda op: slots.setdefault((op[0], op[1]), len(slots))
+        for c, ops in vq:
+            x = sorted(sl(op) for op in ops if not op[2])
+            y = sorted(sl(op) for op in ops if op[2])
+            if len(x) != 2:
+                raise ValueError("a quartic term does not conserve S^z")
+            key = (x[0], x[1], y[0], y[1])
+            merged[key] = merged.get(key, 0.0) + c
+        keys = [kk for kk, v in merged.items() if abs(v) > 1e-14]
+        self._tx = np.array(keys, int).reshape(-1, 4)
+        self._tg = np.array([merged[kk] for kk in keys], complex)
+        inv = sorted(slots, key=slots.get)
+        self._slot_site = np.array([s for s, _ in inv], int)
+        self._slot_r = np.array([R[0] * self.a[0] + R[1] * self.a[1] for _, R in inv], float).reshape(-1, 2)
+
+    def _add_quad(self, hop, c, o1, o2):
+        """c o1 o2 (psi operators (site, cell, dag)) into H_2 = sum_k psi^dag_k h(k) psi_k (the c-number of the
+        reordering psi_x psi^dag_y = psi^dag_y psi_x + delta eta_x is dropped)."""
+        (s1, R1, d1), (s2, R2, d2) = o1, o2
+        if d1 and not d2:
+            key, a, b = (R2[0] - R1[0], R2[1] - R1[1]), s1, s2
+        elif d2 and not d1:
+            key, a, b = (R1[0] - R2[0], R1[1] - R2[1]), s2, s1
+        else:
+            raise ValueError("a quadratic term does not conserve S^z")
+        if key not in hop:
+            hop[key] = np.zeros((self.n, self.n), complex)
+        hop[key][a, b] += c
+
+    # ---------------------------------------------------------------- LSWT
+    def bloch(self, k, hop=None):
+        """Reduced Bloch matrix h(k) (..., n, n), H_2 = sum_k psi^dag_k h(k) psi_k (periodic gauge, cell phases)."""
+        hop = self.hop0 if hop is None else hop
+        k = np.asarray(k, float)
+        out = np.zeros(k.shape[:-1] + (self.n, self.n), complex)
+        for R, M in hop.items():
+            r = R[0] * self.a[0] + R[1] * self.a[1]
+            out = out + np.exp(1j * (k @ r))[..., None, None] * M
+        return out
+
+    def _diag(self, h):
+        """Para-unitary columns t (t^dag eta t = +-1) of K = eta h in colpa order (particle columns L > 0 by decreasing
+        L, then the hole columns): (L, t).  Closed form for one up and one down site."""
+        if self._fast:
+            a, c, b = np.real(h[..., 0, 0]), np.real(h[..., 1, 1]), h[..., 0, 1]
+            s, d = 0.5 * (a + c), 0.5 * (a - c)
+            w = np.sqrt(np.maximum(s * s - np.abs(b) ** 2, 1e-300))
+            u = np.sqrt(0.5 * (s / w + 1))
+            t = np.empty(h.shape, complex)
+            t[..., 0, 0], t[..., 1, 0] = u, -np.conj(b) * u / (s + w)        # alpha: (u, v)
+            t[..., 0, 1], t[..., 1, 1] = -b * u / (s + w), u                  # beta:  (x, y), |x|^2 - |y|^2 = -1
+            return np.stack([d + w, d - w], -1), t
+        scale = 1.0 + float(np.max(np.abs(h)))
+        L, T, _ = colpa_grid(h + 1e-13 * scale * np.eye(self.n), self.eta)
+        return L, T * np.sqrt(np.abs(L))[..., None, :]
+
+    def modes(self, p, hop=None):
+        """Energies E (..., n) and columns t (..., n_sites, n) of the physical modes at momentum p: alpha bands
+        (b < n_plus) the particle columns at p, beta bands the hole columns at -p (E = -L(-p))."""
+        p = np.asarray(p, float)
+        Lp, tp = self._diag(self.bloch(p, hop))
+        if self.n_plus == self.n:
+            return Lp, tp
+        Lm, tm = self._diag(self.bloch(-p, hop))
+        npl = self.n_plus
+        return (np.concatenate([Lp[..., :npl], -Lm[..., npl:]], -1),
+                np.concatenate([tp[..., :npl], tm[..., npl:]], -1))
+
+    def energies(self, p, hop=None):
+        return self.modes(p, hop)[0]
+
+    def quadratic_model(self, name=None):
+        """QuadraticModel of the LSWT part (reduced basis, metric diag(sigma)) for QKTGrid and lifetimes.grid_states;
+        equal to models.spins.collinear.build_model of the same spin model."""
+        from ..models.lattice import Lattice
+        from ..models.model import QuadraticModel, Species
+        lat = Lattice(self.a[0], self.a[1], self.positions)
+        eta = np.diag(self.eta)
+        sp = Species(statistics="bose", metric=eta, charges={"spin": -eta}, nambu=1.0)
+        return QuadraticModel(lattice=lat, hoppings={R: M.copy() for R, M in self.hop0.items()},
+                              positions=self.positions.copy(), species=sp, name=name or self.name, bdg=False)
+
+    def bz_patch(self, n):
+        """The reciprocal cell centred at Gamma (n x n cells; midpoints avoid Gamma for even n)."""
+        return Patch(-0.5 * (self.b[0] + self.b[1]), self.b[0].copy(), self.b[1].copy(), int(n))
+
+    # ---------------------------------------------------------------- the four-magnon vertex
+    def _leg(self, t_b, p, band, out):
+        """(F, psi): F[..., slot] the factor of every operator slot for a leg (module text), psi = True when the leg
+        is taken by a psi (alpha in, beta out), False by a psi^dag."""
+        particle = band < self.n_plus
+        conj = particle == bool(out)
+        c = np.conj(t_b) if conj else t_b
+        sgn = -1.0 if out else 1.0
+        F = c[..., self._slot_site] * np.exp(1j * sgn * (np.asarray(p, float) @ self._slot_r.T))
+        return F, not conj
+
+    def _amplitude(self, legs):
+        A = [F for F, ps in legs if ps]
+        Cd = [F for F, ps in legs if not ps]
+        if len(A) != 2:
+            raise ValueError("the process does not conserve S^z (two legs through psi, two through psi^dag)")
+        x1, x2, y1, y2 = self._tx.T
+        (FA, FB), (FC, FD) = A, Cd
+        left = FA[..., x1] * FB[..., x2] + FA[..., x2] * FB[..., x1]
+        right = FC[..., y1] * FD[..., y2] + FC[..., y2] * FD[..., y1]
+        return (left * right) @ self._tg
+
+    def amplitude(self, ins, outs, hop=None):
+        """Four-magnon amplitude M, <out| H_4 |in> = M / N: ins and outs lists of (band, k) (four legs in all; k
+        (..., 2) broadcast; momentum conservation mod G is the caller's).  Example: alpha alpha -> alpha alpha,
+        amplitude([(0, k1), (0, k2)], [(0, k3), (0, k4)]); alpha beta -> alpha beta with band 1 = beta."""
+        legs = []
+        for lst, out in ((ins, False), (outs, True)):
+            for band, k in lst:
+                _, t = self.modes(k, hop)
+                legs.append(self._leg(t[..., :, band], k, band, out))
+        return self._amplitude(legs)
+
+    def combos(self, process, band):
+        """Band triples (b2, b3, b4) allowed by S^z for mode 1 of band `band` in a process '2-2', '1-3' or '3-1'."""
+        s2, s3, outs, _ = _PROCESSES[process]
+        out = []
+        for b2 in range(self.n):
+            for b3 in range(self.n):
+                for b4 in range(self.n):
+                    sp = self.spin[[band, b2, b3, b4]]
+                    tot = sp[0] + sum(-x if o else x for x, o in zip(sp[1:], outs))
+                    if tot == 0:
+                        out.append((b2, b3, b4))
+        return out
+
+    # ---------------------------------------------------------------- Born relaxation rate
+    def relaxation_rate(self, k, band, T, processes=("2-2", "1-3", "3-1"), q_patch=None, kp_patch=None, n_q=24,
+                        n_kp=64, chunk=8, goldstone_cut=1e-6, by_process=False, scale=1.0, bracket="detailed"):
+        """Born relaxation rate 1/tau of the occupation of mode (band, k) (module text): midpoint rule over k2 in
+        q_patch, linear triangle method for the energy delta over k3 in kp_patch (default: the whole reciprocal cell,
+        n_q and n_kp cells per side; for low temperatures give patches around the thermal magnons).  The vertex is
+        evaluated only on the triangles that the energy shell crosses.  Modes below goldstone_cut (Goldstone points of
+        a gapless magnet, a set of measure zero) are left out.  by_process: {'2-2': .., '1-3': .., '3-1': ..}.
+        bracket: the statistical factor at the mesh points, 'detailed' (default) prod_in n prod_out (1 + n)
+        (1 - e^{-E1/T}), or 'difference' (the forms of the module text); equal on shell, but only the first is
+        positive off shell, which the linear interpolation of the triangle method needs near Goldstone modes
+        (n ~ T/E)."""
+        k = np.asarray(k, float)
+        qP = q_patch or self.bz_patch(n_q)
+        kP = kp_patch or self.bz_patch(n_kp)
+        E1, t1 = self.modes(k)
+        E1 = float(E1[band])
+        F1 = self._leg(t1[:, band], k, band, False)
+        Q, wq = qP.centers()
+        V = kP.vertices()
+        cell = kP.area() / kP.n ** 2
+        E3a, t3a = self.modes(V)
+        n3a = bose(np.maximum(E3a, 1e-300), T)
+        res = {}
+        for proc in processes:
+            s2, s3, outs, pref = _PROCESSES[proc]
+            combos = self.combos(proc, band)
+            tot = 0.0
+            for s in range(0, len(Q), chunk):
+                q = Q[s:s + chunk]
+                E2a, t2a = self.modes(q)
+                n2a = bose(np.maximum(E2a, 1e-300), T)
+                k4 = k + s2 * q[:, None, None, :] + s3 * V[None]
+                E4a, t4a = self.modes(k4)
+                n4a = bose(np.maximum(E4a, 1e-300), T)
+                for b2, b3, b4 in combos:
+                    E2 = np.broadcast_to(E2a[:, b2][:, None, None], E4a.shape[:-1])
+                    E3 = np.broadcast_to(E3a[..., b3][None], E4a.shape[:-1])
+                    E4 = E4a[..., b4]
+                    sg = [-1.0 if o else 1.0 for o in outs]
+                    f = E1 + sg[0] * E2 + sg[1] * E3 + sg[2] * E4
+                    gold = (E2 < goldstone_cut) | (E3 < goldstone_cut) | (E4 < goldstone_cut)
+                    c00, c10, c01, c11 = f[:, :-1, :-1], f[:, 1:, :-1], f[:, :-1, 1:], f[:, 1:, 1:]
+                    fmin = np.minimum(np.minimum(c00, c10), np.minimum(c01, c11))
+                    fmax = np.maximum(np.maximum(c00, c10), np.maximum(c01, c11))
+                    cr = (fmin < 0) & (fmax >= 0)
+                    vm = np.zeros(f.shape, bool)
+                    vm[:, :-1, :-1] |= cr; vm[:, 1:, :-1] |= cr; vm[:, :-1, 1:] |= cr; vm[:, 1:, 1:] |= cr
+                    vm &= ~gold
+                    g = np.zeros(f.shape)
+                    iq, i1, i2 = np.nonzero(vm)
+                    if len(iq):
+                        F2 = self._leg(t2a[iq, :, b2], q[iq], b2, outs[0])
+                        F3 = self._leg(t3a[i1, i2, :, b3], V[i1, i2], b3, outs[1])
+                        F4 = self._leg(t4a[iq, i1, i2, :, b4], k4[iq, i1, i2], b4, outs[2])
+                        M = self._amplitude([F1, F2, F3, F4])
+                        nn = [n2a[iq, b2], n3a[i1, i2, b3], n4a[iq, i1, i2, b4]]
+                        nin = [x for x, o in zip(nn, outs) if not o]
+                        nout = [x for x, o in zip(nn, outs) if o]
+                        fwd = np.prod(nin, 0) * np.prod([1 + x for x in nout], 0)
+                        if bracket == "difference":
+                            br = fwd - np.prod([1 + x for x in nin], 0) * np.prod(nout, 0)
+                        else:                     # equal on shell, positive everywhere (detailed balance)
+                            br = fwd * -np.expm1(-E1 / T)
+                        g[iq, i1, i2] = np.abs(M) ** 2 * br
+                    tot += float(np.sum(delta_integral(f, g, cell))) * wq
+            res[proc] = scale * pref * tot / self.bz_area ** 2
+        return res if by_process else float(sum(res.values()))
+
+    def rates(self, ks, bands, T, workers=None, **kw):
+        """relaxation_rate of many modes (ks (P, 2), bands (P,)), in parallel over `workers` processes (fork)."""
+        jobs = [(np.asarray(k, float), int(b)) for k, b in zip(ks, bands)]
+        return np.array(_run_pool("rate", (self, T, kw), _pool_rate, jobs, workers))
+
+    def point_group(self, tol=1e-9, n_test=6):
+        """Rotations R (multiples of 60 and 90 degrees) that leave every band energy and |M|^2 of random 2-2
+        processes invariant: then 1/tau(b, R k) = 1/tau(b, k)."""
+        rng = np.random.default_rng(2024)
+        q = rng.uniform(-3.0, 3.0, (16, 2))
+        E0 = self.energies(q)
+        k1, k2, k3 = (rng.uniform(-3.0, 3.0, (n_test, 2)) for _ in range(3))
+        k4 = k1 + k2 - k3
+        ops = []
+        for nrot in (4, 6):
+            for j in range(nrot):
+                c, s = np.cos(2 * pi * j / nrot), np.sin(2 * pi * j / nrot)
+                R = np.array([[c, -s], [s, c]])
+                if any(np.allclose(R, R0) for R0 in ops):
+                    continue
+                if not np.allclose(self.energies(q @ R.T), E0, atol=tol * (1 + np.max(np.abs(E0)))):
+                    continue
+                good = True
+                for b in range(self.n):
+                    for b2, b3, b4 in self.combos("2-2", b):
+                        m0 = np.abs(self.amplitude([(b, k1), (b2, k2)], [(b3, k3), (b4, k4)])) ** 2
+                        m1 = np.abs(self.amplitude([(b, k1 @ R.T), (b2, k2 @ R.T)], [(b3, k3 @ R.T),
+                                                                                       (b4, k4 @ R.T)])) ** 2
+                        good &= bool(np.allclose(m0, m1, rtol=1e-8, atol=1e-10 * (1 + np.max(m0))))
+                if good:
+                    ops.append(R)
+        return ops
+
+    # ---------------------------------------------------------------- collision operator on grid states
+    def _grid_setup(self, st, T, processes):
+        """Per-state data of lifetimes.grid_states (reduced basis, the model's columns) for the grid operator."""
+        N1, N2, ik, nb = st.grid
+        B = np.array(st.recip, float)
+        particle = nb < self.n_plus
+        kg = np.where(particle[:, None], st.k, -st.k)                           # the grid point of every state
+        c = np.linalg.solve(B.T, kg.T).T * [N1, N2]
+        i = np.c_[ik // N2, ik % N2]
+        sh = np.mod(c - i + 1e-7, 1.0) - 1e-7
+        if np.max(np.abs(sh - sh[0])) > 1e-6 or abs(2 * sh[0, 0] - round(2 * sh[0, 0])) > 1e-6 \
+                or abs(sh[0, 0] - sh[0, 1]) > 1e-6:
+            raise ValueError("grid operator: a grid with shift 0 or 1/2 (states of one grid) is needed")
+        shift = float(np.round(sh[0, 0] * 2) / 2)
+        j = np.where(particle[:, None], i, -i - int(round(2 * shift)))            # momentum index of the mode
+        j = np.c_[j[:, 0] % N1, j[:, 1] % N2]
+        look = np.full((self.n, N1 * N2), -1)
+        look[nb, j[:, 0] * N2 + j[:, 1]] = np.arange(st.P)
+        t = st.col
+        Fin = np.empty((st.P, len(self._slot_site)), complex)
+        Fout = np.empty_like(Fin)
+        for b in range(self.n):
+            sel = nb == b
+            if np.any(sel):
+                Fin[sel] = self._leg(t[sel], st.k[sel], b, False)[0]
+                Fout[sel] = self._leg(t[sel], st.k[sel], b, True)[0]
+        return dict(N=(N1, N2), j=j, look=look, Fin=Fin, Fout=Fout, nb=nb, n=bose(st.E, T), shift=shift,
+                    processes=processes)
+
+    def _rows(self, ls, st, D, sigma, cutoff, adaptive, pv):
+        """Rows ls of the (unsymmetrized) process matrix: every process seen from mode l (module text)."""
+        N1, N2 = D["N"]
+        Ntot = float(N1 * N2)
+        j, look, nb, n, E = D["j"], D["look"], D["nb"], D["n"], st.E
+        out = np.zeros((len(ls), st.P))
+        byband = [np.flatnonzero(nb == b) for b in range(self.n)]
+        for r, l in enumerate(ls):
+            for proc in D["processes"]:
+                s2, s3, outs, pref = _PROCESSES[proc]
+                off = int(round(D["shift"] * (s2 + s3)))
+                e = [-1.0 if o else 1.0 for o in outs]
+                for b2, b3, b4 in self.combos(proc, int(nb[l])):
+                    I2, I3 = byband[b2], byband[b3]
+                    if len(I2) == 0 or len(I3) == 0:
+                        continue
+                    j1 = (j[l, 0] + s2 * j[I2, 0][:, None] + s3 * j[I3, 0][None, :] + off) % N1
+                    j2 = (j[l, 1] + s2 * j[I2, 1][:, None] + s3 * j[I3, 1][None, :] + off) % N2
+                    f4 = look[b4, j1 * N2 + j2]
+                    ok = f4 >= 0
+                    fi = np.where(ok, f4, 0)
+                    dE = E[l] + e[0] * E[I2][:, None] + e[1] * E[I3][None, :] + e[2] * E[fi]
+                    if adaptive is None:
+                        sg = sigma
+                    else:
+                        tot = pv[l] + pv[I2][:, None, :] + pv[I3][None, :, :] + pv[fi]
+                        p2 = np.sum(pv ** 2, axis=1)
+                        D2 = 4 * (p2[l] + p2[I2][:, None] + p2[I3][None, :] + p2[fi]) - np.sum(tot ** 2, axis=-1)
+                        sg = np.maximum(adaptive * np.sqrt(np.maximum(D2, 0.0) / 6.0), sigma)
+                    ok &= np.abs(dE) < cutoff * sg
+                    a2, a3 = np.nonzero(ok)
+                    if len(a2) == 0:
+                        continue
+                    g2, g3, g4 = I2[a2], I3[a3], fi[a2, a3]
+                    s = sg if np.ndim(sg) == 0 else sg[a2, a3]
+                    M2 = np.empty(len(g2))
+                    for c0 in range(0, len(g2), 100000):                  # bounded memory
+                        cs = slice(c0, c0 + 100000)
+                        legs = [(D["Fin"][l], nb[l] < self.n_plus)]
+                        for idx, o, b in ((g2[cs], outs[0], b2), (g3[cs], outs[1], b3), (g4[cs], outs[2], b4)):
+                            legs.append(((D["Fout"] if o else D["Fin"])[idx], (b < self.n_plus) != o))
+                        M2[cs] = np.abs(self._amplitude(legs)) ** 2
+                    dl = np.exp(-0.5 * (dE[a2, a3] / s) ** 2) / (np.sqrt(2 * np.pi) * s)
+                    nn = [n[g2], n[g3], n[g4]]
+                    fw, bw = n[l] * np.ones(len(g2)), (1 + n[l]) * np.ones(len(g2))
+                    for x, o in zip(nn, outs):
+                        fw = fw * ((1 + x) if o else x)
+                        bw = bw * (x if o else (1 + x))
+                    Kp = (pref / Ntot ** 2) * M2 * dl * np.sqrt(fw * bw)
+                    out[r, l] += Kp.sum()
+                    for idx, ee in ((g2, e[0]), (g3, e[1]), (g4, e[2])):
+                        out[r] += ee * np.bincount(idx, Kp, st.P)
+        return out
+
+    def process_matrix(self, st, T, sigma, cutoff=5.0, adaptive=None, processes=("2-2", "1-3", "3-1"), workers=None,
+                       block=16, return_asymmetry=False, rows=None):
+        """C = sum_p P_p e_p e_p^T on lifetimes.grid_states of quadratic_model() (all four modes among the states;
+        mode 4 by momentum conservation on the grid): e = +1 for the incoming and -1 for the outgoing modes, P the
+        golden-rule rate 2 pi |M/N|^2 delta (Gaussian of width sigma, or adaptive as FourMagnonChannel) times the
+        geometric mean of the forward and backward equilibrium fluxes.  2-2 processes conserve the alpha and beta
+        numbers and the crystal momentum, 1-3 / 3-1 the momentum and S^z.  Rows are built from every mode's own
+        perspective (each with its own counting factor), then symmetrized; return_asymmetry gives max|C - C^T| /
+        max|C| before the symmetrization (a check of the counting).  rows (state indices): only those rows, as built
+        (len(rows), P), not symmetrized: slices for separate jobs; stacked in state order they give C before the
+        symmetrization."""
+        if st.grid is None or not st.bogoliubov:
+            raise ValueError("process_matrix: lifetimes.grid_states of quadratic_model() (Bogoliubov states)")
+        D = self._grid_setup(st, T, processes)
+        pv = None
+        if adaptive is not None:
+            N1, N2 = D["N"]
+            b1, b2 = st.recip
+            pv = np.c_[st.v @ np.asarray(b1) / N1, st.v @ np.asarray(b2) / N2]
+        idx = np.arange(st.P) if rows is None else np.asarray(rows, dtype=int)
+        blocks = [idx[s:s + block] for s in range(0, len(idx), block)]
+        parts = _run_pool("rows", (self, (st, D, float(sigma), float(cutoff), adaptive, pv)), _pool_rows, blocks,
+                          workers)
+        K = np.zeros((st.P, st.P))
+        for ls, part in parts:
+            K[ls] = part
+        if rows is not None:
+            return K[idx]
+        asym = float(np.max(np.abs(K - K.T)) / max(np.max(np.abs(K)), 1e-300))
+        K = 0.5 * (K + K.T)
+        return (K, asym) if return_asymmetry else K
+
+    # ---------------------------------------------------------------- Hartree-Fock
+    def correlations(self, k, T, hop=None):
+        """C(k) = <psi_k psi^dag_k> (Nk, n, n) in the Gaussian state of h(k) (hop) at temperature T."""
+        L, t = self._diag(self.bloch(k, hop))
+        occ = np.where(L > 0, 1 + bose(np.abs(L), T), bose(np.abs(L), T))
+        return (t * occ[..., None, :]) @ np.conj(np.swapaxes(t, -1, -2))
+
+    def _expect(self, k, C):
+        """<o1 o2> for psi operators from C(k) on the mesh k (cached real-space correlators)."""
+        cache = {}
+
+        def G(s, t, R):
+            key = (s, t, R)
+            if key not in cache:
+                r = R[0] * self.a[0] + R[1] * self.a[1]
+                cache[key] = complex(np.mean(np.exp(1j * (k @ r)) * C[:, s, t]))
+            return cache[key]
+
+        def pair(o1, o2):
+            (s1, R1, d1), (s2, R2, d2) = o1, o2
+            if not d1 and d2:                                  # <psi_x psi^dag_y>
+                return G(s1, s2, (R1[0] - R2[0], R1[1] - R2[1]))
+            if d1 and not d2:                                  # <psi^dag_x psi_y> = <psi_y psi^dag_x> - delta eta
+                return G(s2, s1, (R2[0] - R1[0], R2[1] - R1[1])) - (self.eta[s1] if (s1 == s2 and R1 == R2) else 0.0)
+            return 0.0                                         # <psi psi> = 0 (S^z)
+        return pair
+
+    def energy(self, k, C, quartic=True):
+        """<H> per magnetic cell in the Gaussian state with correlations C(k) on the mesh k: classical + <H_2>
+        (+ <H_4> by Wick's theorem)."""
+        pair = self._expect(k, C)
+        E = self.const + sum(c * pair(*ops) for c, ops in self.quad_psi)
+        if quartic:
+            for c, ops in self.quart_psi:
+                E += c * sum(pair(ops[a], ops[b]) * pair(ops[cc], ops[d]) for (a, b), (cc, d) in _PAIRINGS)
+        return float(np.real(E))
+
+    def hf_hoppings(self, k, C):
+        """Quadratic form of the Hartree-Fock (Wick) decoupling of H_4 added to the LSWT one: {R: (n, n)}."""
+        pair = self._expect(k, C)
+        hop = {R: M.copy() for R, M in self.hop0.items()}
+        for c, ops in self.quart_psi:
+            for (a, b), (cc, d) in _PAIRINGS:
+                e_ab, e_cd = pair(ops[a], ops[b]), pair(ops[cc], ops[d])
+                if e_cd != 0:
+                    self._add_quad(hop, c * e_cd, ops[a], ops[b])
+                if e_ab != 0:
+                    self._add_quad(hop, c * e_ab, ops[cc], ops[d])
+        return hop
+
+    def hartree_fock(self, T=0.0, N=64, shift=0.5, tol=1e-12, mix=1.0, maxiter=500):
+        """Self-consistent Hartree-Fock (order 1/S) quadratic form at temperature T on an N x N mesh (shifted: no
+        Goldstone point).  Returns AFMHFResult."""
+        k = kmesh(self.b, N, shift)
+        C0 = self.correlations(k, T)
+        hop = self.hf_hoppings(k, C0)
+        conv, it = False, 0
+        for it in range(1, maxiter + 1):
+            new = self.hf_hoppings(k, self.correlations(k, T, hop))
+            keys = set(hop) | set(new)
+            z = np.zeros((self.n, self.n))
+            err = max(float(np.max(np.abs(new.get(R, z) - hop.get(R, z)))) for R in keys)
+            hop = {R: (1 - mix) * hop.get(R, z) + mix * new.get(R, z) for R in keys}
+            if err < tol:
+                conv = True
+                break
+        C = self.correlations(k, T, hop)
+        return AFMHFResult(self, T, hop, self.energy(k, C), self.energy(k, C0, quartic=False),
+                           self.energy(k, C0), it, conv)
+
+
+@dataclass
+class AFMHFResult:
+    """Hartree-Fock result of AntiferromagnetQuartic: renormalized quadratic form hop, energies per magnetic cell
+    (energy: self-consistent <H>; lswt_energy: classical + zero point; first_order: <H> in the LSWT state, the
+    1/S-expansion value E_cl + E_1 + E_2)."""
+    model: AntiferromagnetQuartic
+    T: float
+    hop: dict
+    energy: float
+    lswt_energy: float
+    first_order: float
+    iterations: int
+    converged: bool
+
+    def spectrum(self, k):
+        return self.model.energies(k, self.hop)
+
+    def lswt_spectrum(self, k):
+        return self.model.energies(k)
+
+
 def wigner_seitz_fold(k, b):
     """Fold Cartesian k into the Wigner-Seitz cell of the reciprocal lattice b (rows)."""
     k = np.asarray(k, float)
@@ -540,4 +1211,5 @@ def wigner_seitz_fold(k, b):
 
 
 __all__ = ["bose", "colpa", "kmesh", "Patch", "delta_integral", "CollinearHeisenberg", "HFResult", "hartree_fock",
-           "square_afm", "square_fm", "cubic_fm", "FerromagnetQuartic", "TriangularAFM", "wigner_seitz_fold"]
+           "square_afm", "square_fm", "cubic_fm", "FerromagnetQuartic", "TriangularAFM", "wigner_seitz_fold",
+           "AntiferromagnetQuartic", "AFMHFResult"]
