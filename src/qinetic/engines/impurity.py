@@ -112,11 +112,13 @@ Berry-curvature dipole).  The extrinsic terms that compete with the intrinsic (q
 are QUADRATIC in the insertions (side jump x side jump, side jump x Gaussian skew, Gaussian skew squared); a
 consistent theory of them needs the second order in delta r of the collision integral and the interband coherences
 of the disorder-averaged density matrix (R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), for PT-
-symmetric Dirac fermions): not implemented.
+symmetric Dirac fermions): see engines.extrinsic_nonlinear (Born quantum kinetic equation; thermal drive with the
+coordinate-shift gradient corrections J1, J2; electric drive with Atencia's field-corrected collision integral).
 
 Units: hbar = k_B = 1, coefficients per unit area; the Hall conductance quantum e^2/h is q^2/(2 pi).
 """
 import numpy as np
+import scipy.linalg as sla
 
 from .lifetimes import (Channel, Lifetimes, States, band_data, collision_operator, grid_states, minus_df0,  # noqa: F401
                         shell, model_shell, drude_tensor, _fd_derivative)
@@ -418,18 +420,69 @@ def skew_rates_fourth(states, channels, parts=False):
 
 
 # ====================================================================== transport with the extrinsic Hall terms
+class _ConservingLifetimes(Lifetimes):
+    """Lifetimes.solve with the conservation blocks found as in the kinetic engine (extrinsic_nonlinear._null): the
+    sets of states linked by rates above null_tol of the largest one.  With a Gaussian energy delta two groups of
+    states (e.g. two magnon bands) may be linked only through the tail of the Gaussian, a coupling of order
+    e^-(cutoff^2/2) (1e-14 for cutoff 8): exactly connected, so Lifetimes.solve sees one block and projects one
+    constant out, while the operator has a second, numerically null mode (the population difference of the two
+    groups).  The source component along it is then amplified by 1/eta (eta the relative regularization) and the
+    transport tensors become grid-dependent noise.  Every group below the threshold is its own conservation block
+    here: its particle number is a conserved quantity, the source is projected onto the range of the operator on it
+    and the zero-mode component of the solution is removed (sum_l m_l psi_l = 0 on every block).  null_tol = 0
+    restores the exact-connectivity blocks of Lifetimes."""
+
+    def __init__(self, states, channels, eta=1e-9, null_tol=1e-9, T=None):
+        super().__init__(states, channels, eta=eta, T=T)
+        self.null_tol = float(null_tol)
+
+    def solve(self, B):
+        st = self.states
+        if self._fac is None:
+            if self.T is None and any(getattr(ch, "inelastic", False) for ch in self.channels.values()):
+                raise ValueError("Lifetimes: inelastic channels need the temperature, Lifetimes(states, channels, T=T)")
+            s = self._s()
+            S = s[:, None] * self.operator()
+            if self.T is not None or all(getattr(ch, "symmetric", True) for ch in self.channels.values()):
+                S = 0.5 * (S + S.T)
+            diag = np.abs(np.diag(S))
+            from scipy.sparse.csgraph import connected_components
+            top = max(float(np.max(np.abs(S))), 1e-300) if S.size else 1e-300
+            links = (S != 0) if self.null_tol <= 0 else (np.abs(S) > self.null_tol * top)
+            _, label = connected_components(links, directed=False)
+            leak_tol = 1e-10 if self.null_tol <= 0 else 1e-6           # 1e-6: as extrinsic_nonlinear._null
+            blocks = []
+            for b in np.unique(label):
+                idx = np.flatnonzero(label == b)
+                leak = np.max(np.abs(S[np.ix_(idx, idx)].sum(axis=1)))     # the tails below the cut leave the block
+                if leak <= leak_tol * max(float(np.max(diag[idx])), 1e-300):
+                    blocks.append(idx)
+            self._blocks = blocks
+            S = S + np.diag(self.eta * max(float(np.mean(diag)), 1e-300) * s / max(float(np.mean(s)), 1e-300))
+            self._fac = sla.lu_factor(S)
+        s = self._s()
+        B = np.asarray(B, float)
+        rhs = (s[:, None] * B if B.ndim == 2 else s * B).copy()
+        for idx in self._blocks:
+            mb = s[idx]
+            rhs[idx] -= np.multiply.outer(mb, rhs[idx].sum(axis=0) / mb.sum()) if rhs.ndim == 2 else \
+                mb * rhs[idx].sum() / mb.sum()
+        return self._gauge(sla.lu_solve(self._fac, rhs))
+
+
 class ImpurityTransport:
     """Boltzmann transport of `states` with impurity channels (and optionally other channels, e.g. ConstantRate,
     which then enter the operator; the side jump and skew rates come from the impurity channels).  The operator, its
     factorization, the side-jump velocity and the skew rates are computed once; tensors(T, observable) then costs a
-    few back-substitutions."""
+    few back-substitutions.  null_tol: conservation blocks are the sets of states linked by rates above null_tol of
+    the largest one (_ConservingLifetimes; 0: exact connectivity, the behaviour before 2026-12-28)."""
 
-    def __init__(self, states, channels, fourth_order=True, eta=1e-9):
+    def __init__(self, states, channels, fourth_order=True, eta=1e-9, null_tol=1e-9):
         _number_conserving(states, "ImpurityTransport")
         self.states = states
         self.channels = _channels(channels)
-        self.life = Lifetimes(states, {getattr(c, "name", f"c{i}") + f"#{i}": c for i, c in enumerate(self.channels)},
-                              eta=eta)
+        self.life = _ConservingLifetimes(states, {getattr(c, "name", f"c{i}") + f"#{i}": c
+                                                  for i, c in enumerate(self.channels)}, eta=eta, null_tol=null_tol)
         self.v_sj = side_jump_velocity(states, self.channels)
         self.om3 = skew_rates_third(states, self.channels)
         self.om4 = skew_rates_fourth(states, self.channels) if fourth_order else np.zeros((states.P, states.P))
@@ -638,11 +691,13 @@ class BogoliubovImpurityTransport:
     The channels must conserve S^z in the reduced basis (they do by construction: Psi^dag U Psi); in the BdG basis
     any BdG-form profile works, and the alpha and beta magnons of a collinear order are one set of states."""
 
-    def __init__(self, model, N, channels, window, sigma, shift=0.0, fourth_order=True, cutoff=5.0, eta=1e-9):
+    def __init__(self, model, N, channels, window, sigma, shift=0.0, fourth_order=True, cutoff=5.0, eta=1e-9,
+                 null_tol=1e-9):
         self.model = model
         self.sectors = sector_states(model, N, window, sigma, shift, cutoff)
         chs = _channels(channels)
-        self.transport = {name: ImpurityTransport(st, [sector_channel(c, st) for c in chs], fourth_order, eta)
+        self.transport = {name: ImpurityTransport(st, [sector_channel(c, st) for c in chs], fourth_order, eta,
+                                                  null_tol)
                           for name, st in self.sectors.items()}
 
     def tensors(self, T, observable="heat", skew="leading"):

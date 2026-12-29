@@ -162,6 +162,69 @@ Phonon drag: when the phonons are not clamped to equilibrium, the momentum they 
     python tutorials/47_microscopic_lifetimes/check_frohlich_drag.py     # ~2.5 min
 
 
+## Phonon drag with lattice phonons (`check_lattice_drag.py`)
+
+**Physics.** `LatticeDrag2D` couples an isotropic 2D band (parabolic electrons, chiral Dirac electrons, or magnons) to a
+full set of lattice phonons out of equilibrium: all branches from force constants or phonopy, each phonon state with
+its own distribution, and the phonon collision operator of `phonon_scattering` (three-phonon full or Callaway,
+isotopes, boundaries). Momentum conservation is exact; with one linear LA branch it is `PhononDrag2D`. The electrons
+feel the dilation of the cell's centre of mass, so flexural (ZA) phonons do not couple at linear order; they act only
+through phonon–phonon scattering.
+
+![Reduction to the continuum, Herring's T³ law with lattice phonons, the drag peak versus sample size, and graphene](../../docs/images/tutorial_47_lattice_drag.png)
+
+| quantity | Qinetic | reference |
+|---|---|---|
+| operator vs `PhononDrag2D` (LA only) | 1.3 × 10⁻¹³ | exact |
+| lattice LA: S / Herring T³ law (0.01 T_BG) | 1.002 | Herring 1954, Cantrell & Butcher 1987 |
+| Π_drag / T S_drag | 1 (10⁻⁸) | Kelvin–Onsager |
+| T_peak for L = 5, 20, 80 | 1.50, 1.09, 0.75 | peak moves down with L |
+| ZA coupling at linear order | 0 | z → −z symmetry |
+| graphene: S ∝ T³ n^(−1/2) (1 K) | 0.995; n ratio 1.99 | Kubakaddi, PRB 79, 075417 (2009); Bhargavi, Kubakaddi & Ford (2017) |
+| graphene 10 K, \|S_g\| | 13 µV/K (7 coupled) | ~20 µV/K (L > 10 µm) |
+
+    python tutorials/47_microscopic_lifetimes/check_lattice_drag.py     # ~1 min on 12 cores
+
+## Electric field: the field-corrected collision integral (`check_efield_nonlinear.py`)
+
+Electrons in a uniform field with the Born collision integral and its field correction J_E (Atencia, Xiao and Culcer,
+PRB 108, L201115 (2023), Eq. (3)). For massive Dirac fermions J_E acting on the equilibrium is the anomalous
+distribution, equal to the side jump (Sinitsyn et al. 2007, Eq. (58)): J_E doubles the side jump. Its interband
+(Fermi-sea) part is left out: in an insulator it would cancel the intrinsic Hall current.
+
+![Linear Hall parts vs Sinitsyn; second-order τ⁰ susceptibility of a tilted Dirac cone vs Atencia et al.](../../docs/images/tutorial_47_efield_nonlinear.png)
+
+| E_F | σ_xx Qinetic / Sinitsyn Eq. 54 | side jump / Eq. 58 | anomalous distribution from J_E / Eq. 58 |
+|---|---|---|---|
+| 0.45 | 1.50626 / 1.50424 | −0.024687 / −0.024711 | −0.024731 / −0.024711 |
+| 0.8 | 3.83695 / 3.83966 | −0.036005 / −0.036003 | −0.035976 / −0.036003 |
+
+Second order (tilted cone): mirror and PT selection rules hold with J_0; the τ⁰ value without J_E[ρ1] is −0.033 per
+unit tilt at E_F = 0.7 (Atencia: −0.022). J_E acting on the first-order density matrix is not yet consistent (it
+breaks PT), so the full second-order electric result is still open.
+
+## Drag couplings: two flexural phonons, optical phonons, screening, magnons (`check_drag_couplings.py`)
+
+Two-flexural-phonon scattering of Dirac electrons (Mariani and von Oppen 2008; `engines.flexural_two_phonon`), the
+optical deformation potential of MoS2 (Kaasbjerg et al. 2012; `models.mos2_kaasbjerg`), static screening of the
+deformation potential (Thomas–Fermi, 2D Lindhard, graphene RPA) and magnon drag (Watzman et al. 2016).
+
+![Flexural, optical, screened and magnon drag couplings](../../docs/images/tutorial_47_drag_couplings.png)
+
+| quantity | Qinetic | reference |
+|---|---|---|
+| one LA phonon, same measure: ρ / Hwang–Das Sarma | 1.00002 | 1 |
+| two-ZA, free membrane: d ln ρ / d ln T | 2.000 | 2 (Castro et al. 2010) |
+| two-ZA, strain 1e-2, 10–20 K: slope | 3.2 | T⁴ → T² (Castro Fig. 2b) |
+| MoS2 μ(300 K), μ(100 K), γ | 438, 2503 cm²/Vs, 1.68 | 410, ~2450, 1.69 (Kaasbjerg et al. 2012) |
+| screened Herring drag slope; ratio to (20π²/7)(T/cq_TF)² | 4.99; 0.997 | T⁵ (Bhargavi, Kubakaddi & Ford) |
+| magnon drag Fe(10 K), Co(100 K) | 0.50, 2.27 µV/K | Watzman et al. 2016, Fig. 3 |
+
+Not matching: the two-ZA mobility coefficient γ = 1/(μT²) depends on the infrared cutoff and on n; it is 0.8–40×
+the estimate of Castro et al., and the high-T prefactor is 8× theirs, with ln(2k_F/q_c) instead of ln(T/ω_c).
+
+    python tutorials/47_microscopic_lifetimes/check_drag_couplings.py     # ~45 s
+
 ## Try next
 
 * Raise the impurity density: the low-energy magnons (impurity limited) lose weight against the Gilbert-limited ones.
@@ -253,3 +316,13 @@ lifetime channel (`channels.FourMagnonChannel`).
 
 On a cluster the heavy parts run as an array: `AFM4M_PART=<square|T0.4|T0.7|T1|K0..K7>` caches each part; a plain run
 then assembles the checks and the figure.
+
+### Sigma-model limit (`check_afm_sigma_model.py`)
+
+At T ≪ J the on-shell vertex is the O(3) sigma-model amplitude (tests), and the Born rate is
+Γ = T^{d+1}/(c^{d−1}ρ_s²) f_d(ck/T), with f_d a closed-form integral computed here. In 3D at small x,
+f_3 = x²[0.0172 ln(1/x) + 0.0095]: the Born-regime counterpart of Harris et al. (1971). The square lattice gives f_2
+within 2% at ck/T = 0.1 and 0.8; at 0.2–0.4 the quadrature of the collinear region is not converged yet (open), and
+the 3D lattice rate converges slowly (0.75, 0.89 of f_3 for n_kp = 28, 40).
+
+![sigma model](../../docs/images/tutorial_47_afm_sigma_model.png)

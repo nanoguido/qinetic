@@ -2,6 +2,49 @@
 
 ## Unreleased (0.6.0)
 
+* `ac_response`: two-magnon continuum with final-state interactions (ladder, Tamm-Dancoff; `square_afm_b1g_ladder`:
+  B1g peak 2.816 J, Chubukov-Frenkel 2.8185 J); AC thermal Hall with the magnetization correction (`magnetization=True`,
+  exact at omega -> 0, Matsumoto-Murakami); second order at finite omega for electric, Zeeman and thermal drives with
+  tau_n(k) (omega -> 0: the DC second order). `[ac]` input table for `qkt run` (ac.json/csv/png). Tutorial 50.
+* `magnon_interactions.AntiferromagnetQuartic.cubic`: 3D simple-cubic Neel AFM, linear tetrahedron delta integrals
+  (`Box`, `delta_integral_3d`); on-shell vertex = O(3) sigma-model amplitude. Tutorial 47 `check_afm_sigma_model.py`
+  (2D lattice quadrature at ck/T = 0.2-0.4 and the 3D lattice rate not yet converged).
+* Time-dependent kinetics (`engines.time_dependent`): real-time linearized Boltzmann equation of any collision operator
+  (eigenmodes, conserved quantities, projected slow rates, delta/step/Gaussian drives, impulse response = AC response,
+  H theorem); linear density matrix in real time; nonlinear Boltzmann equation with four-magnon, interspecies, bath
+  (Gilbert) and thermalizer processes, detailed balance on the grid; two- and three-temperature models, M3TM,
+  Allen/KLT couplings, microscopic G from the collision operator (Holstein model); optical Bloch equations for short
+  pulses (shift and injection currents vs `photogalvanic`). Tutorial 52.
+* Spin-orbit torques and orbitronics (`engines.torques`): linear response of any operator (spin, orbital angular
+  momentum, their currents) of quadratic fermion models in 2D/3D: Boltzmann (tau) and intrinsic (interband) parts,
+  constant-Gamma broadening; torque T = -Delta m x delta<sigma> and its field-like/damping-like split; Rashba-ferromagnet
+  closed forms; p-orbital L operators; the s+p model of Go et al. (2018). `experiments.orbital_pumping`: spin + orbital
+  pumping, ISHE + IOHE detection with FM shunting, sign-reversal window, field sweeps with AMR rectification and the
+  angular separation of Keller et al. (2025), first-principles Hall tables (`load_hall_table`). `spin_pumping`:
+  `driven_film_response`, Lorentzian lineshape fits, `amr_rectification`, `angular_decomposition`. Tutorial 51.
+* `engines.flexural_two_phonon`: two-flexural-phonon (Mariani-von Oppen) resistivity and Herring drag of Dirac electrons.
+* `electron_phonon`: `OpticalDeformationPotential`, `EinsteinPhonons`, `MagnonBranch`, `ContactCoupling`; static
+  screening (Thomas-Fermi, 2D Lindhard, graphene RPA) for deformation-potential couplings; Kaasbjerg rate closed forms
+  and RTA mobility; Watzman magnon-drag formula. `models.mos2_kaasbjerg`: MoS2 phonon-limited mobility.
+* `experiments.yig_magnons`: 3D YIG acoustic-magnon transport (sigma_m, L, lambda_m) with magnon-phonon, boundary and
+  number-relaxation rates; tutorial 13 part 3.
+* `impurity`: conservation blocks found with a rate threshold (`null_tol=1e-9`, as `extrinsic_nonlinear`); fixes the
+  grid-unstable and ~1e6 second-order skew parts when two bands are linked only by the Gaussian tail. No tutorial number
+  changes.
+* `extrinsic_nonlinear`: electric drive (`linear_parts(drive='electric')`, `run_electric`) with the field-corrected
+  collision integral J_E (Atencia, Xiao, Culcer 2023); anomalous distribution = Sinitsyn side jump; `PolarDerivative`.
+  Second order with J_E[rho1] is experimental (not yet PT-consistent).
+* Finite-frequency responses (`engines.ac_response`): linear sigma_ab(omega) of fermions and Bogoliubov bosons from the
+  kinetic equation at frequency omega (Drude D/(1/tau - i omega) + interband Kubo with band-resolved, para-unitary
+  velocity matrix elements, AC Hall; drives electric, zeeman, force; vacuum pair channel; tau_n(k) accepted), exact
+  optical weights and the tight-binding f-sum rule, Kramers-Kronig, Kubo susceptibility of quadratic operators
+  (two-magnon continuum), one-magnon magnetic susceptibility (AFMR, selection rules), second-order currents at 2 omega
+  and rectified (exact, and the frequency-dressed tau series of Sodemann-Fu). Tutorial 50.
+* Phonon drag with lattice phonons (`electron_phonon.LatticeDrag2D`): parabolic, Dirac or magnon carriers coupled to
+  every branch of a force-constant / phonopy phonon set with its own collision operator
+  (`phonon_scattering.collision_matrix`: three-phonon full, Callaway, isotopes, boundaries); `LatticeDeformationPotential`
+  (ZA modes decouple at linear order), `ExchangeStriction` (magnon-phonon drag); exact reduction to `PhononDrag2D`.
+  Tutorial 47: Herring T^3 with lattice phonons, drag peak vs sample size, graphene T^3 n^(-1/2) (Kubakaddi 2009).
 * Four-magnon scattering of Bogoliubov magnons in collinear antiferromagnets (`AntiferromagnetQuartic`): exact quartic
   Holstein-Primakoff vertex (or Dyson-Maleev, equal on shell), Hartree-Fock (Z_c = 1 + 0.158/2S), Born rates, the grid
   collision operator (row slices for cluster arrays); `FourMagnonChannel` and `all_channels` accept it.

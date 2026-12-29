@@ -484,3 +484,69 @@ def test_second_order_extrinsic_pt_and_scaling():
         a, b = res[0][key], res[1][key]
         i = np.unravel_index(np.argmax(np.abs(a)), a.shape)
         assert np.isclose(a[i], ratio * b[i], rtol=1e-6), (key, a[i] / b[i])
+
+
+# ---------------------------------------------------------------- conservation blocks (grid stability)
+def _fm_aniso(K):
+    cfg = _fm_cfg(False)
+    cfg["anisotropy"] = {"K": K}
+    return C.model_from_config(cfg)
+
+
+def _fm_star(model):
+    U = np.array([[4.0, -1, -1, -1], [-1, 1, 0, 0], [-1, 0, 1, 0], [-1, 0, 0, 1]])
+    return [IM.cluster_impurity(model, U, [(0, 0), (0, 0), (1, 1), (0, 1)], 0.02, 0.5, 0.5, "star",
+                                orbitals=[0, 1, 1, 1])]
+
+
+def _inv3(k):
+    """The two C3 invariants of a (c; a b) tensor and the size of its C3-forbidden (vector) part, relative."""
+    a = (k[0, 0, 0] - k[0, 1, 1] - k[1, 0, 1] - k[1, 1, 0]) / 4
+    b = (k[1, 1, 1] - k[1, 0, 0] - k[0, 0, 1] - k[0, 1, 0]) / 4
+    vec = np.linalg.norm(np.einsum("caa->c", k)) + np.linalg.norm(np.einsum("aac->c", k))
+    return a, b, vec / max(np.linalg.norm(k), 1e-300)
+
+
+def test_two_magnon_bands_are_separate_conservation_blocks():
+    """Ferromagnet with different anisotropies on A and B (K = [-0.1, -0.3]), Gaussian delta cut at 8 sigma: the two
+    magnon bands are linked only through the Gaussian tail (~1e-14 of the largest rate), so each conserves its own
+    number.  With exact connectivity (null_tol=0, the old behaviour) one constant is projected out and the second,
+    numerically null mode amplifies the source by 1/eta: N = 9 gave a skew Hall part 20x off.  With the threshold
+    blocks the linear tensors are grid stable (N = 9 vs 12)."""
+    T, sig = 0.7, 0.3
+    model = _fm_aniso([-0.1, -0.3])
+    res = {}
+    for N in (9, 12):
+        tr = IM.ImpurityTransport(LT.grid_states(model, N, (0.0, np.inf), sig, shift=0.5, cutoff=8.0),
+                                  _fm_star(model))
+        res[N] = tr.tensors(T, "heat")
+        assert len(tr.life._blocks) == 2
+    old = IM.ImpurityTransport(LT.grid_states(model, 9, (0.0, np.inf), sig, shift=0.5, cutoff=8.0), _fm_star(model),
+                               null_tol=0.0)
+    old.tensors(T, "heat")
+    assert len(old.life._blocks) == 1
+    assert np.isclose(res[9]["drude"][0, 0], res[12]["drude"][0, 0], rtol=3e-3)
+    for key in ("side_jump", "adist", "skew3", "skew4"):
+        assert np.isclose(res[9]["hall"][key], res[12]["hall"][key], rtol=1e-2), key
+
+
+def test_second_order_c3_symmetric_and_grid_converged():
+    """Second order in grad T for the anisotropic ferromagnet (two conservation blocks): every part is C3 symmetric
+    on a C3-symmetric grid, converged in N, and the C3-breaking grid (shift 0.5) converges to the same tensors.
+    Before the conservation-block fix the skew parts were ~1e6, C3-breaking and changed sign between N = 12 and 15."""
+    T, sig = 0.7, 0.3
+    model = _fm_aniso([-0.1, -0.3])
+    out = {}
+    for N, shift in ((12, 0.0), (15, 0.0), (15, 0.5)):
+        tr = IM.ImpurityTransport(LT.grid_states(model, N, (0.0, np.inf), sig, shift=shift, cutoff=8.0),
+                                  _fm_star(model))
+        out[(N, shift)] = tr.second_order(T, "heat")
+    scale = np.max(np.abs(out[(15, 0.0)]["drude"]))
+    for key in IM.PARTS:
+        for N in (12, 15):
+            a, b, vec = _inv3(out[(N, 0.0)][key])
+            assert vec < 1e-9, (key, N, vec)
+        b12, b15, b15s = (_inv3(out[x][key])[1] for x in ((12, 0.0), (15, 0.0), (15, 0.5)))
+        assert abs(b12 - b15) < 2e-3 * max(abs(b15), 1e-6 * scale), (key, b12, b15)
+        assert abs(b15s - b15) < 2e-3 * max(abs(b15), 1e-6 * scale), (key, b15s, b15)
+    assert abs(_inv3(out[(15, 0.0)]["skew3"])[1]) > 1e-3 * scale              # a genuine skew part

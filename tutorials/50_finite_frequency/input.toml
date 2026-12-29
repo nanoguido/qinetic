@@ -1,0 +1,34 @@
+# Tutorial 50: finite-frequency (AC) responses.
+# This file holds graphene: spinless electrons on the honeycomb lattice, nearest-neighbour hopping t = 1, chemical
+# potential mu = 0.25 t (electron doped).  check.py computes its optical conductivity sigma_xx(omega): a Drude peak
+# and the interband step at 2 mu (Pauli blocking), sigma_0 = e^2/8hbar per spin above it (Falkovsky and Varlamov,
+# Eur. Phys. J. B 56, 281 (2007)).  It adds the Haldane model (AC Hall conductivity, Tse and MacDonald, PRL 105,
+# 057401 (2010)), antiferromagnetic resonance and the two-magnon continuum of a square-lattice Neel antiferromagnet
+# (Kittel 1951; Keffer and Kittel 1952), and the nonlinear Hall effect of tutorial 19 at 2 omega (Sodemann and Fu,
+# PRL 115, 216806 (2015)).  Their parameters are set in check.py.
+
+[model]
+name = "graphene (spinless), mu = 0.25 t"
+hamiltonian = "quadratic"
+statistics = "fermi"
+mu = 0.25                           # chemical potential, units of t
+
+[lattice]
+type = "honeycomb"                  # nearest-neighbour distance 1
+
+[[hopping]]                         # nearest neighbours, t = 1 (enters as -t)
+bonds = [[0, 1, 0, 0, -1.0], [0, 1, -1, 1, -1.0], [0, 1, 0, 1, -1.0]]
+
+[charges]
+charge = [1, 1]                     # electric charge per site, units of e
+
+[calculation]
+temperatures = [0.025]              # units of t
+
+[ac]                                # qkt run: finite-frequency responses -> ac.json, ac.csv, ac.png
+omega = {start = 0.0, stop = 1.5, num = 151}    # photon energies, units of t
+gamma = 0.02                        # interband broadening; tau = 1/gamma for the Drude peak
+drives = ["electric"]
+observables = ["charge"]
+orders = [1]                        # 2: currents at 2 omega and rectified (zero here: graphene is centrosymmetric)
+N = 301                             # k grid (check.py uses 901 for the Pauli-blocking step)

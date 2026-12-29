@@ -1,0 +1,120 @@
+# Tutorial 52: time-dependent kinetics.  check.py reads every table below and runs the real-time calculations in
+# Python (qinetic.engines.time_dependent); `qkt check` / `qkt bands` read the model of the first section (spinless
+# electrons on the honeycomb lattice, a metal at mu = 0.6).  Units: hbar = k_B = 1, energies in the hopping t (or J
+# for magnons), times in 1/t, lengths in the lattice unit.
+
+[model]
+name = "honeycomb electrons (metal)"
+hamiltonian = "quadratic"
+statistics = "fermi"
+mu = 0.6
+
+[lattice]
+type = "honeycomb"
+
+[[onsite]]
+site = 0
+eps = 0.0
+
+[[onsite]]
+site = 1
+eps = 0.0
+
+[[hopping]]
+bonds = [[0, 1, 0, 0, -1.0], [0, 1, -1, 1, -1.0], [0, 1, 0, 1, -1.0]]
+
+[charges]
+charge = [1, 1]
+
+# ------------------------------------------------------------------ 1. relaxation and the Kubo limit
+[relaxation]
+N = 24                 # k grid of the electron states
+sigma = 0.1            # Gaussian energy width of the states (only for elastic channels; unused here)
+T = 0.2
+gamma_N = 0.5          # Callaway normal (momentum-conserving) rate
+gamma_R = 0.05         # momentum-relaxing rate
+tau_drude = 3.0        # single relaxation time for the Drude comparison
+omegas = [0.0, 0.1, 0.3, 0.7, 1.5]
+
+[relaxation.phonons]   # in-plane phonons of the square lattice, three-phonon normal + umklapp (tests' model)
+N = 9
+sigma = 0.3
+T = 1.0
+cubic = [6.0, 3.0]     # cubic bond constants on the first and second shells
+boundary = 50.0        # Casimir length
+
+[coherent]             # Haldane model metal: real-time density matrix vs ac_response
+M = 0.2
+t2 = 0.1
+mu = 0.9
+N = 18
+T = 0.1
+tau = 4.0
+gamma = 0.25
+pulse_width = 1.2
+
+# ------------------------------------------------------------------ 2. pump-probe: electrons and phonons
+[ttm]                  # square-lattice electrons (t = 1) + Einstein phonons, Holstein coupling g
+mu = -2.0
+omega0 = 0.2
+g = 0.3
+N = 96
+sigma = 0.06
+window = 2.0           # electron energies |E - mu| < window enter the processes
+temperatures = [0.1, 0.15, 0.2, 0.25]
+Te0 = 0.3              # hot electrons after the pump
+Tl0 = 0.1
+rates_ee = [0.02, 0.2] # electron-electron thermalization rates (relaxation-time approximation)
+rate_pp = 0.2          # phonon-phonon thermalization rate
+t_end = 600.0
+
+[three_temperature]    # illustrative values (reduced units), the form of Beaurepaire et al. (1996) and Koopmans et al. (2010)
+gamma_e = 1.0          # C_e = gamma_e T_e
+C_s = 2.0
+C_l = 40.0
+G_el = 8.0
+G_es = 6.0
+G_sl = 0.3
+fluence = 1.0          # absorbed energy of the pump (Gaussian of width 0.05 at t = 0.2)
+T0 = 0.3
+Tc = 0.63              # M3TM: Curie temperature
+R = 20.0               # M3TM: demagnetization rate
+
+# ------------------------------------------------------------------ 3. magnons after a pulse
+[magnons]              # square-lattice ferromagnet S = 1, J = 1, gap h = 0.1 (Dyson four-magnon vertex)
+N = 20
+sigma = 0.12
+window = 1.6
+T = 0.3
+scale_4m = 50.0        # multiplies the Born four-magnon rate (thermalization faster than the phonons)
+pump_E = 1.0           # magnons injected on a shell at this energy
+pump_width = 0.1
+pump_amp = 0.4
+dJ = 1.0               # exchange striction dJ/dr (magnon-phonon)
+kL = 0.5               # phonon springs
+kT = 0.2
+alpha = 1e-4           # Gilbert damping (much slower than the phonons)
+t_end = 3000.0
+
+[afm]                  # Neel honeycomb antiferromagnet (Kane-Mele D2, easy axis): four-magnon conservation laws
+N = 6
+T = 0.7
+sigma = 0.3
+
+# ------------------------------------------------------------------ 4. optical pulse: shift and injection currents
+[pulse.rice_mele]      # t, dimerization d, staggered potential D
+t = 1.0
+d = 0.3
+D = 0.5
+N = 240
+tau = 6.0
+omega = 2.6
+E0 = 1e-3
+dt = 0.02
+
+[pulse.pt_afm]         # photogalvanic.honeycomb_neel_table() (PT-symmetric antiferromagnet)
+N = 14
+tau = 5.0
+omega = 2.2
+E0 = 1e-3
+dt = 0.025

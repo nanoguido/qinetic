@@ -1,0 +1,38 @@
+# Tutorial 51: spin-orbit torques and orbitronics.  The model of this file is a square-lattice Rashba ferromagnet
+# (electrons; a = 1, energies in units of the hopping t):
+#     H(k) = -2t (cos kx + cos ky) + lam (sigma_x sin ky - sigma_y sin kx) + Delta sigma.m,   m = z,
+# the lattice version of the 2D Rashba ferromagnet of Manchon and Zhang, PRB 78, 212405 (2008) (mass 1/2t,
+# alpha = lam near the band bottom).  Two orbitals on the same site: 0 = spin up, 1 = spin down.
+# check.py builds the torques from it (qinetic.engines.torques), adds the continuum closed forms, the orbital Hall
+# model of Go, Jo, Kim and Lee, PRL 121, 086602 (2018), and the orbital pumping experiment of Keller et al.,
+# Nano Lett. 25, 13462 (2025) (qinetic.experiments.orbital_pumping).
+
+[model]
+name = "square-lattice Rashba ferromagnet"
+hamiltonian = "quadratic"
+statistics = "fermi"
+mu = -2.5                           # both spin-split bands occupied (band bottoms -4.5 and -3.5)
+
+[lattice]
+a1 = [1.0, 0.0]
+a2 = [0.0, 1.0]
+sites = [[0.0, 0.0], [0.0, 0.0]]    # spin up, spin down on the same site
+
+[[onsite]]                          # exchange Delta sigma_z, Delta = 0.5
+site = 0
+eps = 0.5
+
+[[onsite]]
+site = 1
+eps = -0.5
+
+[[hopping]]                         # -t, t = 1, both spins
+bonds = [[0, 0, 1, 0, -1.0], [1, 1, 1, 0, -1.0], [0, 0, 0, 1, -1.0], [1, 1, 0, 1, -1.0]]
+
+[[hopping]]                         # Rashba lam = 0.3: -lam sigma_y sin kx and +lam sigma_x sin ky
+bonds = [[0, 1, 1, 0, 0.15], [1, 0, 1, 0, -0.15],
+         [0, 1, 0, 1, 0.0, -0.15], [1, 0, 0, 1, 0.0, -0.15]]
+
+[charges]
+charge = [1, 1]
+spin = [1, -1]                      # sigma_z (units of hbar/2)

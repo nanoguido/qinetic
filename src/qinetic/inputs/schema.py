@@ -304,6 +304,25 @@ TABLES = {
         "g": _K(kind="list", doc="zeeman_z: g factor per site"), "striction": _K(kind="list"),
         "observables": _K(kind="list", default=["spin"]), "N": _K(kind="any", default=120),
     }),
+    "ac": Table("Finite-frequency responses (engines/ac_response.py): the complex linear coefficient sigma_ab(omega) "
+                "(Drude + interband, AC Hall, transport Hall with the static magnetization correction) and the "
+                "second-order coefficients at 2 omega and 0, at every temperature of [calculation]. Field "
+                "F e^{-i omega t} + c.c.; units of [bulk] for the same drive. Writes ac.json, ac.csv, ac.png.", {
+        "omega": _K(kind="span", unit=E, doc="frequencies: number, list or {start, stop, num}; e.g. \"1.2 THz\""),
+        "gamma": _K(kind="number", default=0.02, unit=E, doc="broadening of the interband coherences"),
+        "tau": _K(kind="number", unit=TIME, doc="intraband (Drude) relaxation time (default 1/gamma)"),
+        "drives": _K(kind="list", doc="\"electric\" (needs [charges] charge), \"zeeman\" (field gradient), \"force\" "
+                                      "(thermal, Luttinger potential); default electric if the model has a charge "
+                                      "'charge', otherwise force"),
+        "observables": _K(kind="list", doc="\"charge\", \"heat\", \"spin\" or any charge of [charges] (default: charge, "
+                                           "or heat and spin)"),
+        "orders": _K(kind="list", default=[1], doc="1 (linear sigma(omega)) and/or 2 (2 omega and rectified)"),
+        "magnetization": _K(kind="bool", default=True, doc="also the transport Hall coefficient (static "
+                                                           "magnetization correction; force drive or heat current)"),
+        "vacuum": _K(kind="bool", doc="Bogoliubov bosons: include the vacuum part of the Bose function (pair "
+                                      "creation; default true for BdG models)"),
+        "N": _K(kind="any", default=120, doc="k grid N x N, or [N1, N2]"),
+    }),
     "viscosity": Table("Viscosity tensor of the quasiparticle gas (engines/viscosity.py; Saez and Troncoso, in "
                        "preparation): lattice relaxation-time and intrinsic (Hall) tensors at every temperature of "
                        "[calculation]; for ferromagnets with an easy axis also the shear, bulk and rotational "

@@ -32,6 +32,21 @@ Spin pumping from a precessing magnet into a normal metal and its detection by t
    |m_y| = gamma (H + 4 pi M) |m_x| / omega, hence (Ando et al., J. Appl. Phys. 109, 103913 (2011))
         j_s = g_r gamma^2 h^2 hbar [4 pi M gamma + sqrt((4 pi M gamma)^2 + 4 omega^2)] / (8 pi alpha^2 [(4 pi M gamma)^2
               + 4 omega^2])                                                                    (ando_spin_current).
+6. Spin rectification (Juretschke, J. Appl. Phys. 31, 1401 (1960); Mecking, Gui and Hu, PRB 76, 224430 (2007);
+   review: Harder, Gui and Hu, Phys. Rep. 661, 1 (2016)).  A strip whose resistance depends on the in-plane angle phi
+   of M (anisotropic magnetoresistance R = R_0 + Delta R cos^2 phi, phi from the strip axis) carries an rf current
+   I(t) = Re(I e^{-i w t}); the precession rotates M in plane by delta phi(t) = Re(m_y e^{-i w t}) and the product
+   rectifies:  V_dc = <I(t) delta R(t)> = -(Delta R / 2) sin 2phi Re(I^* m_y)          (amr_rectification).
+   driven_film_response gives m_y for an in-plane (h_ip, transverse to M) and an out-of-plane (h_op) rf field.
+   Field sweeps are written as V(H) = V_S L(H) + V_A D(H) + offset, with the symmetric Lorentzian
+   L = Delta H^2 / ((H - H_r)^2 + Delta H^2) and the antisymmetric D = Delta H (H - H_r) / ((H - H_r)^2 + Delta H^2)
+   (fit_lineshape: linear least squares at given H_r, Delta H, so V_S and V_A are linear in V and a sum of channels
+   decomposes channel by channel).  Angular separation for a strip in the slot of a coplanar waveguide (out-of-plane
+   rf field, Keller et al., Nano Lett. 25, 13462 (2025), Eq. 1):
+        V_S(phi) = V_pump sin phi + V_AMR^ST-FMR cos phi sin 2phi + V_AMR^NL sin 2phi     (angular_decomposition):
+   pumping (out-of-plane drive, polarization along M, ISHE field along the strip ~ sin phi); AMR with the current the
+   waveguide induces in the strip (drive independent of phi, sin 2phi); AMR of spin-torque FMR (the strip's own rf
+   current: Oersted field and damping-like torque ~ cos phi, times sin 2phi).
 Units: SI except where Gaussian fields (Oe, G) are named; gamma in rad/(s Oe) for the Gaussian functions.
 """
 import math
@@ -42,7 +57,9 @@ from ..units import HBAR, MU_B, E_CHARGE
 
 __all__ = ["pumped_current", "gilbert_enhancement", "mixing_conductance_from_linewidth", "ishe_voltage",
            "mosendz_voltage", "driven_film_precession", "ando_spin_current", "precession_from_mode",
-           "pumping_from_mode", "afm_pumping_enhancement", "keffer_kittel", "kittel_field", "GAMMA_E"]
+           "pumping_from_mode", "afm_pumping_enhancement", "keffer_kittel", "kittel_field", "GAMMA_E",
+           "driven_film_response", "lorentzian", "dispersive", "fit_lineshape", "amr_rectification",
+           "angular_decomposition", "ANGULAR_BASIS"]
 
 GAMMA_E = 2.0 * MU_B / HBAR * 1e-4                       # g = 2: gamma = g mu_B / hbar in rad/(s Oe)
 
@@ -92,6 +109,66 @@ def driven_film_precession(omega, H, fourpiM, h, alpha, gamma=GAMMA_E):
                   [-(gamma * (H + fourpiM) - 1j * w * alpha), -1j * w]], complex)
     mx, my = np.linalg.solve(A, np.array([gamma * h, 0.0], complex))
     return dict(mx=mx, my=my, cross=float(w * np.imag(np.conj(mx) * my)))
+
+
+def driven_film_response(omega, H, fourpiM, h_ip=0.0, h_op=0.0, alpha=0.01, gamma=GAMMA_E):
+    """driven_film_precession with both rf field components: h_ip in plane transverse to M (y), h_op out of plane
+    (film normal x), complex amplitudes (Oe):
+        dm_x/dt = -gamma (H m_y - h_ip) - alpha dm_y/dt,   dm_y/dt = gamma ((H + 4 pi M) m_x - h_op) + alpha dm_x/dt.
+    H may be an array (field sweep).  Returns dict(mx, my, cross = <m x dm/dt>_z = omega Im(mx^* my))."""
+    w = omega
+    Hs = np.atleast_1d(np.asarray(H, float))
+    mx = np.empty(len(Hs), complex); my = np.empty(len(Hs), complex)
+    for i, Hv in enumerate(Hs):
+        A = np.array([[-1j * w, gamma * Hv - 1j * w * alpha],
+                      [-(gamma * (Hv + fourpiM) - 1j * w * alpha), -1j * w]], complex)
+        mx[i], my[i] = np.linalg.solve(A, np.array([gamma * h_ip, -gamma * h_op], complex))
+    cross = w * np.imag(np.conj(mx) * my)
+    if np.ndim(H) == 0:
+        return dict(mx=mx[0], my=my[0], cross=float(cross[0]))
+    return dict(mx=mx, my=my, cross=cross)
+
+
+def lorentzian(H, Hr, dH):
+    """Symmetric Lorentzian dH^2 / ((H - Hr)^2 + dH^2) (1 at resonance)."""
+    return dH ** 2 / ((np.asarray(H) - Hr) ** 2 + dH ** 2)
+
+
+def dispersive(H, Hr, dH):
+    """Antisymmetric Lorentzian dH (H - Hr) / ((H - Hr)^2 + dH^2) (extrema +-1/2 at H = Hr +- dH)."""
+    x = np.asarray(H) - Hr
+    return dH * x / (x ** 2 + dH ** 2)
+
+
+def fit_lineshape(H, V, Hr, dH, background=True):
+    """V(H) = V_S L + V_A D (+ c0 + c1 (H - Hr)) by linear least squares at given Hr, dH: returns (V_S, V_A)."""
+    H = np.asarray(H, float)
+    cols = [lorentzian(H, Hr, dH), dispersive(H, Hr, dH)]
+    if background:
+        cols += [np.ones_like(H), H - Hr]
+    c = np.linalg.lstsq(np.array(cols).T, np.asarray(V, float), rcond=None)[0]
+    return float(c[0]), float(c[1])
+
+
+def amr_rectification(I_rf, dR, phi, my):
+    """dc voltage of the AMR rectification: -(Delta R / 2) sin 2phi Re(I^* m_y) (I_rf complex amplitude in A,
+    Delta R in Ohm, m_y the complex in-plane precession amplitude = delta phi)."""
+    return -0.5 * dR * np.sin(2 * phi) * np.real(np.conj(I_rf) * np.asarray(my))
+
+
+ANGULAR_BASIS = {"pump": lambda p: np.sin(p), "amr_st_fmr": lambda p: np.cos(p) * np.sin(2 * p),
+                 "amr_nl": lambda p: np.sin(2 * p)}
+
+
+def angular_decomposition(phi, VS):
+    """Keller et al. (2025) Eq. 1: V_S(phi) = V_pump sin phi + V_AMR^ST-FMR cos phi sin 2phi + V_AMR^NL sin 2phi,
+    least squares over the measured angles; returns dict(pump, amr_st_fmr, amr_nl, residual (rms))."""
+    phi = np.asarray(phi, float)
+    M = np.array([f(phi) for f in ANGULAR_BASIS.values()]).T
+    c, *_ = np.linalg.lstsq(M, np.asarray(VS, float), rcond=None)
+    out = dict(zip(ANGULAR_BASIS, map(float, c)))
+    out["residual"] = float(np.sqrt(np.mean((M @ c - VS) ** 2)))
+    return out
 
 
 def ando_spin_current(omega, fourpiM, h, alpha, g_r, gamma=GAMMA_E):

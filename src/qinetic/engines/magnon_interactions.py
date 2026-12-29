@@ -85,6 +85,17 @@ diagonalized by the paraunitary T(k) of Colpa [Physica A 93, 327 (1978)]: Psi = 
    one-in/three-out process is negligible, Gamma_k ~ k in 2D at fixed T.
    Hartree-Fock: the Wick decoupling of the same quartic terms, self-consistent (= CollinearHeisenberg for pure
    Heisenberg models; Oguchi's Z_c = 1 + 0.157947/2S of the square lattice).
+   Long-wavelength limit (checked in tests/test_afm_quartic.py and tutorial 47): for the gapless Heisenberg AFM the
+   on-shell M equals the tree amplitude of the O(3) nonlinear sigma model L = (chi_perp/2)(d_t n)^2 - (rho_s/2)(grad n)^2
+   (classical rho_s = J S^2 a^{2-d}, chi_perp = 1/(2zJ) per site, c^2 = rho_s/chi_perp):
+        M = c^4 Atilde / (4 v_c rho_s sqrt(w1 w2 w3 w4)),   Atilde = s (alpha alpha -> alpha alpha),
+                                                            u = (p1 - p4)^2 (alpha beta -> alpha beta)
+   with the Mandelstam variables of the (w/c, k) four-vectors and v_c the volume of the magnetic cell (Weinberg's
+   pi-pi amplitude A = (s delta_ab delta_cd + t delta_ac delta_bd + u delta_ad delta_bc)/F^2, F^2 = rho_s/c, for the
+   circular magnons alpha, beta).  The Born rate then takes the scaling form
+        1/tau_k = T^{d+1} / (c^{d-1} rho_s^2) f_d(ck/T)      (d = 2: T^3/rho_s^2; d = 3: T^5/(c^2 rho_s^2)),
+   f_d the Lorentz-invariant two-body integral written out in tests/test_afm_quartic.py (sigma_model_rate).  Three
+   dimensions: AntiferromagnetQuartic.cubic (simple cubic Neel AFM), 3D rate with the linear tetrahedron method.
    -> AntiferromagnetQuartic, AFMHFResult.
 """
 from dataclasses import dataclass, field
@@ -192,6 +203,95 @@ def delta_integral(f, g, cell_area):
             g_hi = 0.5 * (g_ac + gb + tbc * (gc - gb))
             val = np.where(lo, D_lo * g_lo, 0.0) + np.where(hi, D_hi * g_hi, 0.0)
         out = out + np.nansum(val, axis=(-2, -1))
+    return out
+
+
+# ---------------------------------------------------------------------- delta functions on 3D grids (tetrahedra)
+@dataclass
+class Box:
+    """Parallelepiped origin + s e1 + t e2 + u e3 (0 <= s, t, u <= 1) with an n x n x n grid of cells (6 n^3
+    tetrahedra): the 3D counterpart of Patch."""
+    origin: np.ndarray
+    e1: np.ndarray
+    e2: np.ndarray
+    e3: np.ndarray
+    n: int
+
+    @classmethod
+    def cube(cls, center, half, n):
+        c = np.asarray(center, float)
+        return cls(c - half, np.array([2 * half, 0.0, 0.0]), np.array([0.0, 2 * half, 0.0]),
+                   np.array([0.0, 0.0, 2 * half]), int(n))
+
+    def _points(self, s):
+        o, e1, e2, e3 = (np.asarray(x, float) for x in (self.origin, self.e1, self.e2, self.e3))
+        return (o + s[:, None, None, None] * e1 + s[None, :, None, None] * e2 + s[None, None, :, None] * e3)
+
+    def vertices(self):
+        return self._points(np.linspace(0.0, 1.0, self.n + 1))                     # (n+1, n+1, n+1, 3)
+
+    def volume(self):
+        return abs(float(np.linalg.det(np.array([self.e1, self.e2, self.e3], float))))
+
+    def centers(self):
+        P = self._points((np.arange(self.n) + 0.5) / self.n)
+        return P.reshape(-1, 3), self.volume() / self.n ** 3
+
+
+# Freudenthal (Kuhn) decomposition of the unit cube into 6 tetrahedra of equal volume, corners as (i, j, l) offsets
+_TETRA = tuple(((0, 0, 0),) + tuple(tuple(int(x) for x in v) for v in np.cumsum(np.eye(3, dtype=int)[list(p)], 0))
+               for p in ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)))
+_REF = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+
+
+def _tri_area(A, B, C):
+    return 0.5 * np.linalg.norm(np.cross(B - A, C - A), axis=-1)
+
+
+def delta_integral_3d(f, g, cell_volume):
+    """sum over tetrahedra of  int g delta(f) d^3q  for f, g given on the (n+1, n+1, n+1) vertices of a Box (leading
+    axes batched), f and g linear on each tetrahedron (linear tetrahedron method; Lehmann and Taut, phys. stat. sol.
+    (b) 54, 469 (1972); Bloechl, Jepsen and Andersen, PRB 49, 16223 (1994)).  Exact for linear f and g: in the
+    reference tetrahedron (volume 1/6) the zero surface of f is a triangle or a quadrilateral, the integral of the
+    linear g over it is its area times g at the centroid of every triangle, divided by |grad f|; the affine map to the
+    physical tetrahedron (volume cell_volume/6) multiplies by 6 x its volume."""
+    f = np.asarray(f, float)
+    g = np.asarray(g, float)
+    n1, n2, n3 = (f.shape[-3] - 1, f.shape[-2] - 1, f.shape[-1] - 1)
+    out = 0.0
+    for tet in _TETRA:
+        F = np.stack([f[..., i:i + n1, j:j + n2, l:l + n3] for i, j, l in tet], -1)
+        Gv = np.stack([g[..., i:i + n1, j:j + n2, l:l + n3] for i, j, l in tet], -1)
+        o = np.argsort(F, axis=-1)
+        F = np.take_along_axis(F, o, -1)
+        Gv = np.take_along_axis(Gv, o, -1)
+        P = _REF[o]                                                      # reference positions of the sorted corners
+        crossed = (F[..., 0] < 0) & (F[..., 3] >= 0)
+        if not np.any(crossed):
+            continue
+        F, Gv, P = F[crossed], Gv[crossed], P[crossed]
+        grad = np.linalg.norm(np.einsum("ti,tij->tj", F[:, 1:] - F[:, :1],
+                                        np.linalg.inv(P[:, 1:] - P[:, :1]).transpose(0, 2, 1)), axis=-1)
+
+        def edge(i, j):
+            den = F[:, j] - F[:, i]
+            t = np.where(den > 0, -F[:, i] / np.where(den > 0, den, 1.0), 0.0)
+            return P[:, i] + t[:, None] * (P[:, j] - P[:, i]), Gv[:, i] + t * (Gv[:, j] - Gv[:, i])
+
+        val = np.zeros(len(F))
+        c1 = F[:, 1] >= 0                                                # one corner below zero: triangle
+        c3 = F[:, 2] < 0                                                 # three corners below: triangle
+        c2 = ~c1 & ~c3                                                   # two and two: quadrilateral
+        (a01, g01), (a02, g02), (a03, g03) = edge(0, 1), edge(0, 2), edge(0, 3)
+        (a12, g12), (a13, g13), (a23, g23) = edge(1, 2), edge(1, 3), edge(2, 3)
+        val += np.where(c1, _tri_area(a01, a02, a03) * (g01 + g02 + g03) / 3, 0.0)
+        val += np.where(c3, _tri_area(a03, a13, a23) * (g03 + g13 + g23) / 3, 0.0)
+        quad = (_tri_area(a02, a03, a13) * (g02 + g03 + g13) / 3 + _tri_area(a02, a13, a12) * (g02 + g13 + g12) / 3)
+        val += np.where(c2, quad, 0.0)
+        # reference -> physical: volume factor 6 V_tet = cell_volume (six tetrahedra per cell)
+        contrib = np.zeros(crossed.shape)
+        contrib[crossed] = cell_volume * val / np.where(grad > 0, grad, np.inf)
+        out = out + contrib.sum(axis=(-3, -2, -1))
     return out
 
 
@@ -580,6 +680,11 @@ def _hp_transverse(i, R, sigma, S, kind="hp"):
     return (lower, upper) if sigma > 0 else (upper, lower)
 
 
+def _rsub(R1, R2):
+    """R1 - R2 for integer cell tuples of any dimension."""
+    return tuple(int(x) - int(y) for x, y in zip(R1, R2))
+
+
 def _mul(A, B):
     return [(a * b, oa + ob) for a, oa in A for b, ob in B]
 
@@ -622,10 +727,11 @@ def _run_pool(name, ctx, func, jobs, workers):
 
 
 class AntiferromagnetQuartic:
-    """Two-dimensional collinear magnet (every site up or down along z) with the quartic Holstein-Primakoff interaction
+    """Two- or three-dimensional collinear magnet (every site up or down along z) with the quartic Holstein-Primakoff interaction
     in the reduced Bogoliubov basis (module text, section 4).  Built for Neel antiferromagnets (alpha and beta
     magnons); a ferromagnet (all sites up) is a limit, where the 2-2 rate equals FerromagnetQuartic's.
-        a      : lattice vectors (rows)
+        a      : lattice vectors (rows; 2 x 2, or 3 x 3 for a three-dimensional lattice: Born rates with the linear
+                 tetrahedron method; Hartree-Fock, process_matrix and quadratic_model are two-dimensional)
         sigma  : +1 / -1 per site
         S      : spin length
         bonds  : [(i, j, (n1, n2), J, D)], each a term J S_i.S_j + D z.(S_i x S_j) (site j in the cell n1 a1 + n2 a2);
@@ -642,8 +748,9 @@ class AntiferromagnetQuartic:
     def __init__(self, a, sigma, S, bonds, K=0.0, B=0.0, quantum_anisotropy=True, positions=None,
                  name="collinear antiferromagnet", vertex="hp"):
         self.a = np.atleast_2d(np.asarray(a, float))
-        if self.a.shape != (2, 2):
-            raise ValueError("AntiferromagnetQuartic: two-dimensional lattices (a: 2 x 2)")
+        if self.a.shape not in ((2, 2), (3, 3)):
+            raise ValueError("AntiferromagnetQuartic: two- or three-dimensional lattices (a: 2 x 2 or 3 x 3)")
+        self.dim = self.a.shape[0]
         self.b = 2 * pi * np.linalg.inv(self.a).T
         self.bz_area = abs(np.linalg.det(self.b))
         self.cell_area = abs(np.linalg.det(self.a))
@@ -656,11 +763,13 @@ class AntiferromagnetQuartic:
         # quasiparticle S^z of every band (colpa order: particle columns first): alpha -1, beta +1
         self.spin = np.where(np.arange(self.n) < self.n_plus, -1, 1)
         self.S = float(S)
-        self.bonds = [(int(i), int(j), (int(R[0]), int(R[1])), float(J), float(D)) for i, j, R, J, D in bonds]
+        self.bonds = [(int(i), int(j), tuple(int(x) for x in R), float(J), float(D)) for i, j, R, J, D in bonds]
+        if any(len(R) != self.dim for _, _, R, _, _ in self.bonds):
+            raise ValueError(f"bonds: cell vectors R with {self.dim} integers")
         self.K = np.broadcast_to(np.asarray(K, float), (self.n,)).copy()
         self.B = np.broadcast_to(np.asarray(B, float), (self.n,)).copy()
         self.quantum_anisotropy = bool(quantum_anisotropy)
-        self.positions = np.zeros((self.n, 2)) if positions is None else np.asarray(positions, float)
+        self.positions = np.zeros((self.n, self.dim)) if positions is None else np.asarray(positions, float)
         self.name = name
         self._fast = self.n == 2 and tuple(self.sigma) == (1, -1)
         if vertex not in ("dyson", "hp"):
@@ -714,13 +823,23 @@ class AntiferromagnetQuartic:
         return cls([[1.0, 1.0], [1.0, -1.0]], [1, -1], S, bonds, K, B, positions=[[0.0, 0.0], [1.0, 0.0]],
                    name="square-lattice Neel AFM", vertex=vertex)
 
+    @classmethod
+    def cubic(cls, S=0.5, J=1.0, K=0.0, B=0.0, vertex="hp"):
+        """Neel antiferromagnet on the simple cubic lattice (lattice constant 1, the 'G-type' order of Harris,
+        Kumar, Halperin and Hohenberg, PRB 3, 961 (1971)): magnetic (rock-salt) cell a1 = (1, 1, 0), a2 = (0, 1, 1),
+        a3 = (1, 0, 1) of volume 2, A at the origin up, B at (1, 0, 0) down; the six bonds of A once each.  LSWT:
+        E_k = 6JS sqrt(1 - gamma_k^2), gamma_k = (cos k_x + cos k_y + cos k_z)/3, velocity c = 2 sqrt3 JS."""
+        bonds = [(0, 1, R, J, 0.0) for R in ((0, 0, 0), (-1, 1, -1), (0, 1, -1), (-1, 0, 0), (-1, 1, 0), (0, 0, -1))]
+        return cls([[1.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 0.0, 1.0]], [1, -1], S, bonds, K, B,
+                   positions=[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], name="simple-cubic Neel AFM", vertex=vertex)
+
     # ---------------------------------------------------------------- Holstein-Primakoff expansion
     def _terms(self, kind):
         """(classical constant, quadratic, quartic terms) in psi operators, Holstein-Primakoff (kind "hp") or
         Dyson-Maleev ("dyson"; same constant and quadratic part)."""
         S, sg = self.S, self.sigma
         terms = {0: [], 2: [], 4: []}
-        o = (0, 0)
+        o = (0,) * self.dim
 
         def add(c, ops):
             if c != 0 and len(ops) in terms:                  # order S^-1 kept; six-boson terms dropped
@@ -770,16 +889,20 @@ class AntiferromagnetQuartic:
         self._tg = np.array([merged[kk] for kk in keys], complex)
         inv = sorted(slots, key=slots.get)
         self._slot_site = np.array([s for s, _ in inv], int)
-        self._slot_r = np.array([R[0] * self.a[0] + R[1] * self.a[1] for _, R in inv], float).reshape(-1, 2)
+        self._slot_r = np.array([self._rvec(R) for _, R in inv], float).reshape(-1, self.dim)
+
+    def _rvec(self, R):
+        """Cartesian vector of the cell R (integer coordinates on the lattice vectors)."""
+        return np.asarray(R, float) @ self.a
 
     def _add_quad(self, hop, c, o1, o2):
         """c o1 o2 (psi operators (site, cell, dag)) into H_2 = sum_k psi^dag_k h(k) psi_k (the c-number of the
         reordering psi_x psi^dag_y = psi^dag_y psi_x + delta eta_x is dropped)."""
         (s1, R1, d1), (s2, R2, d2) = o1, o2
         if d1 and not d2:
-            key, a, b = (R2[0] - R1[0], R2[1] - R1[1]), s1, s2
+            key, a, b = _rsub(R2, R1), s1, s2
         elif d2 and not d1:
-            key, a, b = (R1[0] - R2[0], R1[1] - R2[1]), s2, s1
+            key, a, b = _rsub(R1, R2), s2, s1
         else:
             raise ValueError("a quadratic term does not conserve S^z")
         if key not in hop:
@@ -793,7 +916,7 @@ class AntiferromagnetQuartic:
         k = np.asarray(k, float)
         out = np.zeros(k.shape[:-1] + (self.n, self.n), complex)
         for R, M in hop.items():
-            r = R[0] * self.a[0] + R[1] * self.a[1]
+            r = self._rvec(R)
             out = out + np.exp(1j * (k @ r))[..., None, None] * M
         return out
 
@@ -831,6 +954,8 @@ class AntiferromagnetQuartic:
     def quadratic_model(self, name=None):
         """QuadraticModel of the LSWT part (reduced basis, metric diag(sigma)) for QKTGrid and lifetimes.grid_states;
         equal to models.spins.collinear.build_model of the same spin model."""
+        if self.dim != 2:
+            raise ValueError("quadratic_model: two-dimensional lattices only (QKTGrid is 2D)")
         from ..models.lattice import Lattice
         from ..models.model import QuadraticModel, Species
         lat = Lattice(self.a[0], self.a[1], self.positions)
@@ -840,7 +965,10 @@ class AntiferromagnetQuartic:
                               positions=self.positions.copy(), species=sp, name=name or self.name, bdg=False)
 
     def bz_patch(self, n):
-        """The reciprocal cell centred at Gamma (n x n cells; midpoints avoid Gamma for even n)."""
+        """The reciprocal cell centred at Gamma (n x n cells, or n x n x n Box in 3D; midpoints avoid Gamma for even
+        n)."""
+        if self.dim == 3:
+            return Box(-0.5 * self.b.sum(0), self.b[0].copy(), self.b[1].copy(), self.b[2].copy(), int(n))
         return Patch(-0.5 * (self.b[0] + self.b[1]), self.b[0].copy(), self.b[1].copy(), int(n))
 
     # ---------------------------------------------------------------- the four-magnon vertex
@@ -901,6 +1029,9 @@ class AntiferromagnetQuartic:
         (1 - e^{-E1/T}), or 'difference' (the forms of the module text); equal on shell, but only the first is
         positive off shell, which the linear interpolation of the triangle method needs near Goldstone modes
         (n ~ T/E)."""
+        if self.dim == 3:
+            return self._relaxation_rate_3d(k, band, T, processes, q_patch, kp_patch, n_q, n_kp, chunk, goldstone_cut,
+                                            by_process, scale, bracket)
         k = np.asarray(k, float)
         qP = q_patch or self.bz_patch(n_q)
         kP = kp_patch or self.bz_patch(n_kp)
@@ -958,6 +1089,70 @@ class AntiferromagnetQuartic:
             res[proc] = scale * pref * tot / self.bz_area ** 2
         return res if by_process else float(sum(res.values()))
 
+    def _relaxation_rate_3d(self, k, band, T, processes, q_patch, kp_patch, n_q, n_kp, chunk, goldstone_cut,
+                            by_process, scale, bracket):
+        """relaxation_rate on a three-dimensional lattice: midpoint rule over k2 in the Box q_patch, linear
+        tetrahedron method (delta_integral_3d) for the energy delta over k3 in the Box kp_patch; the vertex is
+        evaluated only at the corners of the cells that the energy shell crosses.  Same formulas and options as the
+        two-dimensional rate (module text, section 4)."""
+        k = np.asarray(k, float)
+        qP = q_patch or self.bz_patch(n_q)
+        kP = kp_patch or self.bz_patch(n_kp)
+        E1, t1 = self.modes(k)
+        E1 = float(E1[band])
+        F1 = self._leg(t1[:, band], k, band, False)
+        Q, wq = qP.centers()
+        V = kP.vertices()
+        cell = kP.volume() / kP.n ** 3
+        E3a, t3a = self.modes(V)
+        n3a = bose(np.maximum(E3a, 1e-300), T)
+        res = {}
+        for proc in processes:
+            s2, s3, outs, pref = _PROCESSES[proc]
+            combos = self.combos(proc, band)
+            tot = 0.0
+            for s in range(0, len(Q), chunk):
+                q = Q[s:s + chunk]
+                E2a, t2a = self.modes(q)
+                n2a = bose(np.maximum(E2a, 1e-300), T)
+                k4 = k + s2 * q[:, None, None, None, :] + s3 * V[None]
+                E4a, t4a = self.modes(k4)
+                n4a = bose(np.maximum(E4a, 1e-300), T)
+                for b2, b3, b4 in combos:
+                    E2 = np.broadcast_to(E2a[:, b2][:, None, None, None], E4a.shape[:-1])
+                    E3 = np.broadcast_to(E3a[..., b3][None], E4a.shape[:-1])
+                    E4 = E4a[..., b4]
+                    sg = [-1.0 if o else 1.0 for o in outs]
+                    f = E1 + sg[0] * E2 + sg[1] * E3 + sg[2] * E4
+                    gold = (E2 < goldstone_cut) | (E3 < goldstone_cut) | (E4 < goldstone_cut)
+                    corners = [f[:, i:i + kP.n, j:j + kP.n, l:l + kP.n] for i in (0, 1) for j in (0, 1) for l in (0, 1)]
+                    cr = (np.min(corners, 0) < 0) & (np.max(corners, 0) >= 0)
+                    vm = np.zeros(f.shape, bool)
+                    for i in (0, 1):
+                        for j in (0, 1):
+                            for l in (0, 1):
+                                vm[:, i:i + kP.n, j:j + kP.n, l:l + kP.n] |= cr
+                    vm &= ~gold
+                    g = np.zeros(f.shape)
+                    iq, i1, i2, i3 = np.nonzero(vm)
+                    if len(iq):
+                        F2 = self._leg(t2a[iq, :, b2], q[iq], b2, outs[0])
+                        F3 = self._leg(t3a[i1, i2, i3, :, b3], V[i1, i2, i3], b3, outs[1])
+                        F4 = self._leg(t4a[iq, i1, i2, i3, :, b4], k4[iq, i1, i2, i3], b4, outs[2])
+                        M = self._amplitude([F1, F2, F3, F4])
+                        nn = [n2a[iq, b2], n3a[i1, i2, i3, b3], n4a[iq, i1, i2, i3, b4]]
+                        nin = [x for x, o in zip(nn, outs) if not o]
+                        nout = [x for x, o in zip(nn, outs) if o]
+                        fwd = np.prod(nin, 0) * np.prod([1 + x for x in nout], 0)
+                        if bracket == "difference":
+                            br = fwd - np.prod([1 + x for x in nin], 0) * np.prod(nout, 0)
+                        else:
+                            br = fwd * -np.expm1(-E1 / T)
+                        g[iq, i1, i2, i3] = np.abs(M) ** 2 * br
+                    tot += float(np.sum(delta_integral_3d(f, g, cell))) * wq
+            res[proc] = scale * pref * tot / self.bz_area ** 2
+        return res if by_process else float(sum(res.values()))
+
     def rates(self, ks, bands, T, workers=None, **kw):
         """relaxation_rate of many modes (ks (P, 2), bands (P,)), in parallel over `workers` processes (fork)."""
         jobs = [(np.asarray(k, float), int(b)) for k, b in zip(ks, bands)]
@@ -966,6 +1161,8 @@ class AntiferromagnetQuartic:
     def point_group(self, tol=1e-9, n_test=6):
         """Rotations R (multiples of 60 and 90 degrees) that leave every band energy and |M|^2 of random 2-2
         processes invariant: then 1/tau(b, R k) = 1/tau(b, k)."""
+        if self.dim != 2:
+            raise NotImplementedError("point_group: two-dimensional lattices")
         rng = np.random.default_rng(2024)
         q = rng.uniform(-3.0, 3.0, (16, 2))
         E0 = self.energies(q)
@@ -1120,16 +1317,16 @@ class AntiferromagnetQuartic:
         def G(s, t, R):
             key = (s, t, R)
             if key not in cache:
-                r = R[0] * self.a[0] + R[1] * self.a[1]
+                r = self._rvec(R)
                 cache[key] = complex(np.mean(np.exp(1j * (k @ r)) * C[:, s, t]))
             return cache[key]
 
         def pair(o1, o2):
             (s1, R1, d1), (s2, R2, d2) = o1, o2
             if not d1 and d2:                                  # <psi_x psi^dag_y>
-                return G(s1, s2, (R1[0] - R2[0], R1[1] - R2[1]))
+                return G(s1, s2, _rsub(R1, R2))
             if d1 and not d2:                                  # <psi^dag_x psi_y> = <psi_y psi^dag_x> - delta eta
-                return G(s2, s1, (R2[0] - R1[0], R2[1] - R1[1])) - (self.eta[s1] if (s1 == s2 and R1 == R2) else 0.0)
+                return G(s2, s1, _rsub(R2, R1)) - (self.eta[s1] if (s1 == s2 and R1 == R2) else 0.0)
             return 0.0                                         # <psi psi> = 0 (S^z)
         return pair
 
@@ -1210,6 +1407,6 @@ def wigner_seitz_fold(k, b):
     return best
 
 
-__all__ = ["bose", "colpa", "kmesh", "Patch", "delta_integral", "CollinearHeisenberg", "HFResult", "hartree_fock",
+__all__ = ["bose", "colpa", "kmesh", "Patch", "delta_integral", "Box", "delta_integral_3d", "CollinearHeisenberg", "HFResult", "hartree_fock",
            "square_afm", "square_fm", "cubic_fm", "FerromagnetQuartic", "TriangularAFM", "wigner_seitz_fold",
            "AntiferromagnetQuartic", "AFMHFResult"]

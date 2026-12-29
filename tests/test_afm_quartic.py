@@ -212,3 +212,83 @@ def test_channel_and_all_channels(hc):
     assert np.abs(Sc @ st.momentum()).max() < 1e-10 * np.abs(Sc).max()        # Callaway: conserves momentum
     with pytest.raises(ValueError):
         ch.rates(LT.grid_states(C.model_from_config(honeycomb_cfg(D2=0.1)), 6, (0, np.inf), 0.3, shift=0.0))
+
+
+# ------------------------------------------------------------------ long wavelengths: O(3) sigma model, 3D lattice
+def sigma_model_amplitude(m, bands, ks, c, rho_s):
+    """|M| of the O(3) nonlinear sigma model (module text of magnon_interactions, section 4), with the lattice energies
+    of m on shell: M = c^4 Atilde / (4 v_c rho_s sqrt(w1 w2 w3 w4)), Atilde = s (aa -> aa) or u = (p1 - p4)^2
+    (ab -> ab), four-vectors (w/c, k).  S. Weinberg, PRL 17, 616 (1966): A = (s d_ab d_cd + t d_ac d_bd + u d_ad d_bc)
+    /F^2, F^2 = rho_s/c; the circular magnons alpha = (pi_1 + i pi_2)/sqrt2, beta = conj."""
+    w = [m.energies(k)[b] for k, b in zip(ks, bands)]
+    k1, k2, k3, k4 = ks
+    if bands[1] == bands[0]:
+        At = (w[0] + w[1]) ** 2 / c ** 2 - np.sum((k1 + k2) ** 2)
+    else:
+        At = (w[0] - w[3]) ** 2 / c ** 2 - np.sum((k1 - k4) ** 2)
+    vc = abs(np.linalg.det(m.a))
+    return c ** 4 * abs(At) / (4 * vc * rho_s * np.sqrt(w[0] * w[1] * w[2] * w[3]))
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_on_shell_vertex_is_the_sigma_model_amplitude(dim):
+    """Long-wavelength on-shell four-magnon amplitude of the Heisenberg AFM (square and simple cubic, S = 1/2) equals
+    the tree amplitude of the O(3) nonlinear sigma model with the classical rho_s = J S^2, chi_perp = 1/(2zJ):
+    the absolute normalization of the vertex that enters the Born rates."""
+    S = 0.5
+    if dim == 2:
+        m = MI.AntiferromagnetQuartic.square(S=S)
+        b1, b2, d = np.array([1.0, 0.3]), np.array([0.4, 0.9]), np.array([np.cos(0.7), np.sin(0.7)])
+        c = 2 * np.sqrt(2) * S
+    else:
+        m = MI.AntiferromagnetQuartic.cubic(S=S)
+        b1, b2 = np.array([1.0, 0.3, -0.2]), np.array([0.4, 0.9, 0.5])
+        d = np.array([0.6, 0.7, 0.3]) / np.linalg.norm([0.6, 0.7, 0.3])
+        c = 2 * np.sqrt(3) * S
+    rho = S ** 2
+    for bands in ((0, 0, 0, 0), (0, 1, 0, 1)):
+        devs = []
+        for lam in (2e-2, 5e-3):
+            k1, k2 = lam * b1, lam * b2
+            k3 = shell_k3(m, bands, k1, k2, d)
+            ks = (k1, k2, k3, k1 + k2 - k3)
+            M = abs(m.amplitude([(bands[0], k1), (bands[1], k2)], [(bands[2], k3), (bands[3], ks[3])]))
+            devs.append(M / sigma_model_amplitude(m, bands, ks, c, rho) - 1)
+        assert abs(devs[1]) < 2e-3 and abs(devs[1]) < abs(devs[0]) + 1e-4
+
+
+def test_cubic_lswt_dispersion():
+    S = 0.5
+    m = MI.AntiferromagnetQuartic.cubic(S=S)
+    rng = np.random.default_rng(3)
+    k = rng.uniform(-np.pi, np.pi, (50, 3))
+    gam = np.mean(np.cos(k), axis=-1)
+    E = m.energies(k)
+    ref = 6 * S * np.sqrt(1 - gam ** 2)
+    assert np.max(np.abs(E - ref[:, None])) < 1e-10
+    assert abs(m.cell_area - 2.0) < 1e-12 and abs(m.bz_area - 4 * np.pi ** 3) < 1e-9
+
+
+def test_tetrahedron_delta_integral_is_exact_for_linear_functions():
+    """int g delta(f) d^3q over the unit cube for linear f, g: the area of the plane section times g at its centroid
+    (closed forms), on a coarse Box (the method is exact for linear data)."""
+    B = MI.Box(np.zeros(3), np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0]), 5)
+    X = B.vertices()
+    x, y, z = X[..., 0], X[..., 1], X[..., 2]
+    assert abs(MI.delta_integral_3d(x - 0.37, 1 + y, B.volume() / 125) - 1.5) < 1e-12
+    # oblique plane x + y + z = 1/2 (corner triangle), |grad f| = sqrt3, area sqrt3/8: int delta(f) = 1/8
+    assert abs(MI.delta_integral_3d(x + y + z - 0.5, np.ones_like(x), B.volume() / 125) - 0.125) < 1e-12
+    # with g = x: centroid x = 1/6 -> 1/48
+    assert abs(MI.delta_integral_3d(x + y + z - 0.5, x, B.volume() / 125) - 1 / 48) < 1e-12
+    # plane x + y + z = 3/2 (hexagon, area (3 sqrt3)/4): int delta = 3/4
+    assert abs(MI.delta_integral_3d(x + y + z - 1.5, np.ones_like(x), B.volume() / 125) - 0.75) < 1e-12
+
+
+def test_cubic_born_rate_runs_and_is_positive():
+    m = MI.AntiferromagnetQuartic.cubic(S=0.5)
+    T = 0.3
+    h = 8 * T / (2 * np.sqrt(3) * 0.5)
+    k = np.array([0.05, 0.02, 0.01])
+    r = m.relaxation_rate(k, 0, T, q_patch=MI.Box.cube(np.zeros(3), h, 6), kp_patch=MI.Box.cube(np.zeros(3), h + 0.2, 10),
+                          by_process=True)
+    assert r["2-2"] > 0 and r["1-3"] + r["3-1"] < 1e-8 * r["2-2"]

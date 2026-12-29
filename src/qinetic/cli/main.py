@@ -4,7 +4,7 @@ Command line interface.
     qkt check  input.toml     model summary, bonds per shell, magnon gap, stability
     qkt bands  input.toml     magnon bands along a high-symmetry path (Gamma-M-K-Gamma, Gamma-X-M-Gamma, ...)
     qkt run    input.toml     every calculation table present in the file ([bulk], [ribbon], [flake], [heater], [light],
-                           [viscosity], [bec], [collisions], [[experiment]])
+                           [viscosity], [bec], [collisions], [ac], [[experiment]])
     qkt symmetry input.toml   magnetic (and spin) point group; allowed response components per power of tau
     qkt schema                the reference of the input file (every table and key)
 
@@ -24,6 +24,7 @@ from .common import XY, POL, _log, _TK, tstr, tlist, parse_comp, _comp, _jsonabl
 from .runners import (run_bulk, run_units, run_torus, run_ribbon, run_flake, run_heater, run_light,  # noqa: F401
                       run_pump, run_finite, run_transport, run_josephson, run_hallbar, run_meanfield,
                       run_viscosity, run_bec, run_collisions, _make_flake, _reversed_config)
+from .run_ac import run_ac                                                                        # noqa: F401
 
 
 def cmd_check(cfg):
@@ -263,14 +264,14 @@ def cmd_run(cfg, folder):
                      ("heater", run_heater), ("light", run_light), ("pump", run_pump),
                      ("finite", run_finite), ("transport", run_transport), ("josephson", run_josephson),
                      ("hallbar", run_hallbar), ("meanfield", run_meanfield), ("viscosity", run_viscosity),
-                     ("bec", run_bec), ("collisions", run_collisions)):
+                     ("bec", run_bec), ("collisions", run_collisions), ("ac", run_ac)):
         if name in cfg:
             fn(model, cfg, Ts, folder); done = True
     if "experiment" in cfg:                                   # virtual experiments ([[experiment]] tables)
         from ..experiments.runners import run_all
         run_all(model, cfg, folder, log=_log); done = True
     if not done:
-        _log("nothing to run: add a [bulk], [ribbon], [torus], [flake], [heater], [light], [pump], [finite], [transport], [josephson], [hallbar], [viscosity], [bec], [collisions] or [[experiment]] "
+        _log("nothing to run: add a [bulk], [ribbon], [torus], [flake], [heater], [light], [pump], [finite], [transport], [josephson], [hallbar], [viscosity], [bec], [collisions], [ac] or [[experiment]] "
              "table to the input file")
 
 

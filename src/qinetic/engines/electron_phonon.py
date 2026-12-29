@@ -137,6 +137,51 @@ PhononDrag2D.transport() returns L, sigma, S, S_diff, S_drag, Pi_drag, kappa (cl
 equilibrium, the drag correction to sigma is transport()['sigma'] - transport(clamped=True)['sigma']); herring(),
 variational_resistivity(), phonon_decay_rate(); the closed forms phonon_decay_rate_2d and herring_drag_2d.
 
+PHONON DRAG WITH LATTICE PHONONS (LatticeDrag2D)
+--------------------------------
+The same coupled problem with a general phonon set: all branches of a force-constant model (phonon_scattering.
+Dynamics, a models.phonons model, a monolayer phonopy PhononTable, LatticePhonons) or the continuum, on phonon States
+of any sampling (phonon_scattering.grid_states: the Brillouin zone, closed under q + q', with three-phonon
+scattering; polar_phonon_states: a fine polar grid around Gamma for T << Theta_D), with the phonon collision
+operator of phonon_scattering (three-phonon full or Callaway, Tamura isotopes, Casimir boundaries;
+phonon_scattering.collision_matrix).  The carriers are an isotropic 2D band (ParabolicBand: electrons, or magnons
+with stats 'bose'; DiracBand: chiral graphene-like electrons), f = f0 + w phi with
+    phi(E, theta) = sum_l [xi_lc(E) cos l theta + xi_ls(E) sin l theta],   l = 1 .. harmonics,
+piecewise constant on energy cells E_i = i h, and every phonon state p = (q, nu) keeps its own chi_p.  For each
+phonon state and initial energy the momentum delta function fixes the two carrier angles theta = phi_q +- a,
+cos a = b / k,  b = (k'^2 - k^2 - q^2) / 2q  (k' = k(E + omega_p)), with the Jacobian of the angular integral
+    sum_k delta(E_k + omega - E_k+q) = int dE / (2 pi)^2  sum_{+-}  k k' / (v v' q sqrt(k^2 - b^2)),
+sqrt(k^2 - b^2) averaged over the energy cell (linear in E: exact for the parabolic band, as in PhononDrag2D).
+The quadratic form
+    x.C.x = sum_{i, p, +-} W |phi(E, theta) + chi_p - phi(E + omega_p, theta')|^2,
+    W = g h m_p 2 pi A|g_p|^2 F(k, k') f(E) N(omega_p) (1 -+ f(E + omega_p)) k k' <1/sqrt(k^2 - b^2)> / (v v' q (2 pi)^2)
+(g the flavour degeneracy, F the chirality (1 + cos theta_kk')/2 of DiracBand or a vertex factor of the coupling)
+is symmetric and positive; the final carrier state is interpolated linearly in k between its two energy cells,
+which keeps momentum conservation exact (C x = 0 for the drift xi = k, chi = q, for every phonon set).  The phonon
+block is Sigma = diag(m n (n + 1)) C_ph of phonon_scattering.collision_matrix; the carrier block the impurity rate
+gamma_e.  With one linear LA branch on the polar grid q_j = j h / c the l = 1 sector reproduces PhononDrag2D to
+rounding (tested).  Electron-phonon vertex (LatticeDeformationPotential): the dilation of the centre-of-mass
+displacement, A|g|^2 = A_c |sum_s D_s sqrt(M_s) q.e_s|^2 / (2 omega M_tot^2): LA modes couple, TA modes only
+through their longitudinal admixture, optical modes vanish at q -> 0 and flexural (ZA, ZO) modes not at all at
+linear order (a flat sheet is even under z -> -z, their polarization is odd; the two-ZA vertex D (grad h)^2 / 2 of
+E. Mariani and F. von Oppen, PRL 100, 076801 (2008) is a two-phonon process: its resistivity and Herring drag are
+in engines/flexural_two_phonon.py); here ZA phonons act on the drag only through the phonon collision operator
+(membrane vertex ZA + ZA <-> LA/TA of phonon_scattering).
+ExchangeStriction: magnons (ParabolicBand stats 'bose') with D(k, k') = -(beta/2) k.k'/2m: phonon drag of magnons
+and magnon drag of phonons.  transport() gives the 6 x 6 Onsager matrix (charge, carrier heat, phonon heat; x, y)
+and the xx quantities of PhononDrag2D; herring() the fast-carrier limit with the full phonon operator.
+Closed forms: drag_thermopower_low_T (Herring T^3 law of any isotropic band; Dirac: ~ T^3 n^(-1/2), S. S. Kubakaddi,
+PRB 79, 075417 (2009)) and drag_thermopower_equipartition_dirac (T >> T_BG: tau_b D^2 k_F^2 / 4 rho v_F^2, the
+L D^2 E_F^2 T^0 law of S. V. Koniakhin and E. D. Eidelman, arXiv:1508.04098).
+
+Other couplings for LatticeDrag2D: OpticalDeformationPotential (zeroth-order optical deformation potential D0 of
+K. Kaasbjerg, K. S. Thygesen and K. W. Jacobsen, PRB 85, 115317 (2012), on EinsteinPhonons or lattice branches),
+ContactCoupling (constant |g|^2, e.g. s-d exchange to a MagnonBranch: magnon drag), and static screening
+(screening=eps(q): thomas_fermi_2d, lindhard_2d_static, dirac_rpa_static) of every coupling.  Closed forms:
+optical_deformation_rate_2d, optical_deformation_rate_first_order_2d, acoustic_deformation_rate_2d,
+polar_optical_momentum_rate_2d, rta_mobility_2d (Kaasbjerg Eqs. (18)-(32)); screened_drag_ratio_low_T (T^3 -> T^5);
+magnon_drag_thermopower_3d (S. J. Watzman et al., PRB 94, 144407 (2016), Eq. (2)) and boson_heat_capacity_2d.
+
 Units: hbar = k_B = 1; energies in the model unit, lengths in the lattice unit; sigma per unit q^2, per unit area,
 one spin species (multiply by 2 for spin-degenerate electrons).
 """
@@ -1020,3 +1065,715 @@ def herring_drag_2d(T, mass, mu, c, D, density, gamma_b):
     S = quad(integrand, 0, top, limit=500, epsabs=0, epsrel=1e-10)[0] / (2 * n)
     S_low = np.pi ** 2 * mass * D ** 2 * T ** 3 / (30 * n * density * (kF / mass) * c ** 3 * gamma_b)
     return S, S_low
+
+
+# ====================================================================== phonon drag with lattice phonons
+def _occupation(stats, E, T):
+    return fermi(E, T) if stats == "fermi" else bose(E, T)
+
+
+def _thermal_weight(stats, E, T):
+    """f (1 - f) (fermions) or n (1 + n) (bosons) at energies E from the chemical potential."""
+    f = _occupation(stats, E, T)
+    return f * (1 - f) if stats == "fermi" else f * (1 + f)
+
+
+class ParabolicBand:
+    """Isotropic band E = k^2 / 2m + gap - mu, energies measured from the chemical potential mu.
+    Electrons: stats 'fermi', gap 0 (band bottom at -mu, mu = E_F).  Magnons: stats 'bose', gap Delta >= mu (mu = 0
+    for thermal magnons), the gap being the band bottom."""
+
+    def __init__(self, mass, mu, gap=0.0, stats="fermi"):
+        if stats not in ("fermi", "bose"):
+            raise ValueError("stats must be 'fermi' or 'bose'")
+        self.mass, self.mu, self.gap, self.stats = float(mass), float(mu), float(gap), stats
+        self.bottom = self.gap - self.mu
+        if stats == "bose" and self.bottom < 0:
+            raise ValueError("ParabolicBand: bosons need mu <= gap")
+
+    def k2(self, E):
+        """k^2 (negative below the band bottom: the cell averages clip it)."""
+        return 2 * self.mass * (np.asarray(E, float) - self.bottom)
+
+    def k(self, E):
+        return np.sqrt(np.clip(self.k2(E), 0.0, None))
+
+    def velocity(self, E):
+        return self.k(E) / self.mass
+
+    def dos(self, E):
+        """Density of states per area and flavour, k / (2 pi v) = m / 2 pi."""
+        return np.full(np.shape(E), self.mass / TWO_PI)
+
+    def form(self, cos):
+        return 1.0
+
+    def density(self):
+        """Carrier density per flavour at T = 0 (fermions): k_F^2 / 4 pi = m mu / 2 pi."""
+        return self.mass * self.mu / TWO_PI
+
+
+class DiracBand:
+    """Conduction band of a massless Dirac cone, E = v_F k - mu (n-doped, mu = E_F > 0 from the Dirac point, T << mu:
+    the valence band is left out).  chiral: the pseudospin overlap |<u_k'|u_k>|^2 = (1 + cos theta_kk') / 2 of the
+    intraband deformation-potential vertex (graphene; Castro Neto et al., RMP 81, 109 (2009);
+    E. H. Hwang and S. Das Sarma, PRB 77, 115449 (2008))."""
+    stats = "fermi"
+
+    def __init__(self, v_F, mu, chiral=True):
+        self.v_F, self.mu, self.chiral = float(v_F), float(mu), bool(chiral)
+        if self.mu <= 0:
+            raise ValueError("DiracBand: mu > 0 (n-doped)")
+        self.bottom = -self.mu
+
+    def k2(self, E):
+        x = (np.asarray(E, float) + self.mu) / self.v_F
+        return np.sign(x) * x ** 2
+
+    def k(self, E):
+        return np.clip((np.asarray(E, float) + self.mu) / self.v_F, 0.0, None)
+
+    def velocity(self, E):
+        return np.full(np.shape(E), self.v_F)
+
+    def dos(self, E):
+        return self.k(E) / (TWO_PI * self.v_F)
+
+    def form(self, cos):
+        return 0.5 * (1 + cos) if self.chiral else 1.0
+
+    def density(self):
+        return (self.mu / self.v_F) ** 2 / (4 * np.pi)
+
+
+class _PhononSource:
+    """Uniform access to the harmonic phonons of phonon_scattering.Dynamics (or a models.phonons model),
+    ContinuumPhonons, LatticePhonons and inputs.phonopy.PhononTable (in-plane wave vectors of a monolayer table):
+    modes(q) -> omega (P, nb), e (P, nb, n_sites, 3) mass-weighted polarization in the lattice gauge (phases
+    e^{i q.R} of the cells only), v (P, nb, 2), u (P, nb, d) the flat polarization of the States (layout of
+    Dynamics for a Dynamics source: sites x displacement directions)."""
+
+    def __init__(self, src):
+        from . import phonon_scattering as PS
+        if isinstance(src, _PhononSource):
+            self.__dict__.update(src.__dict__)
+            return
+        if not isinstance(src, (PS.Dynamics, ContinuumPhonons, LatticePhonons)) and hasattr(src, "extra") \
+                and "force_blocks" in getattr(src, "extra", {}):
+            src = PS.Dynamics(src)
+        self.src = src
+        if hasattr(src, "boson_modes"):                         # EinsteinPhonons, MagnonBranch (one-site bosons)
+            self.kind, self.masses, self.n_sites = "boson", src.masses, 1
+            self.comp, self.nd, self.cell_area = [0, 1, 2], 3, 1.0
+        elif isinstance(src, PS.Dynamics):
+            self.kind, self.masses, self.n_sites = "dynamics", src.masses, src.n_sites
+            self.comp, self.nd, self.cell_area = list(src.comp), src.nd, src.lattice.cell_area
+        elif isinstance(src, ContinuumPhonons):
+            self.kind, self.masses, self.n_sites = "continuum", src.masses, 1
+            self.comp, self.nd, self.cell_area = [0, 1, 2], 3, 1.0
+        elif isinstance(src, LatticePhonons):
+            self.kind, self.masses, self.n_sites = "lattice", src.masses, src.n_sites
+            self.comp, self.nd, self.cell_area = [0, 1, 2], 3, src.area
+        elif hasattr(src, "table") and hasattr(src, "positions"):                 # inputs.phonopy.PhononTable
+            self.kind, self.masses, self.n_sites = "table", src.masses, src.n_atoms
+            self.comp, self.nd = [0, 1, 2], 3
+            self.cell_area = float(abs(np.cross(src.lattice[0, :2], src.lattice[1, :2])))
+        else:
+            raise TypeError("phonons: phonon_scattering.Dynamics, a models.phonons model, ContinuumPhonons, "
+                            "LatticePhonons or a phonopy PhononTable")
+        self.masses = np.asarray(self.masses, float)
+
+    def unflatten(self, u):
+        """(..., d) flat polarizations -> (..., n_sites, 3)."""
+        u = np.asarray(u)
+        e = u.reshape(u.shape[:-1] + (self.n_sites, self.nd))
+        out = np.zeros(u.shape[:-1] + (self.n_sites, 3), complex)
+        out[..., self.comp] = e
+        return out
+
+    def modes(self, q):
+        q = np.atleast_2d(np.asarray(q, float))
+        P = len(q)
+        if self.kind == "dynamics":
+            om, e, v = self.src.modes(q)
+            u = np.swapaxes(e, 1, 2)                                            # (P, nb, d)
+            return om, self.unflatten(u), v, u
+        if self.kind == "table":
+            q3 = np.c_[q, np.zeros(P)]
+            om, ev = self.src.modes(q3)
+            om = np.where(om > 0, om, 0.0)
+            v = np.moveaxis(self.src.group_velocities(q3)[:2], 0, -1)             # (P, nb, 2)
+            ph = np.exp(1j * q @ self.src.positions[:, :2].T)                      # position -> lattice gauge
+            e = np.swapaxes(ev, 1, 2).reshape(P, -1, self.n_sites, 3) * ph[:, None, :, None]
+            return om, e, v, e.reshape(P, -1, 3 * self.n_sites)
+        if self.kind == "boson":
+            om, e, v = self.src.boson_modes(q)
+            return om, e, v, e.reshape(P, e.shape[1], -1)
+        om, e = self.src.modes(q)
+        if self.kind == "continuum":
+            qn = np.linalg.norm(q, axis=1)
+            qh = q / np.where(qn > 0, qn, 1.0)[:, None]
+            c = [self.src.c_L] + ([float(self.src.c_T)] if self.src.c_T is not None else [])
+            v = np.stack([np.where(om[:, s] > 0, 1.0, 0.0)[:, None] * c[s] * qh for s in range(len(c))], 1)
+        else:                                                                       # LatticePhonons: numerical v
+            dq = 1e-6
+            v = np.stack([(self.src.modes(q + dq * np.eye(2)[a])[0] - self.src.modes(q - dq * np.eye(2)[a])[0])
+                          / (2 * dq) for a in (0, 1)], -1)
+        e = np.asarray(e, complex)
+        return om, e, v, e.reshape(P, e.shape[1], -1)
+
+
+def polar_phonon_states(phonons, dq, n_q, n_phi=16, branches=None, sigma=None, phase=0.5, omega_min=1e-12):
+    """Phonon States on a polar grid around Gamma, q_j = j dq (j = 1 .. n_q), phi_b = 2 pi (b + phase) / n_phi:
+    the fine small-q sampling that drag at T << Theta_D needs (a Brillouin-zone grid, phonon_scattering.grid_states,
+    resolves 2 k_F only for k_F ~ 1/a).  Measure m = q dq dphi / (2 pi)^2 (sum_l m_l F_l = sum_nu int d^2q/(2 pi)^2
+    F), E = omega, v, u (layout of _PhononSource), q = k (not folded); stats 'bose', mode 'grid' with Gaussian width
+    sigma for elastic channels (Tamura; default 2 dq max|v|).  Not closed under q + q' (no three-phonon channel:
+    use collision_matrix(method='callaway') with model rates, or grid_states).
+    phonons: phonon_scattering.Dynamics or a models.phonons model, ContinuumPhonons, LatticePhonons, PhononTable."""
+    src = _PhononSource(phonons)
+    qs = dq * np.arange(1, int(n_q) + 1)
+    phis = TWO_PI * (np.arange(int(n_phi)) + phase) / int(n_phi)
+    Q, PH = np.meshgrid(qs, phis, indexing="ij")
+    qv = np.c_[(Q * np.cos(PH)).ravel(), (Q * np.sin(PH)).ravel()]
+    meas = (Q * dq * (TWO_PI / n_phi) / TWO_PI ** 2).ravel()
+    om, e, v, u = src.modes(qv)
+    nb = om.shape[1]
+    br = np.arange(nb) if branches is None else np.atleast_1d(branches).astype(int)
+    sel = np.zeros(om.shape, bool)
+    sel[:, br] = om[:, br] > omega_min
+    ik, s = np.nonzero(sel)
+    P, d = len(ik), u.shape[-1]
+    sig = sigma if sigma else 2 * dq * max(float(np.max(np.linalg.norm(v[ik, s], axis=-1))), 1e-12)
+    st = States(k=qv[ik], band=s, E=om[ik, s], v=v[ik, s], u=u[ik, s], w=np.zeros((P, 2, d)),
+                R=np.zeros((P, d, d)), r=np.zeros((P, 2)), m=meas[ik], stats="bose", mode="grid", sigma=sig)
+    st.q, st.cell_area, st.source, st.polar = st.k.copy(), src.cell_area, src, (float(dq), int(n_q), int(n_phi))
+    return st
+
+
+class LatticeDeformationPotential:
+    """Deformation-potential coupling of an isotropic electron band to lattice phonons: the electrons feel the
+    dilation of the centre-of-mass displacement of the cell, H_ep = D div u_cm, u_cm = sum_s M_s u_s / M_tot
+    (Bardeen and Shockley, Phys. Rev. 80, 72 (1950); with one D per site, sum_s D_s M_s u_s / M_tot).  For a phonon
+    (q, nu) with mass-weighted polarization e_s (lattice gauge)
+        A |g_q nu|^2 = A_c |sum_s D_s sqrt(M_s) q . e_s|^2 / (2 omega M_tot^2),
+    which for one site of mass rho A_c and e = q^ is the continuum D^2 q / (2 rho c) of PhononDrag2D.  Acoustic
+    modes at small q: e_s = sqrt(M_s / M_tot) eps, so only the longitudinal part q . eps couples; optical modes
+    decouple at q -> 0 (sum_s sqrt(M_s) e_s = 0), and flexural (out-of-plane) modes do not couple at all: q is
+    in plane and their polarization is along z (z -> -z symmetry of a flat sheet; linear order).
+    vertex(k, k') multiplies |g|^2 per process (1 here; ExchangeStriction for magnons).
+    screening: None (bare) or a static dielectric function eps(q) of the carriers (thomas_fermi_2d,
+    lindhard_2d_static, dirac_rpa_static): A|g|^2 -> A|g|^2 / eps(q)^2 (static screening of the deformation
+    potential; S. S. Kubakaddi, PRB 79, 075417 (2009); K. S. Bhargavi, S. S. Kubakaddi and C. J. B. Ford,
+    arXiv:1704.00210)."""
+
+    def __init__(self, phonons, D, omega_min=1e-12, screening=None):
+        self.source = _PhononSource(phonons)
+        self.D = np.broadcast_to(np.asarray(D, float), (self.source.n_sites,)).copy()
+        self.omega_min = float(omega_min)
+        self.screening = screening
+
+    def g2(self, states):
+        """A |g|^2 of every phonon state (P,) (momentum states.q, else states.k)."""
+        src = self.source
+        e = src.unflatten(states.u)
+        q = getattr(states, "q", states.k)
+        amp = np.einsum("s,psa,pa->p", self.D * np.sqrt(src.masses), e[..., :2], q)
+        om = states.E
+        Mt = float(np.sum(src.masses))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(om > self.omega_min, src.cell_area * np.abs(amp) ** 2
+                           / (2 * np.where(om > 0, om, 1.0) * Mt ** 2), 0.0)
+        return _screen(out, q, self.screening)
+
+    def vertex(self, k1, k2):
+        return 1.0
+
+
+class ExchangeStriction(LatticeDeformationPotential):
+    """Number-conserving magnon-phonon coupling of a ferromagnet with exchange J ~ |d|^(-beta): the exchange energy of
+    a magnon changes under a dilation by delta E = -(beta / 2) (k . k' / 2m) div u (2D; exchange magnetoelastic
+    energy ~ (dJ/d ln a) d_i m d_j m u_ij, A. I. Akhiezer, V. G. Bar'yakhtar and S. V. Peletminskii, Spin Waves
+    (1968), Ch. 4), i.e. a deformation potential D(k, k') = -(beta/2) k . k' / 2m with the lattice phonons of
+    LatticeDeformationPotential (D = 1).  Use with ParabolicBand(stats='bose'): magnons dragging phonons and
+    phonons dragging magnons."""
+
+    def __init__(self, phonons, beta, mass, omega_min=1e-12, screening=None):
+        super().__init__(phonons, 1.0, omega_min, screening)
+        self.beta, self.mass = float(beta), float(mass)
+
+    def vertex(self, k1, k2):
+        return (0.5 * self.beta * np.sum(k1 * k2, axis=-1) / (2 * self.mass)) ** 2
+
+
+# ====================================================================== screening, optical modes, magnons
+def _screen(g2, q, screening):
+    """A|g|^2 / eps(|q|)^2 (screening None: unchanged)."""
+    if screening is None:
+        return g2
+    qn = np.linalg.norm(np.asarray(q, float), axis=-1)
+    return g2 / np.asarray(screening(qn), float) ** 2
+
+
+def thomas_fermi_wavevector(dos, e2=1.0, kappa=1.0):
+    """2D Thomas-Fermi wave vector q_TF = 2 pi e2 N / kappa (Gaussian units, hbar = 1; N the total density of states
+    per area at the Fermi level, all flavours; kappa the background dielectric constant).  SI: e^2 N / (2 eps0 kappa).
+    Graphene (N = 4 k_F / 2 pi v_F): q_TF = 4 alpha_g k_F, alpha_g = e2 / (kappa v_F)."""
+    return TWO_PI * e2 * dos / kappa
+
+
+def thomas_fermi_2d(q_TF):
+    """Static Thomas-Fermi dielectric function of a 2D gas, eps(q) = 1 + q_TF / q."""
+    q_TF = float(q_TF)
+    return lambda q: 1.0 + q_TF / np.maximum(np.asarray(q, float), 1e-300)
+
+
+def lindhard_2d_static(k_F, q_TF):
+    """Static RPA (Lindhard, T = 0) dielectric function of a 2D parabolic gas (F. Stern, PRL 18, 546 (1967)):
+        eps(q) = 1 + (q_TF / q) F(q),  F = 1 (q <= 2 k_F),  1 - sqrt(1 - (2 k_F / q)^2) (q > 2 k_F)."""
+    k_F, q_TF = float(k_F), float(q_TF)
+
+    def eps(q):
+        qs = np.maximum(np.asarray(q, float), 1e-300)
+        F = np.where(qs <= 2 * k_F, 1.0, 1.0 - np.sqrt(np.clip(1.0 - (2 * k_F / qs) ** 2, 0.0, None)))
+        return 1.0 + q_TF / qs * F
+    return eps
+
+
+def dirac_rpa_static(k_F, q_TF):
+    """Static RPA dielectric function of doped graphene (E. H. Hwang and S. Das Sarma, PRB 75, 205418 (2007),
+    Eq. (6)): eps(q) = 1 + (q_TF / q) Pi(q) / N_F with Pi / N_F = 1 for q <= 2 k_F and
+        1 + pi q / 8 k_F - (1/2) sqrt(1 - 4 k_F^2 / q^2) - (q / 4 k_F) arcsin(2 k_F / q)   (q > 2 k_F)."""
+    k_F, q_TF = float(k_F), float(q_TF)
+
+    def eps(q):
+        qs = np.maximum(np.asarray(q, float), 1e-300)
+        y = np.clip(2 * k_F / qs, 0.0, 1.0)
+        big = 1 + np.pi * qs / (8 * k_F) - 0.5 * np.sqrt(1 - y ** 2) - qs / (4 * k_F) * np.arcsin(y)
+        return 1.0 + q_TF / qs * np.where(qs <= 2 * k_F, 1.0, big)
+    return eps
+
+
+def screened_drag_ratio_low_T(T, c, q_TF):
+    """S_drag(screened) / S_drag(bare) of the low-T Herring law (T << T_BG, thermal q = T/c << q_TF): the coupling
+    gains (q / q_TF)^2 and the Bose integral int x^n e^x / (e^x - 1)^2 dx = n! zeta(n) goes from n = 4 to n = 6,
+        ratio = (6! zeta(6) / 4! zeta(4)) (T / c q_TF)^2 = (20 pi^2 / 7) (T / c q_TF)^2,
+    i.e. S ~ T^3 -> T^5 and, for graphene (q_TF ~ k_F), n^(-1/2) -> n^(-3/2) (Bhargavi, Kubakaddi and Ford,
+    arXiv:1704.00210)."""
+    return 20 * np.pi ** 2 / 7 * (np.asarray(T, float) / (c * q_TF)) ** 2
+
+
+class EinsteinPhonons:
+    """A dispersionless optical branch omega0 (Einstein mode) of a 2D crystal with mass density rho per area, as a
+    phonon source for polar_phonon_states / LatticeDrag2D: omega = omega0, v = 0 (the polarization is irrelevant for
+    the zeroth-order optical deformation potential)."""
+    n_modes = 1
+
+    def __init__(self, omega0, density=1.0):
+        self.omega0, self.density = float(omega0), float(density)
+        self.masses = np.array([self.density])
+
+    def boson_modes(self, q):
+        q = np.atleast_2d(np.asarray(q, float))
+        P = len(q)
+        e = np.zeros((P, 1, 1, 3), complex)
+        e[..., 2] = 1.0
+        return np.full((P, 1), self.omega0), e, np.zeros((P, 1, 2))
+
+
+class MagnonBranch:
+    """An isotropic quadratic boson branch omega = gap + D q^2 (|q| <= q_max) as the 'phonons' of LatticeDrag2D: the
+    acoustic magnons of a ferromagnet dragged by (or dragging) conduction electrons through a contact coupling
+    (ContactCoupling; s-d exchange).  v = 2 D q."""
+    n_modes = 1
+
+    def __init__(self, D, gap=0.0, q_max=np.inf):
+        self.D, self.gap, self.q_max = float(D), float(gap), float(q_max)
+        self.masses = np.array([1.0])
+
+    def boson_modes(self, q):
+        q = np.atleast_2d(np.asarray(q, float))
+        P = len(q)
+        qn = np.linalg.norm(q, axis=1)
+        inside = qn <= self.q_max
+        om = np.where(inside, self.gap + self.D * qn ** 2, 0.0)[:, None]
+        e = np.zeros((P, 1, 1, 3), complex)
+        e[..., 2] = 1.0
+        v = np.where(inside[:, None], 2 * self.D * q, 0.0)[:, None, :]
+        return om, e, v
+
+
+class OpticalDeformationPotential:
+    """Zeroth-order optical deformation potential D0 (energy / length): H_ep = D0 u of the optical displacement,
+        A |g|^2 = A_c D0^2 / (2 omega M_tot)  (= D0^2 / (2 rho omega) for EinsteinPhonons),
+    independent of q (K. Kaasbjerg, K. S. Thygesen and K. W. Jacobsen, PRB 85, 115317 (2012), Eqs. (29), (31);
+    with a parabolic band the scattering is isotropic, the in-scattering term vanishes and the RTA is exact).
+    branches: the branch indices that couple (None: all); screening as LatticeDeformationPotential."""
+
+    def __init__(self, phonons, D0, branches=None, omega_min=1e-12, screening=None):
+        self.source = _PhononSource(phonons)
+        self.D0, self.omega_min, self.screening = float(D0), float(omega_min), screening
+        self.branches = None if branches is None else np.atleast_1d(branches).astype(int)
+
+    def g2(self, states):
+        src = self.source
+        om = states.E
+        Mt = float(np.sum(src.masses))
+        ok = om > self.omega_min
+        if self.branches is not None:
+            ok &= np.isin(states.band, self.branches)
+        out = np.where(ok, src.cell_area * self.D0 ** 2 / (2 * np.where(om > 0, om, 1.0) * Mt), 0.0)
+        return _screen(out, getattr(states, "q", states.k), self.screening)
+
+    def vertex(self, k1, k2):
+        return 1.0
+
+
+class ContactCoupling:
+    """A constant coupling A|g|^2 = g2 to every boson state of energy > omega_min (s-d exchange of conduction
+    electrons and magnons, J_sd^2 S / (2 N) per area in the long-wavelength limit; a toy optical coupling)."""
+
+    def __init__(self, g2, omega_min=1e-12, screening=None):
+        self.g2c, self.omega_min, self.screening = float(g2), float(omega_min), screening
+
+    def g2(self, states):
+        out = np.where(states.E > self.omega_min, self.g2c, 0.0)
+        return _screen(out, getattr(states, "q", states.k), self.screening)
+
+    def vertex(self, k1, k2):
+        return 1.0
+
+
+def optical_deformation_rate_2d(E, omega, D0, density, mass, T):
+    """Momentum (= out-scattering) rate of a 2D parabolic band (energy E from the band bottom, one final valley, no
+    Pauli blocking) for the zeroth-order optical deformation potential (Kaasbjerg et al. 2012, Eq. (31)):
+        1/tau = (m D0^2 / 2 rho omega) [N + (N + 1) Theta(E - omega)]."""
+    E = np.asarray(E, float)
+    N = bose(omega, T)
+    return mass * D0 ** 2 / (2 * density * omega) * (N + np.where(E > omega, N + 1, 0.0))
+
+
+def optical_deformation_rate_first_order_2d(E, omega, D1, density, mass, T):
+    """Momentum rate for the first-order optical (or zone-boundary acoustic) deformation potential D1 (energy),
+    A |g|^2 = D1^2 q^2 / (2 rho omega) (Kaasbjerg et al. 2012, Eq. (32)):
+        1/tau = (m^2 D1^2 / rho omega) [N (2E + omega) + (N + 1) (2E - omega) Theta(E - omega)]."""
+    E = np.asarray(E, float)
+    N = bose(omega, T)
+    return mass ** 2 * D1 ** 2 / (density * omega) * (N * (2 * E + omega)
+                                                     + np.where(E > omega, (N + 1) * (2 * E - omega), 0.0))
+
+
+def acoustic_deformation_rate_2d(mass, Xi, density, c, T):
+    """Elastic equipartition rate of the acoustic deformation potential Xi (2D parabolic band, T >> c k):
+    1/tau = m Xi^2 T / (rho c^2) (Kaasbjerg et al. 2012, Eq. (25))."""
+    return mass * Xi ** 2 * T / (density * c ** 2)
+
+
+def polar_optical_momentum_rate_2d(E, omega, g2, mass, T, n_phi=2001):
+    """Momentum-relaxation rate of a 2D parabolic band (no Pauli blocking) for an isotropic coupling A|g(q)|^2 = g2(q)
+    (e.g. FrohlichMonolayer.g2): polar_optical_rates_2d with the weight 1 - (k'/k) cos phi in the angular integral
+    (the usual momentum rate of inelastic scattering; Kaasbjerg et al. 2012, Sec. IV)."""
+    E = np.atleast_1d(np.asarray(E, float))
+    x, wx = np.polynomial.legendre.leggauss(n_phi)
+    phi, wphi = np.pi * (x + 1), np.pi * wx
+    N = bose(omega, T)
+    k = np.sqrt(2 * mass * E)
+
+    def ang(kp):
+        q = np.sqrt(np.clip(k[:, None] ** 2 + kp[:, None] ** 2 - 2 * k[:, None] * kp[:, None] * np.cos(phi),
+                            1e-300, None))
+        wgt = 1 - kp[:, None] / np.maximum(k[:, None], 1e-300) * np.cos(phi)
+        return (g2(q) * wgt) @ wphi
+    ka = np.sqrt(k ** 2 + 2 * mass * omega)
+    above = E > omega
+    ke = np.sqrt(np.clip(k ** 2 - 2 * mass * omega, 0, None))
+    return mass / TWO_PI * (N * ang(ka) + np.where(above, (N + 1) * ang(ke), 0.0))
+
+
+def chemical_potential_2d(n, mass, T, degeneracy=1):
+    """Chemical potential (from the band bottom) of a 2D parabolic band of total density n:
+    n = (g m T / 2 pi) ln(1 + e^(mu/T))."""
+    x = TWO_PI * n / (degeneracy * mass * T)
+    return T * (x + np.log(-np.expm1(-x)))
+
+
+def rta_mobility_2d(T, mass, rate, mu=None, n_E=6000, top=60.0):
+    """RTA mobility (charge 1) of a 2D parabolic band, mu_e = <tau> / m with
+        <tau> = int dE E tau(E) (-df/dE) / int dE E (-df/dE)
+    (Kaasbjerg et al. 2012, Eqs. (18)-(20)); f Fermi with the chemical potential mu (from the band bottom) or
+    Boltzmann (mu None).  rate(E) the total momentum rate (vectorized); midpoint rule on [0, top T]."""
+    h = top * T / n_E
+    E = h * (np.arange(n_E) + 0.5)
+    if mu is None:
+        w = E * np.exp(-E / T)
+    else:
+        w = E * minus_df0_fermi(E - mu, T)
+    return float(np.sum(w / rate(E)) / np.sum(w)) / mass
+
+
+def boson_heat_capacity_2d(T, D):
+    """Heat capacity per area of a gapless 2D quadratic boson branch omega = D q^2: C = pi T / (12 D)
+    (int_0^inf x^2 e^x / (e^x - 1)^2 dx = pi^2 / 3).  With carriers as the only sink of magnon momentum the
+    saturated magnon-drag thermopower of a 2D band is S = C / n (the 2D analogue of Watzman Eq. (2))."""
+    return np.pi * np.asarray(T, float) / (12 * D)
+
+
+def magnon_drag_herring_2d(T, D, g2, mass, v_F, n, tau_b):
+    """Weak-coupling (Herring) magnon-drag thermopower of a degenerate 2D parabolic band with a contact coupling
+    A|g|^2 = g2 to gapless magnons omega = D q^2 relaxed at the rate 1/tau_b >> gamma_me:
+        gamma_me(q) = g2 m omega / (pi v_F q) = g2 m D q / (pi v_F)   (Landau damping, q << k_F),
+        S = (tau_b / n T^2) sum_q N (N + 1) omega D q^2 gamma_me(q)
+          = (tau_b g2 m D / (pi v_F n)) (1 / 4 pi) (T / D)^(3/2) Gamma(7/2) zeta(5/2)   (~ T^(3/2))."""
+    from scipy.special import gamma as G, zeta
+    T = np.asarray(T, float)
+    return tau_b * g2 * mass * D / (np.pi * v_F * n) / (4 * np.pi) * (T / D) ** 1.5 * G(3.5) * zeta(2.5)
+
+
+def magnon_heat_capacity_3d(T, D):
+    """Heat capacity per volume of a gapless 3D quadratic magnon branch omega = D q^2 (k_B = hbar = 1):
+    C_m = (15 zeta(5/2) / 32 pi^(3/2)) (T / D)^(3/2) = 0.1129 (T / D)^(3/2)."""
+    from scipy.special import zeta
+    return 15 * zeta(2.5) / (32 * np.pi ** 1.5) * (np.asarray(T, float) / D) ** 1.5
+
+
+def magnon_drag_thermopower_3d(T, D, n_e, tau_ratio=0.0):
+    """Hydrodynamic magnon-drag thermopower of a ferromagnetic metal (S. J. Watzman et al., PRB 94, 144407 (2016),
+    Eq. (2); M. E. Lucassen et al., APL 99, 262506 (2011)):
+        alpha_md = (2/3) C_m / (n_e e) / (1 + tau_em / tau_m),
+    C_m = magnon_heat_capacity_3d, n_e the carrier density, tau_ratio = tau_em / tau_m (0: magnons lose their momentum
+    only to the electrons).  Units hbar = k_B = e = 1 (alpha in units of k_B / e = 86.17 uV/K when T/D is in 1/length^2
+    and n_e in 1/length^3)."""
+    return 2.0 / 3.0 * magnon_heat_capacity_3d(T, D) / n_e / (1.0 + tau_ratio)
+
+
+class LatticeDrag2D:
+    """Coupled linearized Boltzmann equation of an isotropic 2D carrier band and a set of lattice phonons out of
+    equilibrium (module text, PHONON DRAG WITH LATTICE PHONONS).
+    band      ParabolicBand (electrons or magnons) or DiracBand (graphene-like)
+    phonons   phonon States: phonon_scattering.grid_states (Brillouin zone, closed under q + q': three-phonon) or
+              box_states, or polar_phonon_states (fine sampling around Gamma); all branches they contain
+    coupling  LatticeDeformationPotential / ExchangeStriction (g2(states), vertex(k, k'))
+    T         temperature
+    phonon_channels  {name: channel} of phonon_scattering (ThreePhononChannel, TamuraChannel, BoundaryScattering,
+              lifetimes.ConstantRate, ...), combined by phonon_scattering.collision_matrix(method, normal)
+    gamma_e   intrinsic carrier momentum relaxation (impurities): a number or gamma_e(E)
+    harmonics carrier angular harmonics l = 1 .. harmonics (cos l theta, sin l theta) of the carrier distribution
+              (exact for an isotropic phonon set with 1; a variational truncation otherwise: L only grows with it)
+    degeneracy spin x valley flavours g (identical copies: carrier measures and processes x g)
+    steps, window  carrier energies E_i = i h (h = T / steps), |E| <= window T (from the band bottom for bosons)
+    """
+
+    def __init__(self, band, phonons, coupling, T, phonon_channels=None, gamma_e=0.0, harmonics=1, degeneracy=1,
+                 steps=4, window=30.0, method="full", normal=("normal",)):
+        self.band, self.ph, self.coupling, self.T = band, phonons, coupling, float(T)
+        self.stats = band.stats
+        self.gamma_e, self.degeneracy = gamma_e, float(degeneracy)
+        self.channels = dict(phonon_channels or {})
+        self.method, self.normal = method, tuple(normal)
+        self.harm = [(l, cs) for l in range(1, int(harmonics) + 1) for cs in ("c", "s")]
+        self.H = len(self.harm)
+        h = self.T / steps
+        self.h = h
+        W = window * self.T
+        if self.stats == "fermi":
+            i0 = int(np.floor(min(W, -band.bottom - h) / h))
+            self.E = h * np.arange(-i0, int(np.floor(W / h)) + 1)
+        else:
+            self.E = band.bottom + h * (np.arange(int(np.floor(W / h))) + 0.5)
+        self.k = band.k(self.E)
+        self.n_e, self.n_p = len(self.E), phonons.P
+        self.ne = self.n_e * self.H                                          # carrier unknowns
+        self._build()
+
+    # ------------------------------------------------------------------ the operator
+    def _build(self):
+        import scipy.sparse as sp
+        from .phonon_scattering import collision_matrix
+        band, T, h, ph = self.band, self.T, self.h, self.ph
+        E, kE = self.E, self.k
+        ne, H, npn = self.n_e, self.H, self.n_p
+        qv = np.asarray(getattr(ph, "q", ph.k), float)
+        qn = np.linalg.norm(qv, axis=1)
+        phi = np.arctan2(qv[:, 1], qv[:, 0])
+        om = ph.E
+        g2 = self.coupling.g2(ph)
+        on = np.flatnonzero((g2 > 0) & (om > 0) & (qn > 0))
+        I, J = np.meshgrid(np.arange(ne), on, indexing="ij")
+        I, J = I.ravel(), J.ravel()
+        E1 = E[I]
+        E2 = E1 + om[J]
+        jf = (E2 - E[0]) / h
+        jl = np.floor(jf + 1e-9).astype(int)
+        keep = jl < ne - 1
+        keep |= (np.abs(jf - (ne - 1)) < 1e-9)
+        I, J, E1, E2, jf, jl = I[keep], J[keep], E1[keep], E2[keep], jf[keep], jl[keep]
+        q, w = qn[J], om[J]
+
+        def X(e1):                         # k^2 - b^2 at the initial energy e1 (final e1 + omega), b = k |cos a|
+            b = (band.k2(e1 + w) - band.k2(e1) - q ** 2) / (2 * q)
+            return band.k2(e1) - b ** 2, b
+        X0, b = X(E1)
+        ok = X0 > 0
+        I, J, E1, E2, jf, jl, q, w, X0, b = (a[ok] for a in (I, J, E1, E2, jf, jl, q, w, X0, b))
+        Xp, _ = X(E1 + 0.5 * h)
+        Xm, _ = X(E1 - 0.5 * h)
+        Xp, Xm = np.clip(Xp, 0, None), np.clip(Xm, 0, None)
+        dX = Xp - Xm
+        with np.errstate(divide="ignore", invalid="ignore"):
+            inv = np.where(np.abs(dX) > 1e-12 * np.maximum(X0, 1e-300), 2 * (np.sqrt(Xp) - np.sqrt(Xm)) / dX,
+                           1 / np.sqrt(X0))                      # cell average of 1 / sqrt(k^2 - b^2)
+        k1, k2 = band.k(E1), band.k(E2)
+        v1, v2 = band.velocity(E1), band.velocity(E2)
+        occ = _occupation(self.stats, E1, T) * bose(w, T) * \
+            (1 - _occupation(self.stats, E2, T) if self.stats == "fermi" else 1 + _occupation(self.stats, E2, T))
+        base = self.degeneracy * h * ph.m[J] * TWO_PI * g2[J] * occ * k1 * k2 * inv / (v1 * v2 * q * TWO_PI ** 2)
+        cosa = b / k1
+        sina = np.sqrt(np.clip(1 - cosa ** 2, 0, None))
+        rows_I, rows_J, rows_jl, rows_t, rows_W, th1, th2 = [], [], [], [], [], [], []
+        for sgn in (1.0, -1.0):
+            t1 = phi[J] + sgn * np.arctan2(sina, cosa)
+            kv = k1[:, None] * np.c_[np.cos(t1), np.sin(t1)]
+            k2v = kv + qv[J]
+            t2 = np.arctan2(k2v[:, 1], k2v[:, 0])
+            c12 = np.sum(kv * k2v, axis=1) / np.maximum(k1 * np.linalg.norm(k2v, axis=1), 1e-300)
+            Wt = base * band.form(c12) * self.coupling.vertex(kv, k2v)
+            # final state between the carrier cells jl and jl + 1: linear in k (exact for the drift xi = k)
+            top = np.minimum(jl + 1, ne - 1)
+            dk = kE[top] - kE[jl]
+            t = np.where(dk > 0, (k2 - kE[jl]) / np.where(dk > 0, dk, 1.0), 0.0)
+            t = np.where(np.abs(jf - np.round(jf)) < 1e-9, np.where(np.round(jf) == jl, 0.0, 1.0), t)
+            rows_I.append(I); rows_J.append(J); rows_jl.append(jl); rows_t.append(t); rows_W.append(Wt)
+            th1.append(t1); th2.append(t2)
+        I, J, jl, t, Wt = (np.concatenate(a) for a in (rows_I, rows_J, rows_jl, rows_t, rows_W))
+        t1, t2 = np.concatenate(th1), np.concatenate(th2)
+        npr = len(Wt)
+        Y = lambda th: np.stack([np.cos(l * th) if cs == "c" else np.sin(l * th) for l, cs in self.harm], 1)
+        Y1, Y2 = Y(t1), Y(t2)
+        hh = np.arange(H)
+        r = np.arange(npr)
+        rows = [np.repeat(r, H), r, np.repeat(r, H), np.repeat(r, H)]
+        cols = [(I[:, None] * H + hh).ravel(), self.ne + J, (jl[:, None] * H + hh).ravel(),
+                (np.minimum(jl + 1, ne - 1)[:, None] * H + hh).ravel()]
+        vals = [Y1.ravel(), np.ones(npr), (-(1 - t)[:, None] * Y2).ravel(), (-t[:, None] * Y2).ravel()]
+        n = self.ne + npn
+        A = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(npr, n))
+        self.C = np.asarray((A.T @ sp.diags(Wt) @ A).todense())
+        self.process = dict(i=I, p=J, j=jl, t=t, weight=Wt, theta=t1, theta2=t2)
+        # measures: carriers sum_k w Y_h^2 -> g h dos w / 2;  phonons m n (n + 1)
+        self.w_e = _thermal_weight(self.stats, E, T)
+        self.mu_e = self.degeneracy * h * band.dos(E) * self.w_e / 2
+        Nq = bose(np.where(om > 0, om, 1.0), T)
+        self.w_p = np.where(om > 0, Nq * (1 + Nq), 0.0)
+        self.mu_p = ph.m * self.w_p
+        v = band.velocity(E)
+        ic, isn = self.harm.index((1, "c")), self.harm.index((1, "s"))
+        self.B = np.zeros((n, 6))                    # charge x, y; carrier heat x, y; phonon heat x, y
+        for col, hs in ((0, ic), (1, isn)):
+            self.B[hs:self.ne:H, col] = self.mu_e * v
+            self.B[hs:self.ne:H, col + 2] = self.mu_e * v * E
+        self.B[self.ne:, 4] = self.mu_p * om * ph.v[:, 0]
+        self.B[self.ne:, 5] = self.mu_p * om * ph.v[:, 1]
+        ge = self.gamma_e(E) if callable(self.gamma_e) else np.full(ne, float(self.gamma_e))
+        self.D_e = np.repeat(self.mu_e * ge, H)
+        self.D_p = collision_matrix(ph, self.channels, T, self.method, self.normal) if self.channels else \
+            np.zeros((npn, npn))
+
+    def operator(self):
+        """The symmetric carrier-phonon operator C (x.C.x = sum P (phi_k + chi_q - phi_k')^2)."""
+        return self.C
+
+    def full_operator(self):
+        A = self.C.copy()
+        A[:self.ne, :self.ne] += np.diag(self.D_e)
+        A[self.ne:, self.ne:] += self.D_p
+        return A
+
+    def drift(self, axis=0):
+        """The drift along axis, x = (k(E) cos theta or sin theta, q_axis): C x = 0 (momentum conservation)."""
+        x = np.zeros(self.ne + self.n_p)
+        x[self.harm.index((1, "c" if axis == 0 else "s")):self.ne:self.H] = self.k
+        x[self.ne:] = np.asarray(getattr(self.ph, "q", self.ph.k))[:, axis]
+        return x
+
+    def phonon_decay_rate(self):
+        """Damping 1/tau_pe of every phonon state by the carriers (diagonal of C over the phonon measure)."""
+        d = np.diag(self.C)[self.ne:]
+        return np.where(self.mu_p > 0, d / np.where(self.mu_p > 0, self.mu_p, 1.0), 0.0)
+
+    def _active(self, clamped):
+        A = self.full_operator()
+        idx = np.arange(self.ne) if clamped else np.flatnonzero(np.diag(A) > 0)
+        return A, idx
+
+    def transport(self, clamped=False):
+        """Onsager matrix L (6 x 6: charge x, y; carrier heat x, y; phonon heat x, y; forces E, -grad T / T) and the
+        xx quantities of PhononDrag2D.transport: sigma, rho, S, S_diff, S_drag, Pi_drag, kappa; tensors
+        sigma_t (2 x 2), S_drag_t = sigma^-1 L_c,hp / T.  clamped: phonons held in equilibrium."""
+        A, idx = self._active(clamped)
+        B = self.B[idx]
+        X = _scaled_solve(A[np.ix_(idx, idx)], B)
+        L6 = B.T @ X / self.T
+        L = L6[np.ix_([0, 2, 4], [0, 2, 4])]
+        sig = L[0, 0]
+        Lh = L[0, 1] + L[0, 2]
+        Lhh = L[1, 1] + 2 * L[1, 2] + L[2, 2]
+        st = L6[:2, :2]
+        return dict(L=L, L6=L6, sigma=sig, rho=1 / sig, S=Lh / (self.T * sig), S_diff=L[0, 1] / (self.T * sig),
+                    S_drag=L[0, 2] / (self.T * sig), Pi_drag=L[2, 0] / sig, kappa=(Lhh - Lh ** 2 / sig) / self.T,
+                    sigma_t=st, S_drag_t=np.linalg.solve(st, L6[:2, 4:6]) / self.T, x=X)
+
+    def peltier_drag(self):
+        """Pi_drag = J_Q,ph / J under an electric field alone."""
+        A, idx = self._active(False)
+        x = _scaled_solve(A[np.ix_(idx, idx)], self.B[idx, 0])
+        return float(self.B[idx, 4] @ x) / float(self.B[idx, 0] @ x)
+
+    def seebeck_drag(self):
+        """S_drag = J(phonon heat force) / (T sigma)."""
+        A, idx = self._active(False)
+        x = _scaled_solve(A[np.ix_(idx, idx)], self.B[idx, 4])
+        y = _scaled_solve(A[np.ix_(idx, idx)], self.B[idx, 0])
+        return float(self.B[idx, 0] @ x) / float(self.B[idx, 0] @ y) / self.T
+
+    def herring(self):
+        """Herring's limit of S_drag (fast carrier relaxation, gamma_e -> infinity): the phonons solve their own
+        problem with the carriers clamped, (C_pp + Sigma_ph) chi = B_hp, and hand over their momentum,
+            S_H = -B_c . D_e^-1 C_ep chi / (T^2 sigma_e),   sigma_e = B_c . D_e^-1 B_c / T
+        (C. Herring, Phys. Rev. 96, 1163 (1954); independent of a constant gamma_e; with diagonal phonon relaxation
+        the sum (1/2n) sum_q C_q tau_p / tau_pe of PhononDrag2D.herring)."""
+        ne = self.ne
+        A = self.full_operator()
+        App = A[ne:, ne:]
+        on = np.flatnonzero(np.diag(App) > 0)
+        chi = np.zeros(self.n_p)
+        chi[on] = _scaled_solve(App[np.ix_(on, on)], self.B[ne:, 4][on])
+        De = self.D_e if np.any(self.D_e > 0) else np.repeat(self.mu_e, self.H)
+        ok = De > 0
+        Bc = self.B[:ne, 0]
+        y = np.where(ok, Bc / np.where(ok, De, 1.0), 0.0)
+        return float(-y @ (self.C[:ne, ne:] @ chi)) / (self.T * float(y @ Bc))
+
+
+def drag_thermopower_low_T(T, band, D, density, c, tau_b, degeneracy=1):
+    """Herring's drag thermopower of an isotropic degenerate band and one isotropic LA branch omega = c q with a
+    deformation potential D (mass density rho per area), weak coupling (tau_p = tau_b, boundaries) and
+    T << T_BG = 2 c k_F:
+        S_drag = (1 / 2n) sum_q C_q tau_b / tau_pe(q),   1/tau_pe = g D^2 q nu_F / (rho v_F)   (q << k_F),
+               = pi^3 g nu_F D^2 tau_b T^3 / (15 n rho v_F c^3)        (int x^4 e^x / (e^x - 1)^2 = 4 pi^4 / 15),
+    n = g k_F^2 / 4 pi.  Parabolic: pi^2 m D^2 tau_b T^3 / (30 n rho v_F c^3) (herring_drag_2d);  Dirac (graphene):
+    2 pi^3 D^2 tau_b T^3 / (15 rho v_F^2 c^3 k_F) ~ T^3 n^(-1/2) (S. S. Kubakaddi, PRB 79, 075417 (2009);
+    K. S. Bhargavi, S. S. Kubakaddi and C. J. B. Ford, arXiv:1704.00210)."""
+    T = np.asarray(T, float)
+    vF = float(band.velocity(0.0))
+    nuF = float(band.dos(0.0))
+    n = degeneracy * band.density()
+    return np.pi ** 3 * degeneracy * nuF * D ** 2 * tau_b * T ** 3 / (15 * n * density * vF * c ** 3)
+
+
+def drag_thermopower_equipartition_dirac(D, density, v_F, k_F, tau_b):
+    """The same for a chiral Dirac band at T >> T_BG (all phonons q < 2 k_F classical, C_q = 1):
+        S_drag = (tau_b / 2n) sum_{q < 2k_F} 1/tau_pe(q),  1/tau_pe = g D^2 q nu_F sqrt(1 - q^2/4k_F^2) / (rho v_F)
+               = tau_b D^2 k_F^2 / (4 rho v_F^2),
+    independent of T (S. V. Koniakhin and E. D. Eidelman, arXiv:1508.04098, Eq. (10), the same L D^2 E_F^2 T^0
+    form)."""
+    return tau_b * D ** 2 * k_F ** 2 / (4 * density * v_F ** 2)

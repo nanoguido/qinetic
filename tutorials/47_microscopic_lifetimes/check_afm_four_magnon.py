@@ -9,6 +9,8 @@ lifetime tau_mag(k) = impurities + Gilbert + magnon-phonon + four-magnon (channe
   * Born rates of the gapless square AFM at low T: Gamma_k = T^3 F(ck/T) (finite on-shell vertex, linear dispersion;
     the 2D analogue of HKHH's tau^3), two-in/two-out only (one-in/three-out closed: Bayrakci et al., PRL 111, 017204
     (2013), find it negligible), F(x) growing with k as in their Fig. 1 (Tyc and Halperin, PRB 42, 2096 (1990));
+    the absolute prefactor, F = f_2/rho_s^2 with f_2 the O(3) sigma-model closed form, and its 3D counterpart are
+    checked in check_afm_sigma_model.py;
   * Neel honeycomb AFM of input.toml (J1, Kane-Mele D2, K_z): PT symmetry (alpha and beta rates equal), activated
     rates below the gap, the grid collision operator (detailed balance, positivity, S^z; alpha and beta numbers
     in the 2-2 part), and the effect of four-magnon scattering on kappa_xx (RTA and full Boltzmann solution) and on

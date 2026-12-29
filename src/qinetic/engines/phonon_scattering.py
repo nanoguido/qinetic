@@ -85,6 +85,12 @@ THERMAL CONDUCTIVITY  (thermal_conductivity; 2D, per unit area: kappa in units o
   to drift_conductivity(offdiagonal=True).  The relaxation-time approximation treats normal processes as resistive
   and underestimates kappa when they dominate; the full solution needs no such model.
 
+COUPLED PROBLEMS (phonon drag)
+------------------------------
+collision_matrix(states, channels, T, method) returns the phonon block Sigma = diag(m n0 (n0 + 1)) C of a coupled
+linearized Boltzmann problem ('full', 'callaway' with the momentum-restoring normal term, or 'rta'), the form used by
+engines.electron_phonon.LatticeDrag2D (electron-phonon and magnon-phonon drag with lattice phonons).
+
 Note: lifetimes.Lifetimes.solve symmetrizes m C, which holds for elastic channels only; for the inelastic
 three-phonon channel use thermal_conductivity (Lifetimes .rates(), .total_rate() and RTA conductivities are fine).
 """
@@ -670,3 +676,42 @@ def drift_conductivity(states, resistive_channels, T, offdiagonal=True):
 def heat_capacity(states, T):
     """Phonon heat capacity per unit area sum_l m_l w_l^2 (-dn0/dw)_l / T (k_B = 1)."""
     return float(np.sum(states.m * states.E ** 2 * minus_df0("bose", states.E, T) / T))
+
+
+# ====================================================================== the phonon block of a coupled (drag) problem
+def collision_matrix(states, channels, T, method="full", normal=("normal",)):
+    """The phonon collision operator in the symmetric form of a coupled linearized Boltzmann problem,
+        Sigma = diag(m n0 (n0 + 1)) C,     phi.Sigma.phi = sum_l m_l n0_l (n0_l + 1) phi_l (C phi)_l,
+    (n = n0 + n0 (n0 + 1) phi; the measure of engines.electron_phonon.LatticeDrag2D and engines.interspecies), with
+      'full'      C of all channels at T: Sigma = mbar S Omega~ S, S of _similarity (exactly symmetric for the
+                  three-phonon channel; elastic and diagonal channels symmetrized as in symmetric_operator);
+      'callaway'  the Callaway operator with the momentum-restoring normal term (J. Callaway, Phys. Rev. 113, 1046
+                  (1959); module text): C psi = Gamma_C psi - Gamma_N q . beta[psi],
+                  beta = M^-1 sum_l m w Gamma_N q psi,  M = sum_l m w Gamma_N q q^T  (w = n0 (n0 + 1)),
+                  i.e. Sigma = diag(m w Gamma_C) - (m w Gamma_N q) M^-1 (m w Gamma_N q)^T: symmetric, positive
+                  semi-definite, and Sigma q = diag(m w Gamma_R) q (normal processes conserve crystal momentum);
+                  the rates of the channels named in `normal` are Gamma_N, the others Gamma_R;
+      'rta'       diag(m w sum of the rates).
+    states: phonon States (stats 'bose'; their crystal momentum states.q, else states.k)."""
+    chs = _at(channels, T)
+    st = states
+    w = T * minus_df0("bose", st.E, T)                          # n0 (n0 + 1)
+    mw = st.m * w
+    if method == "full":
+        if not chs:
+            return np.zeros((st.P, st.P))
+        S = _similarity(st, T)
+        return float(np.mean(st.m)) * S[:, None] * symmetric_operator(st, chs, T) * S[None, :]
+    rates = _rates(st, chs)
+    if method == "rta":
+        return np.diag(mw * sum(rates.values(), np.zeros(st.P)))
+    if method != "callaway":
+        raise ValueError("method must be 'full', 'callaway' or 'rta'")
+    GN = sum((r for n, r in rates.items() if n in normal), np.zeros(st.P))
+    GC = sum(rates.values(), np.zeros(st.P))
+    out = np.diag(mw * GC)
+    if np.any(GN > 0):
+        q = getattr(st, "q", st.k)
+        Y = (mw * GN)[:, None] * q
+        out -= Y @ np.linalg.solve(q.T @ Y, Y.T)
+    return out

@@ -209,16 +209,17 @@ def _afm_stars(model, density, V0, V1):
                                 orbitals=[1, 0, 0, 0])]
 
 
-def test_third_order_skew_matches_semiclassical():
+@pytest.mark.parametrize("K", [-0.1, [-0.1, -0.3]])
+def test_third_order_skew_matches_semiclassical(K):
     """Ferromagnet with star defects: the V1^3 skew rate in the kinetic equation gives the linear thermal Hall skew
-    part of impurity.ImpurityTransport (Sinitsyn 2007) on the same grid; the population block conserves the number.
-    Uniform anisotropy K = -0.1: with K = [-0.1, -0.3] the semiclassical Boltzmann solve of engines.impurity is not
-    grid-stable at N = 9 (Drude 1.3 % off, skew part 20x off; this kinetic result is stable to 1 %)."""
+    part (and the Drude term) of impurity.ImpurityTransport (Sinitsyn 2007) on the same grid; the population block
+    conserves the number.  K = [-0.1, -0.3]: two magnon bands linked only by the Gaussian tail, two conservation
+    blocks in both codes (before the fix of impurity._ConservingLifetimes the semiclassical solve was 20x off)."""
     c = {"model": {"name": "honeycomb FM", "S": 1.0},
          "lattice": {"a1": [1.7320508075688772, 0.0], "a2": [-0.8660254037844386, 1.5],
                      "sites": [[0.0, 0.0], [0.0, -1.0]], "names": ["A", "B"], "spins": [1, 1]},
          "interaction": [{"type": "heisenberg", "J": -1.0, "shell": 1}, {"type": "dmi", "D": 0.2, "shell": 2}],
-         "anisotropy": {"K": -0.1}, "field": {"Bz": 0.0}}
+         "anisotropy": {"K": K}, "field": {"Bz": 0.0}}
     model = C.model_from_config(c)
     U = np.array([[4.0, -1, -1, -1], [-1, 1, 0, 0], [-1, 0, 1, 0], [-1, 0, 0, 1]])
     ch = [IM.cluster_impurity(model, U, [(0, 0), (0, 0), (1, 1), (0, 1)], 0.02, 0.5, 0.5, "star",
@@ -234,7 +235,9 @@ def test_third_order_skew_matches_semiclassical():
         first[s] = ex.run([T], ("heat",), ("boltzmann",))["boltzmann"][T]["heat"]["first"][-1]
     lin = (first[eps] - first[-eps]) / (2 * eps)
     hall = lambda L: 0.5 * (L[0, 1] - L[1, 0])
-    assert np.isclose(-hall(lin), tr.tensors(T, "heat")["hall"]["skew3"], rtol=1e-4)
+    sc = tr.tensors(T, "heat")
+    assert np.isclose(-hall(lin), sc["hall"]["skew3"], rtol=1e-4)
+    assert np.isclose(-0.5 * (first[eps] + first[-eps])[0, 0], sc["drude"][0, 0], rtol=1e-5)
 
 
 def test_site_impurity_has_no_third_order_skew(afm_setup):
@@ -260,3 +263,53 @@ def test_v3_skew_gives_pt_even_tau1_heat():
     assert np.max(np.abs(odd)) > 1e-2 * scale
     oddB = 0.5 * (r[1.0]["boltzmann"][T]["heat"][1] - r[-1.0]["boltzmann"][T]["heat"][1])
     assert np.max(np.abs(oddB)) < 1e-8 * scale
+
+
+# ---------------------------------------------------------------- electric drive: field-corrected collision integral
+def _dirac_window_bands(mu, E_lo, E_hi, ws, n_r=40, n_phi=24, tilt=0.0, Delta=0.3):
+    """Massive (optionally tilted) Dirac fermions on a polar annulus E_lo < E < E_hi of the upper band, with a smooth
+    Fermi function of width ws at mu (-f' a Gaussian window)."""
+    from scipy.special import erfc
+
+    class Window:
+        name = "fermi"
+
+        @staticmethod
+        def occ(L, T):
+            return 0.5 * erfc((L - mu) / (np.sqrt(2) * ws))
+
+        @staticmethod
+        def occ_dT(L, T):
+            return np.exp(-0.5 * ((L - mu) / ws) ** 2) / (np.sqrt(2 * np.pi) * ws), np.zeros_like(L)
+
+    H0, dH0 = IM.dirac_hamiltonian(1.0, Delta)
+    H = lambda k: H0(k) + tilt * np.atleast_2d(k)[:, 0, None, None] * np.eye(2)
+    dH = lambda k, a: dH0(k, a) + (tilt * np.eye(2) if a == 0 else 0.0)
+    k_lo, k_hi = np.sqrt(E_lo ** 2 - Delta ** 2), np.sqrt(E_hi ** 2 - Delta ** 2)
+    k, w = EX.polar_grid(k_lo, k_hi, n_r, n_phi)
+    return EX.Bands.continuum(H, dH, k, w, stats=Window(), deriv=EX.PolarDerivative(k_lo, k_hi, n_r, n_phi))
+
+
+def test_electric_anomalous_distribution_is_sinitsyn():
+    """Massive Dirac fermions in an electric field: the field-corrected collision integral J_E (Atencia, Xiao and
+    Culcer, PRB 108, L201115 (2023), Eq. (3)) acting on the equilibrium gives the anomalous distribution, equal to
+    the side jump (Sinitsyn et al., PRB 75, 045315 (2007), Eq. (58)): 'J_E doubles the side jump'.  Its interband
+    (Fermi-sea) part, kept with fermi_surface=False, cancels the intrinsic coherence current state by state in an
+    insulator (Fermi level in the gap, annulus in the empty band); the Fermi-surface J_E gives zero there."""
+    Delta, E0, ws, sig, nV2 = 0.3, 0.7, 0.04, 0.03, 0.05
+    span = 4 * ws + 6 * sig
+    hall = lambda L: 0.5 * (L[0, 1] - L[1, 0])
+    ch = [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(nV2))]
+    ex = EX.ExtrinsicNonlinear(_dirac_window_bands(E0, E0 - span, E0 + span, ws), ch, sig)
+    lp = ex.linear_parts(1.0, "number", drive="electric")
+    Es = np.linspace(E0 - 6 * ws, E0 + 6 * ws, 2001)
+    wt = np.exp(-0.5 * ((Es - E0) / ws) ** 2) / (np.sqrt(2 * np.pi) * ws) * (Es[1] - Es[0])
+    cf = IM.dirac_closed_forms(Es, Delta, 1.0, nV2, 0.0)
+    assert np.isclose(lp["drude"][0, 0], np.sum(wt * cf["sigma_xx"]), rtol=2e-3)
+    assert np.isclose(hall(lp["adist"]), np.sum(wt * cf["adist"]), rtol=5e-3)
+    assert np.isclose(hall(lp["side_jump"]), np.sum(wt * cf["sj"]), rtol=5e-3)
+    ins = EX.ExtrinsicNonlinear(_dirac_window_bands(0.0, 0.55, 0.85, ws), ch, sig)
+    a = ins.linear_parts(1.0, "number", drive="electric")
+    b = ins.linear_parts(1.0, "number", drive="electric", fermi_surface=False)
+    assert abs(hall(a["adist"])) < 1e-4 * abs(hall(a["intrinsic"]))
+    assert abs(hall(b["adist"]) + hall(b["intrinsic"])) < 1e-2 * abs(hall(a["intrinsic"]))

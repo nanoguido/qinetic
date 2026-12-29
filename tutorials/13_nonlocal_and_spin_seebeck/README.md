@@ -94,6 +94,35 @@ subthermal magnons that dominate the measured transport, and the true magnon-num
 (α = 10⁻³) alone gives λ_m ≈ 0.05 µm; the measured 9.4 µm needs a number relaxation 4·10⁴ times weaker. That
 strength is fixed by λ_m(300 K) = 9.4 µm; only its temperature dependence is microscopic.
 
+## Part 3: a 3D YIG magnon branch
+
+```bash
+python tutorials/13_nonlocal_and_spin_seebeck/check_yig3d.py results/tutorial_13      # ~15 s
+```
+
+`experiments/yig_magnons.py` replaces the 2D stand-in by the 3D acoustic branch of YIG: ε = Δ + Dk² with
+D = 5.4×10⁻⁴⁰ J m², the in-plane Kittel gap, and one mode per primitive cell (k_D = 0.40 Å⁻¹). The rates are
+LA-phonon scattering through exchange striction (exact kinematics, c_L = 7.2 km/s), boundaries at the film
+thickness, an optional elastic floor, and a Gilbert-form number relaxation. They go into 3D Boltzmann sums.
+
+![σ_m, λ_m and LSSE of the 3D YIG model](../../docs/images/tutorial_13_yig3d.png)
+
+| quantity | Qinetic | reference |
+|---|---|---|
+| constant τ: σ_m and L at 300 K | equal to 2·10⁻³ | CPBDW Table I closed forms |
+| physical model (b = 3, 210 nm): σ_m(293 K) | 1.0×10⁸ S/m | 5.1×10⁵ S/m (Cornelissen, Shan, van Wees 2016) |
+| physical model: σ_m(5 K)/σ_m(293 K) | 0.009 | 0.14 |
+| fit (b, floor, α_mr to σ_m(293 K), σ_m(5 K), λ_m(293 K)): λ_m(30 K) | 43 µm | 5.5 ± 0.7 µm |
+| fitted model: LSSE peak, 1 mm / 50 / 5 / 0.5 µm | 15 / 20 / 50 / 50 K | ~75 K for thick films, moving up in thinner ones (Kikkawa et al. 2015) |
+
+**What does not match, and why.** With physical couplings the 3D model conducts far too well. Exchange-striction
+scattering grows like k⁴, so it barely touches the subthermal magnons. Through the log(k_BT/Δ) of the gapped 3D
+band these magnons carry most of σ_N. Reaching 5.1×10⁵ S/m takes b ≈ 1.5×10³, against b ~ 1–10 for exchange
+striction. A much stronger channel is missing: candidates are four-magnon scattering, anisotropic magnetoelastic
+(B₁, B₂) coupling and the optical magnon branches. With that fit, λ_m rises on cooling (the data fall to a minimum
+at 30 K) and the thick-film LSSE peak sits at 15 K. The 3D band is the right starting point. Part 2's 2D model,
+with its one fitted impurity rate, still places the LSSE peak better.
+
 ## Try next
 
 * Flip the magnet (`spins = [-1]`, `Bz = -0.0862`): the LSSE changes sign (odd in M).

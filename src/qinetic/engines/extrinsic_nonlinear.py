@@ -112,6 +112,21 @@ I. A. Dmitriev, P. M. Ostrovsky and M. Titov, EPL 111, 37004 (2015)); they are n
 Variant 'nofeed' ('full' with the coherence -> population block of J_0 removed: no Born skew, no intrinsic coherence
 fed back) isolates the skew-type part of the tau^0 current, the part such terms would correct.
 
+ELECTRIC DRIVE (fermions, unit metric): linear_parts(drive='electric'), run_electric
+------------------------------------------------------------------------------------
+A uniform force F = q E (potential Phi = -F.r) enters as the drift -F.D_k N (Bands.covariant_dk; Bands.deriv
+differentiates a field on the k points: the grid derivative of a QKTGrid, PolarDerivative on a polar grid) and through
+the field-corrected collision integral of R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), Eq. (3): the
+first order in Phi of the Born term with the fluctuating density matrix propagated by K + Phi
+(BornCollisions.field_correction).  On the equilibrium, J_E[N0] is made of the static response of the density to an
+impurity (field_correction_equilibrium); its intraband part is the anomalous distribution of the side-jump theory
+(equal to the side jump for massive Dirac fermions, Sinitsyn et al. 2007, Eq. (58): "J_E doubles the side jump",
+R. B. Atencia, Q. Niu and D. Culcer, PRR 4, 013001 (2022)), its interband part is the virtual screening cloud of the
+filled bands, a Fermi-sea term that the Born-Markov equation would relax as a real population (in an insulator it
+cancels the intrinsic Hall current); it is left out (fermi_surface=True; Atencia et al. remove the Fermi-sea terms
+with J_E2).  Second order: (i[K,.] - z J) rho2 = -F.D_k rho1 + z J_E[rho1], Laurent coefficients as for the thermal
+drive (run_electric); J_E2[N0] (second order in F) is not included.
+
 Units: hbar = k_B = 1; second-order coefficients per cell, j_c = -sum kappa^(2)_{c;ab} d_aT d_bT (responses).
 """
 import itertools
@@ -136,7 +151,9 @@ class Bands:
     outputs) and a function eig(k) for shifted momenta.  Build with from_grid (lattice model, a QKTGrid) or
     continuum (a Hamiltonian function, e.g. a Dirac model)."""
 
-    def __init__(self, k, meas, H, eta, positions, stats, nambu, K, V, L, T, Ti, Q=None, cell_area=1.0, grid=None):
+    def __init__(self, k, meas, H, eta, positions, stats, nambu, K, V, L, T, Ti, Q=None, cell_area=1.0, grid=None,
+                 deriv=None):
+        self.deriv = deriv              # deriv(X, F) = F . d_k X of a field X (P, d, d) on the k points (electric drive)
         self.k = np.asarray(k, float)
         self.P = len(self.k)
         self.meas = np.broadcast_to(np.asarray(meas, float), (self.P,)).copy()
@@ -158,13 +175,18 @@ class Bands:
         if not g.herm and g.model.spin is not None:
             Sz = np.asarray(g.model.spin, float)
             Q = eta[:, None] * (np.diag(Sz) if Sz.ndim == 1 else Sz)
+        def deriv(X, F):
+            Xg = np.asarray(X).reshape((g.N1, g.N2) + np.asarray(X).shape[1:])
+            return sum(F[a] * g.dk(Xg, a) for a in (0, 1) if F[a] != 0).reshape(np.asarray(X).shape)
         return cls(fl(g.k), np.full(P, g.meas), g.model.H, eta, g.rhat, g.stats, g.nambu, fl(g.K),
-                   [fl(g.V[0]), fl(g.V[1])], fl(g.L), fl(g.T), fl(g.Ti), Q=Q, cell_area=g.cell_area, grid=g)
+                   [fl(g.V[0]), fl(g.V[1])], fl(g.L), fl(g.T), fl(g.Ti), Q=Q, cell_area=g.cell_area, grid=g,
+                   deriv=deriv)
 
     @classmethod
-    def continuum(cls, H, dH, k, meas, stats="fermi", eta=None, positions=None, nambu=1.0):
+    def continuum(cls, H, dH, k, meas, stats="fermi", eta=None, positions=None, nambu=1.0, deriv=None):
         """Continuum model on a list of k points with weights meas (e.g. a polar grid): H(k) (P, d, d), dH(k, a).
-        stats: 'fermi', 'bose' or an object with occ_dT(L, T) -> (d_T w, d_T^2 w)."""
+        stats: 'fermi', 'bose' or an object with occ_dT(L, T) -> (d_T w, d_T^2 w) (and occ(L, T) for the electric
+        drive).  deriv(X, F) = F . d_k X on the k points (PolarGrid.deriv), needed at second order in the field."""
         k = np.atleast_2d(np.asarray(k, float))
         d = np.asarray(H(k[:1])).shape[-1]
         eta = np.ones(d) if eta is None else np.asarray(eta, float)
@@ -173,7 +195,7 @@ class Bands:
             st = STAT.Fermi() if stats == "fermi" else STAT.Bose()
         else:
             st = stats                       # any object with occ_dT(L, T) (e.g. an energy window for shell kernels)
-        b = cls(k, meas, H, eta, pos, st, nambu, None, None, np.zeros((len(k), d)), None, None)
+        b = cls(k, meas, H, eta, pos, st, nambu, None, None, np.zeros((len(k), d)), None, None, deriv=deriv)
         L, T, Ti = b.eig(k)
         Hk = np.asarray(H(k), complex)
         b.K = eta[None, :, None] * Hk
@@ -208,6 +230,30 @@ class Bands:
     def dT_N0(self, T):
         w1, w2 = self.stats.occ_dT(self.L, T)
         return self.T @ (w1[:, :, None] * self.Ti), self.T @ (w2[:, :, None] * self.Ti)
+
+    # ---- electric drive: uniform force F on the carriers (F = q E), potential Phi = -F.r
+    def N0_at(self, k, T):
+        """Equilibrium density matrix sum_n f(L_n) P_n (periodic orbital basis) at arbitrary momenta k."""
+        L, Tm, Ti = self.eig(k)
+        return Tm @ (self.stats.occ(L, T)[..., :, None] * Ti)
+
+    def covariant_dk(self, X, F, k_deriv=None):
+        """F . D_k X of a k-diagonal operator in the periodic orbital basis (X (..., P, d, d)): the derivative of its
+        position-including Wigner symbol, F . d_k X - i [F.r_o, X] (r_o the intracell positions, zero for a continuum
+        model).  k_deriv: F . d_k X if known (else self.deriv(X, F)).  The drift of the kinetic equation is
+        -i[Phi, X] = -F . D_k X (semiclassically dk/dt = F)."""
+        F = np.asarray(F, float)
+        dX = self.deriv(X, F) if k_deriv is None else k_deriv
+        Fr = self.pos @ F
+        if np.any(Fr):
+            dX = dX - 1j * (Fr[:, None] * X - X * Fr[None, :])
+        return dX
+
+    def dN0(self, T, F, h=1e-4):
+        """F . d_k N0 (periodic orbital basis) by central differences of the exact N0(k +- h F) (gauge free)."""
+        F = np.asarray(F, float)
+        hh = h / max(1.0, float(np.linalg.norm(F)))
+        return (self.N0_at(self.k + hh * F, T) - self.N0_at(self.k - hh * F, T)) / (2 * hh)
 
     def charge(self, observable):
         if observable == "heat":
@@ -257,7 +303,7 @@ class BornCollisions:
         # third-order (non-Gaussian, n <V^3>) term: only on request (module text, NON-GAUSSIAN DISORDER)
         self.third_idx = [i for i, c in enumerate(self.channels) if third and c.nV3 != 0]
 
-    def _I(self, x):
+    def _I(self, x, principal=None):
         """int_0^inf dt e^{-i x t}: pi delta_sigma(x) (Gaussian, cut at cutoff sigma: the default 8 keeps the jump at
         the cut, e^-32, far below the finite-difference resolution of J1, J2; particle-hole pairs are closed
         separately in _Y, see pair_free); with principal=True also
@@ -265,7 +311,7 @@ class BornCollisions:
         -i (sqrt 2 / sigma) F(x / (sqrt 2 sigma)), F the Dawson function."""
         s = self.sigma
         d = np.where(np.abs(x) < self.cutoff * s, np.pi * np.exp(-0.5 * (x / s) ** 2) / (np.sqrt(2 * np.pi) * s), 0.0)
-        if not self.principal:
+        if not (self.principal if principal is None else principal):
             return d
         from scipy.special import dawsn
         return d - 1j * (np.sqrt(2) / s) * dawsn(x / (np.sqrt(2) * s))
@@ -285,13 +331,13 @@ class BornCollisions:
         ph = self.b.phase(k)
         return L, np.conj(ph)[:, :, None] * T, Ti * ph[:, None, :]
 
-    def _Y(self, eA, eB, W):
+    def _Y(self, eA, eB, W, principal=None):
         """Y(A, B)[i, j] = sum_nm P_n(A_i) W_ij P_m(B_j) pi delta(L_n(A_i) - L_m(B_j))."""
         LA, TA, TiA = eA
         LB, TB, TiB = eB
         G = np.einsum("iab,ijbc,jcd->ijad", TiA, W, TB)
         x = LA[:, None, :, None] - LB[None, :, None, :]
-        I = self._I(x)
+        I = self._I(x, principal)
         if self.pair_free:
             # particle-hole (pair creation/annihilation) channels: delta(w + w') with w, w' >= gap > 0 vanishes
             # identically for elastic scattering; only the tail of the broadened delta could reach it, and that tail,
@@ -390,6 +436,106 @@ class BornCollisions:
         g = np.asarray(g, float)
         h = self.h / max(1.0, float(np.linalg.norm(g)))
         return -(self.apply_q(Xper, h * g) - 2 * self.apply_q(Xper, 0 * g) + self.apply_q(Xper, -h * g)) / h ** 2
+
+    # ---- electric field: the field-corrected collision integral J_E (Atencia, Xiao and Culcer 2023, Eq. (3))
+    def _g0(self, e, W, X):
+        """g0(k_i, k_j) = -i int_0^inf ds e^{-iKs} [W, X] e^{iKs} (position-including basis, (P, P, d, d)) for a
+        k-diagonal X (P, d, d): [W, X](i, j) = W_ij X_j - X_i W_ij (Atencia et al., Eq. (2))."""
+        C = np.einsum("ijab,jbc->ijac", W, X) - np.einsum("iab,ijbc->ijac", X, W)
+        return -1j * self._Y(e, e, C, principal=True)
+
+    def _g0_static(self, e, W, T, fermi_surface=True):
+        """g0 of the equilibrium N0 = f(K) (position-including basis, (P, P, d, d)): the energy-conserving part of
+        [W, f(K)] vanishes on shell and g0 is the static response of the density to the impurity,
+            g0_nm(k, k') = -(f(L_m(k')) - f(L_n(k))) / (L_n(k) - L_m(k')) W_nm      (-f'(L) at L_n = L_m),
+        the sigma -> 0 limit of _g0 evaluated exactly (divided differences: no broadening of the Fermi function).
+        fermi_surface=True keeps the intraband pairs (n = m) only: the interband part, (f_v - f_c) / (L_c - L_v), is
+        the virtual (Fermi-sea) screening cloud of the filled bands; inserted in J_E it would be relaxed by J_0 as if
+        it were a real population of the empty states, and in an insulator it cancels the intrinsic Hall current
+        state by state (tests).  Atencia et al. remove such Fermi-sea terms with the second-order correction J_E2
+        ("in the same way as in linear response"); here they are left out from the start."""
+        L, Tm, Ti = e
+        occ = lambda x: self.b.stats.occ(x, T)
+        f = occ(L)
+        G = np.einsum("iab,ijbc,jcd->ijad", Ti, W, Tm)
+        LA, LB = L[:, None, :, None], L[None, :, None, :]
+        x = LA - LB
+        scale = max(1.0, float(np.max(np.abs(L))))
+        small = np.abs(x) < 1e-7 * scale
+        dd = -(f[None, :, None, :] - f[:, None, :, None]) / np.where(small, 1.0, x)
+        hh = 1e-6 * scale
+        fp = (occ(0.5 * (LA + LB) + hh) - occ(0.5 * (LA + LB) - hh)) / (2 * hh)
+        dd = np.where(small, fp, dd)
+        if fermi_surface:
+            dd = dd * np.eye(dd.shape[-1])[None, None]
+        return np.einsum("iab,ijbc,jcd->ijad", Tm, G * dd, Ti)
+
+    def field_correction_equilibrium(self, T, F, outer_principal=None, fermi_surface=True):
+        """J_E[N0] of the equilibrium density matrix (field_correction with X = N0 = f(K)), with g0 from the exact
+        static response (_g0_static) at the shifted momenta k + h F, k' + h F (N0 shifted with the bands, so no
+        separate F . D_k N0 term): the anomalous distribution of the electric drive."""
+        b = self.b
+        if not b.herm:
+            raise NotImplementedError("field_correction: electrons (unit metric) only")
+        F = np.asarray(F, float)
+        k = b.k
+        h = self.h / max(1.0, float(np.linalg.norm(F)))
+        ph = b.phase(k)
+        e0 = self._eig_pi(k)
+        ep, em = self._eig_pi(k + h * F), self._eig_pi(k - h * F)
+        m = b.meas
+        out = np.zeros((b.P, b.d, b.d), complex)
+        for i, ch in enumerate(self.channels):
+            W0 = self._W(i, k, k)
+            D = (self._g0_static(ep, self._W(i, k + h * F, k + h * F), T, fermi_surface)
+                 - self._g0_static(em, self._W(i, k - h * F, k - h * F), T, fermi_surface)) / (2 * h)
+            Gam = self._Y(e0, e0, -1j * D, principal=outer_principal)
+            del D
+            t1 = np.einsum("j,ijab,jibc->iac", m, W0, Gam)
+            t2 = np.einsum("j,ijab,jibc->iac", m, Gam, W0)
+            out -= ch.nV2 * (t1 - t2)
+        return ph[:, :, None] * out * np.conj(ph)[:, None, :]
+
+    def field_correction(self, Xper, F, dXper=None, outer_principal=None):
+        """Field correction J_E[X] of the Born collision integral for a uniform force F (potential Phi = -F.r) on a
+        k-diagonal density matrix X (P, d, d), periodic orbital basis in and out; dXper = F . D_k X (Bands.covariant_dk,
+        computed if not given).  First order in Phi of the Born term with the propagation of the fluctuating part
+        under K + Phi (R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), Eq. (3); written in time):
+            g0 = -i int_0^inf ds e^{-iKs} [W, X] e^{iKs},     Gamma = int_0^inf du e^{-iKu} [Phi, g0] e^{iKu},
+            J_E[X] = - < [W, Gamma] >   (the right-hand side of dN/dt; Atencia's -J_E),
+        with [Phi, g0](k, k') = -i F.(d_k + d_k') g0(k, k') in the position-including basis: the derivative along a
+        common shift of both momenta, by central differences in the Bloch data (step h) plus g0[F . D_k X].
+        g0 keeps the principal part (Gaussian-regularized, _I): for X = f(K) the energy-conserving part of [W, X]
+        vanishes on shell and g0 is the static response -(f_m - f_n)/(L_n - L_m) W_nm of the density to the impurity,
+        which is what J_E[N0] (the anomalous distribution) is made of.  The outer integral keeps pi delta only (the
+        convention of J_0; principal=True keeps both), so every term is local in the pair (k, k').  Unit metric
+        (fermions) only."""
+        b = self.b
+        if not b.herm:
+            raise NotImplementedError("field_correction: electrons (unit metric) only")
+        F = np.asarray(F, float)
+        if dXper is None:
+            dXper = b.covariant_dk(Xper, F)
+        k = b.k
+        h = self.h / max(1.0, float(np.linalg.norm(F)))
+        ph = b.phase(k)
+        to_pi = lambda Y: np.conj(ph)[:, :, None] * Y * ph[:, None, :]
+        X, dX = to_pi(np.asarray(Xper, complex)), to_pi(np.asarray(dXper, complex))
+        e0 = self._eig_pi(k)
+        ep, em = self._eig_pi(k + h * F), self._eig_pi(k - h * F)
+        m = b.meas
+        out = np.zeros(X.shape, complex)
+        for i, ch in enumerate(self.channels):
+            W0 = self._W(i, k, k)
+            D = (self._g0(ep, self._W(i, k + h * F, k + h * F), X)
+                 - self._g0(em, self._W(i, k - h * F, k - h * F), X)) / (2 * h)
+            D += self._g0(e0, W0, dX)
+            Gam = self._Y(e0, e0, -1j * D, principal=outer_principal)
+            del D
+            t1 = np.einsum("j,ijab,jibc->iac", m, W0, Gam)
+            t2 = np.einsum("j,ijab,jibc->iac", m, Gam, W0)
+            out -= ch.nV2 * (t1 - t2)
+        return ph[:, :, None] * out * np.conj(ph)[:, None, :]
 
     def superoperator(self, q=(0.0, 0.0)):
         """J_q on the eigenbasis of K at the grid points (the Bands' own T, Ti; input rho~(k'), output at k):
@@ -535,9 +681,37 @@ class ExtrinsicNonlinear:
                 raise ValueError(f"variant must be one of {VARIANTS}")
         return np.diag(self.Delta) - z * J
 
-    def _factor(self, z, variant):
+    def energy_modes(self, modes=None):
+        """Null-space columns extended by the energy distributions: on every number-conserving set of populations
+        (self.U) the Legendre polynomials P_j(E), j < modes (default: one per sigma of the set's energy range).  The
+        elastic Born operator conserves the number on every energy shell; with the Gaussian delta these are nearly
+        null modes.  A second-order electric source has a shell average (Joule heating), which elastic scattering
+        cannot relax: its energy distribution is fixed by inelastic processes and carries no current on an exact
+        shell, but here it would be amplified by (energy range / sigma)^2 and leak into the currents through the
+        truncated k window.  run_electric solves orthogonally to these modes (bordered system, as for self.U)."""
+        L = self.b.L.reshape(-1)
+        Dpos = np.flatnonzero(self.isD)
+        E = np.zeros(self.n)
+        E[Dpos] = L
+        cols = []
+        for c in range(self.U.shape[1]):
+            idx = np.flatnonzero(self.U[:, c])
+            lo, hi = float(E[idx].min()), float(E[idx].max())
+            n = int(np.ceil((hi - lo) / self.coll.sigma)) + 1 if modes is None else int(modes)
+            n = max(1, min(n, len(idx) // 4))
+            x = 2 * (E[idx] - lo) / max(hi - lo, 1e-300) - 1
+            V = np.polynomial.legendre.legvander(x, n - 1)
+            for j in range(n):
+                u = np.zeros(self.n)
+                u[idx] = V[:, j]
+                cols.append(u)
+        return np.array(cols).T if cols else np.zeros((self.n, 0))
+
+    def _factor(self, z, variant, U=None):
         A = self.operator(z, variant)
-        U = self.U if variant not in ("rta",) else np.zeros((self.n, 0))
+        if U is None:
+            U = self.U
+        U = U if variant not in ("rta",) else np.zeros((self.n, 0))
         nc = U.shape[1]
         if nc:
             B = np.zeros((self.n + nc, self.n + nc), complex)
@@ -698,10 +872,12 @@ class ExtrinsicNonlinear:
         return lam.reshape(2, g.N1, g.N2, self.b.d) if g is not None else lam
 
     # ---- linear order, explicit split of the tau^0 part
-    def linear_parts(self, T, observable="heat", shift=True):
+    def linear_parts(self, T, observable="heat", shift=True, drive="thermal", je_principal=None, fermi_surface=True):
         """Hall-type split of the tau^0 linear response (module text): dict {part: (2, 2) L_cb} with the current
         along c per unit (-d_bT), local; parts 'drude' (the 1/lambda term), 'intrinsic', 'side_jump', 'adist',
-        'skew', 'coherence', and 'total0' (their tau^0 sum)."""
+        'skew', 'coherence', and 'total0' (their tau^0 sum).  drive='electric': response to a uniform force F_b
+        (current per unit F_b; source -F.D_k N0, 'adist' from the field-corrected collision integral
+        J_E[N0] of BornCollisions.field_correction instead of J1; observable 'number')."""
         b = self.b
         P, d = b.P, b.d
         jt = b.current_vertices(observable)
@@ -720,12 +896,22 @@ class ExtrinsicNonlinear:
         def jinv(x):
             return sla.lu_solve(lu, np.concatenate([x, np.zeros(nc)]))[:len(Dp)]
 
-        d1, _ = b.dT_N0(T)
+        electric = drive == "electric"
+        if electric:
+            N0 = b.N0_at(b.k, T)
+        else:
+            d1, _ = b.dT_N0(T)
         parts = {k: np.zeros((2, 2)) for k in ("drude", "intrinsic", "side_jump", "adist", "skew", "coherence")}
         for bb in (0, 1):
             gv = np.eye(2)[bb]
-            b0 = b.to_qp(b.drift(d1, gv)).reshape(-1)
-            b1 = b.to_qp(self.coll.J1(d1, gv)).reshape(-1) if shift else np.zeros(self.n, complex)
+            if electric:
+                dN = b.covariant_dk(N0, gv, b.dN0(T, gv))
+                b0 = b.to_qp(-dN).reshape(-1)
+                b1 = b.to_qp(self.coll.field_correction_equilibrium(T, gv, je_principal, fermi_surface)).reshape(-1) if shift else \
+                    np.zeros(self.n, complex)
+            else:
+                b0 = b.to_qp(b.drift(d1, gv)).reshape(-1)
+                b1 = b.to_qp(self.coll.J1(d1, gv)).reshape(-1) if shift else np.zeros(self.n, complex)
             rD = -jinv(b0[Dp])
             pieces = {"drude": (Dp, rD), "intrinsic": (Op, Ginv * b0[Op]),
                       "side_jump": (Op, Ginv * (JOD @ rD)), "adist": (Dp, -jinv(b1[Dp])),
@@ -735,9 +921,74 @@ class ExtrinsicNonlinear:
                 X = np.zeros(self.n, complex)
                 X[pos] = vals
                 cur = np.real(b.current(jt, X.reshape(P, d, d)))
-                parts[key][:, bb] = -cur                                       # per unit (-d_bT)
+                parts[key][:, bb] = cur if electric else -cur                  # per unit F_b / (-d_bT)
         parts["total0"] = sum(parts[k] for k in ("intrinsic", "side_jump", "adist", "skew", "coherence"))
         return parts
+
+
+    # ---- second order in a uniform force (electric field)
+    def run_electric(self, T, variants=("rta", "full"), observable="number", sea=True, energy_modes=None):
+        """Laurent coefficients (powers of the disorder, as run) of the first- and second-order currents in a uniform
+        force F (F = q E; potential -F.r) with the Born collision integral and its field correction J_E (R. B.
+        Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), Eqs. (1)-(3)):
+            (i[K,.] - z J) rho1 = -F.D_k N0 + z J_E[N0],      (i[K,.] - z J) rho2 = -F.D_k rho1 + z J_E[rho1].
+        J_E enters the variants 'shift', 'full' and 'nofeed' (it is the coordinate shift of the electric drive: the
+        anomalous distribution), not 'rta', 'boltzmann', 'coherent'.  The second-order collision term J_E2[N0]
+        (second order in F, a Fermi-sea correction in Atencia et al.) is not included.  sea=False removes the
+        interband part of the first-order drift source (the intrinsic Fermi-sea coherence, which on a k window, e.g.
+        a polar annulus around the Fermi surface, is truncated): every remaining term is then a Fermi-surface term,
+        except the J_E[N0] populations away from the Fermi level (which cancel against the intrinsic coherence fed
+        back by J_0, tests).  Needs Bands.deriv at second order.  Returns {variant: dict(first={m: (2, 2)} current
+        along c per unit F_b, second={m: (2, 2, 2)} with j_c = sum_ab X[c, a, b] F_a F_b, symmetric in a, b)},
+        m = -2, -1, 0; currents of the observable's charge (number: the particle current, multiply by q).
+        Every solve is orthogonal to the energy distributions of the conserving sets (energy_modes(); energy_modes=0:
+        only the particle numbers, as run)."""
+        b = self.b
+        P, d = b.P, b.d
+        jt = b.current_vertices(observable)
+        N0 = b.N0_at(b.k, T)
+        keys = list(DIRS)
+        src = {}
+        for key in keys:
+            F = DIRS[key]
+            dN = b.covariant_dk(N0, F, b.dN0(T, F))
+            s0 = b.to_qp(-dN)
+            if not sea:
+                s0 = s0 * np.eye(d)[None]
+            src[key] = (s0.reshape(-1), b.to_qp(self.coll.field_correction_equilibrium(T, F)).reshape(-1))
+        UE = self.U if energy_modes == 0 else self.energy_modes(energy_modes)
+        zs = self._zs()
+        M = len(zs)
+        out = {}
+        for v in variants:
+            je = 1.0 if v in ("shift", "full", "nofeed") else 0.0
+            acc1 = {mm: np.zeros((3, 2), complex) for mm in (-2, -1, 0)}
+            acc2 = {mm: np.zeros((3, 2), complex) for mm in (-2, -1, 0)}
+            for z in zs:
+                fac = self._factor(z, v, UE)
+                w = {mm: z ** (-mm) / M for mm in (-2, -1, 0)}
+                for ik, key in enumerate(keys):
+                    F = DIRS[key]
+                    s0, sE = src[key]
+                    r1 = self._solve(fac, (s0 + z * je * sE).reshape(P, d, d))
+                    r1p = b.from_qp(r1)
+                    dr1 = b.covariant_dk(r1p, F)
+                    rhs2 = b.to_qp(-dr1)
+                    if je:
+                        rhs2 = rhs2 + z * b.to_qp(self.coll.field_correction(r1p, F, dr1))
+                    r2 = self._solve(fac, rhs2)
+                    c1, c2 = b.current(jt, r1), b.current(jt, r2)
+                    for mm in (-2, -1, 0):
+                        acc1[mm][ik] += c1 * w[mm]
+                        acc2[mm][ik] += c2 * w[mm]
+            first = {mm: np.real(acc1[mm][:2].T) for mm in (-2, -1, 0)}
+            second = {}
+            for mm in (-2, -1, 0):
+                cx, cy, cs = (np.real(acc2[mm][i]) for i in range(3))
+                cxy = 0.5 * (cs - cx - cy)
+                second[mm] = np.array([[[cx[c], cxy[c]], [cxy[c], cy[c]]] for c in (0, 1)])
+            out[v] = dict(first=first, second=second)
+        return out
 
 
 # ====================================================================== magnetization of a band-diagonal distribution
@@ -765,6 +1016,36 @@ def magnetization_curl(g, T, observable, Lam):
     for c, a, b in itertools.product((0, 1), repeat=3):
         out[c, a, b] = -0.5 * (eps[c, b] * dG[a] + eps[c, a] * dG[b])
     return out
+
+
+class PolarDerivative:
+    """F . d_k X on the polar grid of polar_grid(k_lo, k_hi, n_r, n_phi) (flat index r * n_phi + phi): radial
+    derivative by second-order finite differences (one-sided at the edges: X must be negligible there, as a
+    Fermi-surface quantity on an annulus around the Fermi surface), angular derivative spectral (FFT);
+    d_x = cos(phi) d_r - sin(phi) d_phi / r, d_y = sin(phi) d_r + cos(phi) d_phi / r.  Use as Bands.deriv."""
+
+    def __init__(self, k_lo, k_hi, n_r, n_phi):
+        self.n_r, self.n_phi = int(n_r), int(n_phi)
+        self.dr = (k_hi - k_lo) / n_r
+        self.r = k_lo + (np.arange(n_r) + 0.5) * self.dr
+        self.phi = 2 * np.pi * (np.arange(n_phi) + 0.5) / n_phi
+        self.q = 1j * np.fft.fftfreq(self.n_phi, 1.0 / self.n_phi)
+        if self.n_phi % 2 == 0:
+            self.q[self.n_phi // 2] = 0.0                       # Nyquist mode: no derivative (real symmetric)
+
+    def __call__(self, X, F):
+        X = np.asarray(X)
+        sh = X.shape
+        Y = X.reshape((self.n_r, self.n_phi) + sh[1:])
+        dr = np.gradient(Y, self.dr, axis=0)
+        dp = np.fft.ifft(self.q.reshape((1, -1) + (1,) * (Y.ndim - 2)) * np.fft.fft(Y, axis=1), axis=1)
+        if not np.iscomplexobj(Y):
+            dp = dp.real
+        ex = (1,) * (Y.ndim - 2)
+        c, s = np.cos(self.phi).reshape((1, -1) + ex), np.sin(self.phi).reshape((1, -1) + ex)
+        ir = (1.0 / self.r).reshape((-1, 1) + ex)
+        out = F[0] * (c * dr - s * ir * dp) + F[1] * (s * dr + c * ir * dp)
+        return out.reshape(sh)
 
 
 def polar_grid(k_lo, k_hi, n_r, n_phi, center=(0.0, 0.0)):

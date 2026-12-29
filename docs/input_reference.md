@@ -434,6 +434,22 @@ DC photocurrents and absorption.
 | `observables` | list | `["spin"]` |  |  |
 | `N` | any | `120` |  |  |
 
+## `[ac]`
+
+Finite-frequency responses (engines/ac_response.py): the complex linear coefficient sigma_ab(omega) (Drude + interband, AC Hall, transport Hall with the static magnetization correction) and the second-order coefficients at 2 omega and 0, at every temperature of [calculation]. Field F e^{-i omega t} + c.c.; units of [bulk] for the same drive. Writes ac.json, ac.csv, ac.png.
+
+| key | type | default | unit | meaning |
+|---|---|---|---|---|
+| `omega` | span |  | energy (`"meV"`, `"K"`, `"THz"`) | frequencies: number, list or {start, stop, num}; e.g. "1.2 THz" |
+| `gamma` | number | `0.02` | energy (`"meV"`, `"K"`, `"THz"`) | broadening of the interband coherences |
+| `tau` | number |  | time (`"ps"`) | intraband (Drude) relaxation time (default 1/gamma) |
+| `drives` | list |  |  | "electric" (needs [charges] charge), "zeeman" (field gradient), "force" (thermal, Luttinger potential); default electric if the model has a charge 'charge', otherwise force |
+| `observables` | list |  |  | "charge", "heat", "spin" or any charge of [charges] (default: charge, or heat and spin) |
+| `orders` | list | `[1]` |  | 1 (linear sigma(omega)) and/or 2 (2 omega and rectified) |
+| `magnetization` | bool | `true` |  | also the transport Hall coefficient (static magnetization correction; force drive or heat current) |
+| `vacuum` | bool |  |  | Bogoliubov bosons: include the vacuum part of the Bose function (pair creation; default true for BdG models) |
+| `N` | any | `120` |  | k grid N x N, or [N1, N2] |
+
 ## `[viscosity]`
 
 Viscosity tensor of the quasiparticle gas (engines/viscosity.py; Saez and Troncoso, in preparation): lattice relaxation-time and intrinsic (Hall) tensors at every temperature of [calculation]; for ferromagnets with an easy axis also the shear, bulk and rotational viscosities from two-magnon collisions. Writes viscosity.json/.csv/.png.
