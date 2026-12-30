@@ -123,6 +123,7 @@ import numpy as np
 from scipy.optimize import brentq
 from scipy.special import ellipe, ellipkm1, roots_legendre
 
+from .. import parallel
 from .magnon_interactions import Patch
 
 
@@ -187,45 +188,78 @@ def triangle_density(E, g, cell_area, nu, chunk=8):
     return out
 
 
-def triangle_cumulative(E, g, cell_area, nu, chunk=8):
-    """int d^2p g(p) theta(nu - E(p)) for E (m, m) and g (n_g, m, m) on the vertices of a regular patch grid, both
-    linear on each of the two triangles of every cell (exact for that interpolation: the part of a triangle below
-    the level nu is a triangle, or the whole minus a triangle).  Its nu-derivative is triangle_density; unlike a
-    sampled density it is continuous at van Hove singularities and ends at the exact total weight.
-    Returns (n_g, n_nu)."""
-    E = np.asarray(E, float)
-    g = np.asarray(g, float)
-    nu = np.asarray(nu, float)
+def _sorted_triangles(E, g):
+    """Vertices of the two triangles of every cell of a patch grid, sorted by energy: (e (T, 3), G (n_g, T, 3))."""
     n1, n2 = E.shape[0] - 1, E.shape[1] - 1
-    A = 0.5 * cell_area
-    out = np.zeros((g.shape[0], len(nu)))
+    Es, Gs = [], []
     for t in (((0, 0), (1, 0), (1, 1)), ((0, 0), (1, 1), (0, 1))):
         Ev = np.stack([E[i:i + n1, j:j + n2].ravel() for i, j in t], -1)
         Gv = np.stack([g[:, i:i + n1, j:j + n2].reshape(g.shape[0], -1) for i, j in t], -1)
         o = np.argsort(Ev, -1)
-        Ev = np.take_along_axis(Ev, o, -1)
-        Gv = np.take_along_axis(Gv, np.broadcast_to(o[None], Gv.shape), -1)
-        e1, e2, e3 = Ev[:, 0], Ev[:, 1], Ev[:, 2]
-        g1, g2, g3 = Gv[..., 0], Gv[..., 1], Gv[..., 2]
-        d21, d31, d32 = e2 - e1, e3 - e1, e3 - e2
-        full = A * (g1 + g2 + g3) / 3
-        for s in range(0, len(nu), chunk):
-            x = nu[s:s + chunk][:, None]
-            with np.errstate(divide="ignore", invalid="ignore"):
-                lo = (e1 < x) & (x <= e2)
-                hi = (e2 < x) & (x <= e3)
-                above = x > e3
-                t21 = np.where(lo, (x - e1) / d21, 0.0)
-                t31 = np.where(lo | hi, (x - e1) / d31, 0.0)
-                t32 = np.where(hi, (x - e2) / d32, 0.0)
-                f_lo = np.where(lo, t21 * t31, 0.0)                         # area fraction of the corner at 1
-                f_hi = np.where(hi, (1 - t31) * (1 - t32), 0.0)             # area fraction of the corner at 3
-            G1, G2, G3 = g1[:, None], g2[:, None], g3[:, None]
-            c_lo = (G1 + (G1 + t21[None] * (G2 - G1)) + (G1 + t31[None] * (G3 - G1))) / 3
-            c_hi = (G3 + (G1 + t31[None] * (G3 - G1)) + (G2 + t32[None] * (G3 - G2))) / 3
-            val = (A * f_lo[None] * c_lo + np.where(hi[None], full[:, None] - A * f_hi[None] * c_hi, 0.0)
-                   + np.where(above[None], full[:, None], 0.0))
-            out[:, s:s + chunk] += np.sum(val, -1)
+        Es.append(np.take_along_axis(Ev, o, -1))
+        Gs.append(np.take_along_axis(Gv, np.broadcast_to(o[None], Gv.shape), -1))
+    return Es, Gs
+
+
+def _cumulative_block(Ev, Gv, A, nu):
+    """triangle_cumulative of one block of sorted triangles: each triangle touches only the levels inside its
+    energy range [e1, e3] (the partial areas, gathered with bincount); every level above e3 gets the full weight
+    (one entry at the first such level, then a cumulative sum)."""
+    n_g, n_nu = Gv.shape[0], len(nu)
+    e1, e2, e3 = Ev[:, 0], Ev[:, 1], Ev[:, 2]
+    g1, g2, g3 = Gv[..., 0], Gv[..., 1], Gv[..., 2]
+    full = A * (g1 + g2 + g3) / 3
+    ia = np.searchsorted(nu, e1, side="right")                     # first level with nu > e1
+    ib = np.searchsorted(nu, e2, side="right")
+    ic = np.searchsorted(nu, e3, side="right")
+    out = np.zeros((n_g, n_nu + 1))
+    for r in range(n_g):
+        out[r] += np.bincount(ic, full[r], n_nu + 1)
+    out = np.cumsum(out, axis=1)[:, :n_nu]
+    for lo_part, i0, i1 in ((True, ia, ib), (False, ib, ic)):
+        cnt = i1 - i0
+        tri = np.repeat(np.arange(len(e1)), cnt)
+        if tri.size == 0:
+            continue
+        lev = np.arange(tri.size) - np.repeat(np.cumsum(cnt) - cnt, cnt) + i0[tri]
+        x = nu[lev]
+        a1, a2, a3 = e1[tri], e2[tri], e3[tri]
+        t31 = (x - a1) / (a3 - a1)
+        G1, G2, G3 = g1[:, tri], g2[:, tri], g3[:, tri]
+        if lo_part:                                                # e1 < x <= e2: corner at vertex 1
+            t21 = (x - a1) / (a2 - a1)
+            val = A * (t21 * t31) * ((G1 + (G1 + t21 * (G2 - G1)) + (G1 + t31 * (G3 - G1))) / 3)
+        else:                                                      # e2 < x <= e3: whole minus the corner at 3
+            t32 = (x - a2) / (a3 - a2)
+            c_hi = (G3 + (G1 + t31 * (G3 - G1)) + (G2 + t32 * (G3 - G2))) / 3
+            val = full[:, tri] - A * ((1 - t31) * (1 - t32)) * c_hi
+        for r in range(n_g):
+            out[r] += np.bincount(lev, val[r], n_nu)
+    return out
+
+
+def triangle_cumulative(E, g, cell_area, nu, chunk=8, block=65536, workers=None):
+    """int d^2p g(p) theta(nu - E(p)) for E (m, m) and g (n_g, m, m) on the vertices of a regular patch grid, both
+    linear on each of the two triangles of every cell (exact for that interpolation: the part of a triangle below
+    the level nu is a triangle, or the whole minus a triangle).  Its nu-derivative is triangle_density; unlike a
+    sampled density it is continuous at van Hove singularities and ends at the exact total weight.
+    nu must be increasing.  Each triangle is evaluated only at the levels inside its energy range (cost ~ triangles
+    + levels, not their product); blocks of `block` triangles run on parallel.pmap (workers; None: from the
+    environment) and are summed in a fixed order, so the result does not depend on workers.  chunk: unused (kept
+    for backward compatibility).  Returns (n_g, n_nu)."""
+    E = np.asarray(E, float)
+    g = np.asarray(g, float)
+    nu = np.asarray(nu, float)
+    if np.any(np.diff(nu) < 0):
+        raise ValueError("triangle_cumulative: nu must be increasing")
+    A = 0.5 * cell_area
+    Es, Gs = _sorted_triangles(E, g)
+    jobs = [(t, sl) for t in range(2) for sl in (slice(s, s + block) for s in range(0, len(Es[t]), block))]
+    nw = 1 if len(Es[0]) + len(Es[1]) < 4 * block else workers               # small grids: no pool
+    parts = parallel.pmap(lambda j: _cumulative_block(Es[j[0]][j[1]], Gs[j[0]][:, j[1]], A, nu), jobs, workers=nw)
+    out = np.zeros((g.shape[0], len(nu)))
+    for part in parts:
+        out += part
     return out
 
 
@@ -913,21 +947,38 @@ class FiniteMomentumExcitons:
         mv = np.sum(np.conj(uvb) * uva, -1)
         return np.sum(np.conj(ba[:, state]) * bb[:, state] * mc * mv)
 
-    def berry_curvature(self, Q, delta=None, state=0, rng=None):
+    def berry_curvature(self, Q, delta=None, state=0, rng=None, workers=None):
         """Omega(Q) of exciton `state` from the Wilson loop of a square plaquette of side delta (default
         0.02 kscale) centred at Q; rng: a numpy Generator to give every corner independent random gauges (test).
+        The four corner problems run on parallel.pmap (workers; None: from the environment).
         Returns (Omega, mean energy of the four corners)."""
         Q = np.asarray(Q, float)
         d = delta or 0.02 * self.kscale
         corners = [Q + 0.5 * d * np.array(s) for s in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        sols = []
-        for c in corners:
-            ph = None if rng is None else np.exp(2j * pi * rng.random((len(self.kx), 2)))
-            sols.append(self.solve(c, state + 1, ph))
+        phases = [None if rng is None else np.exp(2j * pi * rng.random((len(self.kx), 2))) for _ in corners]
+        self.interaction()                                                  # built once, before the workers start
+        sols = parallel.pmap(lambda cp: self.solve(cp[0], state + 1, cp[1]), list(zip(corners, phases)),
+                             workers=workers)
+        return self._plaquette(sols, d, state)
+
+    def _plaquette(self, sols, d, state):
         loop = 1.0 + 0j
         for a in range(4):
             loop *= self.overlap(sols[a], sols[(a + 1) % 4], state)
         return -np.angle(loop) / d ** 2, float(np.mean([s_[0][state] for s_ in sols]))
+
+    def berry_curvatures(self, Qs, delta=None, state=0, workers=None):
+        """berry_curvature at every momentum of Qs (n, 2), the 4 n corner problems on one parallel.pmap (workers;
+        None: from the environment).  Returns (Omega (n,), mean corner energies (n,)), equal to the one-by-one
+        values."""
+        Qs = np.atleast_2d(np.asarray(Qs, float))
+        d = delta or 0.02 * self.kscale
+        sq = [np.array(s) for s in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        corners = [Q + 0.5 * d * s_ for Q in Qs for s_ in sq]
+        self.interaction()
+        sols = parallel.pmap(lambda c: self.solve(c, state + 1), corners, workers=workers)
+        res = [self._plaquette(sols[4 * i:4 * i + 4], d, state) for i in range(len(Qs))]
+        return np.array([r[0] for r in res]), np.array([r[1] for r in res])
 
     def band_term(self, Q, state=0, sol=None):
         """YN Eq. (1), band term: sum_k |F_Q(k)|^2 [alpha^2 Omega_c(k + alpha Q) + beta^2 Omega_h(-k + beta Q)]

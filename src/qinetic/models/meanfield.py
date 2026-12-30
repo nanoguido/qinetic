@@ -160,9 +160,19 @@ def _solve_mu(kin, U, spins, nup, ndn, F, k, T, filling, mu0, hartree):
         model = _build(kin, U, spins, nup, ndn, F, mu0 + d, hartree)
         return mu0 + d, model, (E - d, V, H - d * np.eye(H.shape[-1]))
 
+    # H(k; m) = H(k; mu0) + (m - mu0) diag(-1, +1) (particle and hole blocks): one Bloch matrix for every trial mu,
+    # and every trial mu diagonalized once (the bracket ends are reused by brentq)
+    H0 = model.H(k)
+    nn = kin["n"]
+    tz = np.r_[-np.ones(nn), np.ones(nn)]
+    cache = {}
+
     def dens(m):
-        mod = _build(kin, U, spins, nup, ndn, F, m, hartree)
-        return _measure(mod, k, T, spins, kin["n"])[2]
+        if m not in cache:
+            H = H0 + (m - mu0) * np.diag(tz)
+            E, V = np.linalg.eigh(H)
+            cache[m] = _measure(model, k, T, spins, nn, (E, V, H))[2]
+        return cache[m]
     w = 1.0
     while dens(mu0 - w) > filling or dens(mu0 + w) < filling:
         w *= 2.0

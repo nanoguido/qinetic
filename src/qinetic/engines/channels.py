@@ -71,6 +71,7 @@ Units: hbar = k_B = 1, energies in the model unit, lengths in the lattice unit, 
 """
 import numpy as np
 
+from .. import parallel
 from . import interspecies as IS
 from .lifetimes import Channel, GilbertDamping, NormalProcesses, minus_df0
 from .magnon_interactions import AntiferromagnetQuartic, FerromagnetQuartic, Patch, bose
@@ -285,9 +286,9 @@ class FourMagnonChannel(Channel):
                  symmetry=True, adaptive=None, name="four-magnon", processes=("2-2", "1-3", "3-1"), workers=None,
                  rate_options=None):
         """Antiferromagnets (fm an AntiferromagnetQuartic): processes the Born processes kept in rates and operator,
-        workers the number of processes (fork) for the native rates and the operator rows, rate_options extra
-        arguments of AntiferromagnetQuartic.relaxation_rate (n_q, n_kp, q_patch, kp_patch, ...); patches(k, T) may
-        return (q_patch, kp_patch) as for the ferromagnet."""
+        workers the processes (qinetic.parallel; None: QKT_WORKERS or the Slurm allocation) for the native rates
+        and the operator rows, rate_options extra arguments of AntiferromagnetQuartic.relaxation_rate (n_q, n_kp,
+        q_patch, kp_patch, ...); patches(k, T) may return (q_patch, kp_patch) as for the ferromagnet."""
         if not isinstance(fm, (FerromagnetQuartic, AntiferromagnetQuartic)):
             raise TypeError("FourMagnonChannel: a magnon_interactions.FerromagnetQuartic or AntiferromagnetQuartic")
         if operator not in ("full", "callaway"):
@@ -368,12 +369,14 @@ class FourMagnonChannel(Channel):
                 ks, bands = reps if self.symmetry else (reps, states.band)
                 kw = dict(self.rate_options, processes=self.processes)
                 if self.patches is not None:
-                    vals = np.array([self.fm.relaxation_rate(k, b, self.T, *self.patches(k, self.T), **kw)
-                                     for k, b in zip(ks, bands)])
+                    vals = np.array(parallel.pmap(
+                        lambda kb: self.fm.relaxation_rate(kb[0], kb[1], self.T, *self.patches(kb[0], self.T), **kw),
+                        list(zip(ks, bands)), workers=self.workers))
                 else:
                     vals = self.fm.rates(ks, bands, self.T, workers=self.workers, **kw)
             else:
-                vals = np.array([self.fm.relaxation_rate(k, self.T, *self.patches(k, self.T)) for k in reps])
+                vals = np.array(parallel.pmap(lambda k: self.fm.relaxation_rate(k, self.T, *self.patches(k, self.T)),
+                                              list(reps), workers=self.workers))
             c[1] = vals[inv]
         return c[1]
 

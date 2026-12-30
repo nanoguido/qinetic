@@ -56,6 +56,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import parallel
+
 __all__ = ["BlochTable", "ContinuumModel", "from_quadratic", "rashba_ferromagnet", "rashba_lattice",
            "orbital_rashba", "go2018_sp_cubic", "spin_operators", "p_matrices", "p_orbital_operators",
            "bz_grid", "polar_grid", "fermi", "fermi_derivative", "response", "density",
@@ -306,17 +308,20 @@ def _chunks(n, size):
         yield slice(s, min(n, s + size))
 
 
-def band_quantities(model, grid, operators, efield, degen_tol=1e-9, chunk=20000, keep_pairs=False):
+def band_quantities(model, grid, operators, efield, degen_tol=1e-9, chunk=20000, keep_pairs=False, workers=None):
     """Per (k, band) data for the response: energies e (M, d), intraband A_nn (E.H)_nn and the interband sums
-    X_n = sum_{m != n} Im[A_nm (E.H)_mn] / (e_n - e_m)^2 (and the Gamma-broadened kernel is computed in response)."""
+    X_n = sum_{m != n} Im[A_nm (E.H)_mn] / (e_n - e_m)^2 (and the Gamma-broadened kernel is computed in response).
+    The k chunks run on parallel.pmap (workers; None: from the environment); every k point is independent, so
+    without keep_pairs (whose chunks are summed chunk by chunk in response) the chunks are made smaller with more
+    workers without changing any number."""
     k, w = grid
     E = np.asarray(efield, float)
     M, d = len(k), model.d
-    eps = np.empty((M, d))
-    intra = {n: np.empty((M, d)) for n in operators}
-    inter = {n: np.empty((M, d)) for n in operators}
-    pairs = {n: [] for n in operators}
-    for sl in _chunks(M, chunk):
+    nw = parallel.workers() if workers is None else max(1, int(workers))
+    if nw > 1 and not keep_pairs:
+        chunk = min(chunk, max(256, -(-M // (4 * nw))))
+
+    def part(sl):
         Hk = model.H(k[sl])
         dHk = model.dH(k[sl])
         e, U = np.linalg.eigh(Hk)
@@ -326,19 +331,30 @@ def band_quantities(model, grid, operators, efield, degen_tol=1e-9, chunk=20000,
         de = e[:, :, None] - e[:, None, :]
         off = np.abs(de) > degen_tol
         inv2 = np.where(off, 1.0 / np.where(off, de, 1.0) ** 2, 0.0)
-        eps[sl] = e
+        res = {}
         for name, spec in operators.items():
             A = Ud @ _spec_matrix(spec, dHk) @ U
-            intra[name][sl] = np.real(np.einsum("knn,knn->kn", A, vEb))
             P = np.imag(A * np.swapaxes(vEb, -1, -2)) * inv2               # Im[A_nm vE_mn] / de^2, n != m
-            inter[name][sl] = P.sum(-1)
+            res[name] = (np.real(np.einsum("knn,knn->kn", A, vEb)), P.sum(-1),
+                         (np.imag(A * np.swapaxes(vEb, -1, -2)) * off, de) if keep_pairs else None)
+        return e, res
+
+    slices = list(_chunks(M, chunk))
+    eps = np.empty((M, d))
+    intra = {n: np.empty((M, d)) for n in operators}
+    inter = {n: np.empty((M, d)) for n in operators}
+    pairs = {n: [] for n in operators}
+    for sl, (e, res) in zip(slices, parallel.pmap(part, slices, workers=nw)):
+        eps[sl] = e
+        for name in operators:
+            intra[name][sl], inter[name][sl], pr = res[name]
             if keep_pairs:                                                  # for the Gamma-broadened kernel
-                pairs[name].append((np.imag(A * np.swapaxes(vEb, -1, -2)) * off, de))
+                pairs[name].append(pr)
     return dict(e=eps, w=w, intra=intra, inter=inter, pairs=pairs)
 
 
 def response(model, grid, operators, mu, T=0.0, efield=(1.0, 0.0), tau=1.0, gamma=None, charge=-1.0,
-             degen_tol=1e-9, chunk=20000, data=None):
+             degen_tol=1e-9, chunk=20000, data=None, workers=None):
     """
     Linear response delta<A> = chi E of every operator in `operators` ({name: spec}, see _spec_matrix) to a unit
     electric field along `efield`, per unit cell volume of the grid measure (per area in 2D), code units
@@ -347,7 +363,7 @@ def response(model, grid, operators, mu, T=0.0, efield=(1.0, 0.0), tau=1.0, gamm
     over mu.  T > 0 is needed for the Boltzmann part on a grid (f' smeared) unless gamma is given.
     """
     D = data if data is not None else band_quantities(model, grid, operators, efield, degen_tol, chunk,
-                                                      keep_pairs=gamma is not None)
+                                                      keep_pairs=gamma is not None, workers=workers)
     e, w = D["e"], D["w"]
     mus = np.atleast_1d(np.asarray(mu, float))
     out = {}

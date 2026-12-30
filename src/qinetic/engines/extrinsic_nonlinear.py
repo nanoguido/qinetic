@@ -130,10 +130,12 @@ drive (run_electric); J_E2[N0] (second order in F) is not included.
 Units: hbar = k_B = 1; second-order coefficients per cell, j_c = -sum kappa^(2)_{c;ab} d_aT d_bT (responses).
 """
 import itertools
+import os
 
 import numpy as np
 import scipy.linalg as sla
 
+from .. import parallel
 from . import responses as RS
 from . import statistics as STAT
 from .diagonalize import colpa_grid
@@ -287,6 +289,24 @@ def _channel_sites(ch, pos):
     return off + pos[idx], S
 
 
+def _sandwich(A, W, B):
+    """[A_i W_ij B_j] (I, J, d, d) for A (I, d, d), W (I, J, d, d), B (J, d, d): einsum 'iab,ijbc,jcd->ijad' as
+    batched matrix products (contiguous in the pair index, much faster than the strided einsum loops)."""
+    return np.matmul(np.matmul(A[:, None], W), B[None, :])
+
+
+def _pair_loop(m, L, R):
+    """sum_j m_j L_ij R_ji (I, d, d) for L (I, J, d, d) and R (J, I, d, d): einsum 'j,ijab,jibc->iac'."""
+    Z = np.matmul(L, np.swapaxes(R, 0, 1))
+    return np.einsum("j,ijac->iac", m, Z)
+
+
+def _pair_loop_x(m, L, X, R):
+    """sum_j m_j L_ij X_j R_ji (..., I, d, d) for X (..., J, d, d): einsum 'j,ijab,...jbc,jicd->...iad'."""
+    Z = np.matmul(np.matmul(L, X[..., None, :, :, :]), np.swapaxes(R, 0, 1))
+    return np.einsum("j,...ijad->...iad", m, Z)
+
+
 class BornCollisions:
     """The Born collision integral J_q of impurity channels on Bands (module text), the superoperator of J_0 on the
     eigenbasis of K and the finite-difference gradient corrections J1_g, J2_gg."""
@@ -310,7 +330,13 @@ class BornCollisions:
         -i P(1/x), regularized consistently with the Gaussian (a Gaussian time cut-off e^{-sigma^2 t^2 / 2}):
         -i (sqrt 2 / sigma) F(x / (sqrt 2 sigma)), F the Dawson function."""
         s = self.sigma
-        d = np.where(np.abs(x) < self.cutoff * s, np.pi * np.exp(-0.5 * (x / s) ** 2) / (np.sqrt(2 * np.pi) * s), 0.0)
+        d = x / s                                                       # in place: one temporary only
+        d *= d
+        far = d >= self.cutoff ** 2
+        d *= -0.5
+        np.exp(d, out=d)
+        d *= np.pi / (np.sqrt(2 * np.pi) * s)
+        d[far] = 0.0
         if not (self.principal if principal is None else principal):
             return d
         from scipy.special import dawsn
@@ -322,9 +348,12 @@ class BornCollisions:
         U = self.channels[i].U
         EA = np.exp(-1j * kA @ rho.T)
         EB = np.exp(-1j * kB @ rho.T)
-        M = np.einsum("ic,cd,jd->ijcd", EA, U, np.conj(EB))
-        M = np.einsum("ijcd,co,dp->ijop", M, S, S)
-        return self.b.eta[None, None, :, None] * M
+        M = EA[:, None, :, None] * U[None, None] * np.conj(EB)[None, :, None, :]
+        if not (S.shape[0] == S.shape[1] and np.array_equal(S, np.eye(S.shape[0]))):
+            M = np.matmul(np.matmul(S.T, M), S)                            # S^T M S: sites -> orbitals
+        if not np.all(self.b.eta == 1.0):
+            M *= self.b.eta[None, None, :, None]
+        return M
 
     def _eig_pi(self, k):
         L, T, Ti = self.b.eig(k)
@@ -335,7 +364,7 @@ class BornCollisions:
         """Y(A, B)[i, j] = sum_nm P_n(A_i) W_ij P_m(B_j) pi delta(L_n(A_i) - L_m(B_j))."""
         LA, TA, TiA = eA
         LB, TB, TiB = eB
-        G = np.einsum("iab,ijbc,jcd->ijad", TiA, W, TB)
+        G = _sandwich(TiA, W, TB)
         x = LA[:, None, :, None] - LB[None, :, None, :]
         I = self._I(x, principal)
         if self.pair_free:
@@ -344,40 +373,65 @@ class BornCollisions:
             # a violation of number conservation of order e^-(gap/sigma)^2/2, is removed here
             I = np.where(LA[:, None, :, None] * LB[None, :, None, :] > 0, I, 0.0)
         G = G * I
-        return np.einsum("iab,ijbc,jcd->ijad", TA, G, TiB)
+        return _sandwich(TA, G, TiB)
 
-    def apply_q(self, Xper, q):
+    def apply_q(self, Xper, q, workers=None, block=None):
         """J_q[X] (unit-weight channels n V0^2 as given): X (..., P, d, d) periodic orbital Wigner symbols at the grid
-        points; returns the same shape, periodic orbital basis."""
+        points; returns the same shape, periodic orbital basis.  Rows k in blocks (block, default ~P/48) on
+        parallel.pmap (workers; None: from the environment); the result does not depend on workers."""
         b = self.b
-        k = b.k
+        P = b.P
         q = np.asarray(q, float)
-        kp, km = k + 0.5 * q, k - 0.5 * q
-        e0 = self._eig_pi(k)
-        ep = e0 if not np.any(q) else self._eig_pi(kp)
-        em = e0 if not np.any(q) else self._eig_pi(km)
-        ph = b.phase(k)
-        X = np.conj(ph)[:, :, None] * Xper * ph[:, None, :]                   # periodic -> position including
-        m = b.meas
-        out = np.zeros(np.broadcast_shapes(X.shape), complex)
-        for i, ch in enumerate(self.channels):
-            lam = ch.nV2
-            W_p0 = self._W(i, kp, k)
-            Y_0p = self._Y(e0, ep, self._W(i, k, kp))
-            A1 = np.einsum("j,ijab,jibc->iac", m, W_p0, Y_0p)
-            W_0m = self._W(i, k, km)
-            Y_m0 = self._Y(em, e0, self._W(i, km, k))
-            A4 = np.einsum("j,ijab,jibc->iac", m, Y_m0, W_0m)
-            W_pp = self._W(i, kp, kp)
-            W_mm = self._W(i, km, km)
-            Y_mm = self._Y(em, em, W_mm)
-            Y_pp = self._Y(ep, ep, W_pp)
-            t1 = A1 @ X
-            t4 = X @ A4
-            t2 = np.einsum("j,ijab,...jbc,jicd->...iad", m, W_pp, X, Y_mm)
-            t3 = np.einsum("j,ijab,...jbc,jicd->...iad", m, Y_pp, X, W_mm)
-            out = out - lam * (t1 - t2 - t3 + t4)
+        ph = b.phase(b.k)
+        X = np.conj(ph)[:, :, None] * np.asarray(Xper) * ph[:, None, :]       # periodic -> position including
+        ctx = self._eig_context(q)
+        if block is None:
+            block = max(8, -(-P // 48))
+        blocks = [np.arange(s, min(s + block, P)) for s in range(0, P, block)]
+        parts = parallel.pmap(lambda r: self._apply_rows(X, q, r, ctx), blocks, workers=workers)
+        out = np.concatenate(parts, axis=-3)
         return ph[:, :, None] * out * np.conj(ph)[:, None, :]                  # back to periodic
+
+    def _eig_context(self, q):
+        """Eigen-decompositions (position-including gauge) at k, k + q/2, k - q/2, shared by all row blocks."""
+        k = self.b.k
+        e0 = self._eig_pi(k)
+        ep = e0 if not np.any(q) else self._eig_pi(k + 0.5 * q)
+        em = e0 if not np.any(q) else self._eig_pi(k - 0.5 * q)
+        return e0, ep, em
+
+    def _vertices_rows(self, i, q, r, ctx):
+        """The vertices of channel i needed by the rows r of J_q: (W_p0, Y_0p, Y_m0, W_0m, W_pp, Y_mm, Y_pp, W_mm),
+        those indexed [k, k'] sliced by rows, those indexed [k', k] by columns."""
+        k = self.b.k
+        kp, km = k + 0.5 * q, k - 0.5 * q
+        e0, ep, em = ctx
+        sub = lambda e: tuple(x[r] for x in e)
+        W_p0 = self._W(i, kp[r], k)
+        Y_0p = self._Y(e0, sub(ep), self._W(i, k, kp[r]))
+        Y_m0 = self._Y(sub(em), e0, self._W(i, km[r], k))
+        W_0m = self._W(i, k, km[r])
+        W_pp = self._W(i, kp[r], kp)
+        W_mm = self._W(i, km, km[r])
+        Y_mm = self._Y(em, sub(em), W_mm)
+        Y_pp = self._Y(sub(ep), ep, W_pp)
+        return W_p0, Y_0p, Y_m0, W_0m, W_pp, Y_mm, Y_pp, W_mm
+
+    def _apply_rows(self, X, q, r, ctx):
+        """Rows r of J_q[X] (position-including basis in and out)."""
+        m = self.b.meas
+        out = 0.0
+        for i, ch in enumerate(self.channels):
+            W_p0, Y_0p, Y_m0, W_0m, W_pp, Y_mm, Y_pp, W_mm = self._vertices_rows(i, q, r, ctx)
+            A1 = _pair_loop(m, W_p0, Y_0p)
+            A4 = _pair_loop(m, Y_m0, W_0m)
+            Xr = X[..., r, :, :]
+            t1 = A1 @ Xr
+            t4 = Xr @ A4
+            t2 = _pair_loop_x(m, W_pp, X, Y_mm)
+            t3 = _pair_loop_x(m, Y_pp, X, W_mm)
+            out = out - ch.nV2 * (t1 - t2 - t3 + t4)
+        return out
 
     # ---- third order in the impurity potential (non-Gaussian disorder, n <V^3>): skew scattering of populations
     def skew_rates3(self):
@@ -401,7 +455,7 @@ class BornCollisions:
             D = np.where(L[:, None] * L[None, :] > 0, D, 0.0)
         mflat = np.repeat(b.meas, d)
         for i in self.third_idx:
-            G = np.einsum("iab,ijbc,jcd->iajd", Tipi, self._W(i, b.k, b.k), Tpi).reshape(n, n)
+            G = np.swapaxes(_sandwich(Tipi, self._W(i, b.k, b.k), Tpi), 1, 2).reshape(n, n)
             loop = ((G * D) * mflat[None, :]) @ G                       # [l, l'] = sum_l'' m G_ll'' d(l,l'') G_l''l'
             om = (2 * np.pi) ** 2 * self.channels[i].nV3 * D * np.imag(G.T * loop)
             out += 0.5 * (om - om.T)
@@ -441,10 +495,10 @@ class BornCollisions:
     def _g0(self, e, W, X):
         """g0(k_i, k_j) = -i int_0^inf ds e^{-iKs} [W, X] e^{iKs} (position-including basis, (P, P, d, d)) for a
         k-diagonal X (P, d, d): [W, X](i, j) = W_ij X_j - X_i W_ij (Atencia et al., Eq. (2))."""
-        C = np.einsum("ijab,jbc->ijac", W, X) - np.einsum("iab,ijbc->ijac", X, W)
+        C = np.matmul(W, X[None]) - np.matmul(X[:, None], W)
         return -1j * self._Y(e, e, C, principal=True)
 
-    def _g0_static(self, e, W, T, fermi_surface=True):
+    def _g0_static(self, e, W, T, fermi_surface=True, eB=None, scale=None):
         """g0 of the equilibrium N0 = f(K) (position-including basis, (P, P, d, d)): the energy-conserving part of
         [W, f(K)] vanishes on shell and g0 is the static response of the density to the impurity,
             g0_nm(k, k') = -(f(L_m(k')) - f(L_n(k))) / (L_n(k) - L_m(k')) W_nm      (-f'(L) at L_n = L_m),
@@ -453,47 +507,79 @@ class BornCollisions:
         the virtual (Fermi-sea) screening cloud of the filled bands; inserted in J_E it would be relaxed by J_0 as if
         it were a real population of the empty states, and in an insulator it cancels the intrinsic Hall current
         state by state (tests).  Atencia et al. remove such Fermi-sea terms with the second-order correction J_E2
-        ("in the same way as in linear response"); here they are left out from the start."""
-        L, Tm, Ti = e
+        ("in the same way as in linear response"); here they are left out from the start.
+        eB: the eigen-data of the second momentum (default e; row/column slices), scale: the energy scale of the
+        degeneracy tests (default max(1, max |L|) of e and eB; pass the full grid's for slices)."""
+        LA_, TmA, TiA = e
+        LB_, TmB, TiB = e if eB is None else eB
         occ = lambda x: self.b.stats.occ(x, T)
-        f = occ(L)
-        G = np.einsum("iab,ijbc,jcd->ijad", Ti, W, Tm)
-        LA, LB = L[:, None, :, None], L[None, :, None, :]
+        fA, fB = occ(LA_), occ(LB_)
+        G = _sandwich(TiA, W, TmB)
+        LA, LB = LA_[:, None, :, None], LB_[None, :, None, :]
         x = LA - LB
-        scale = max(1.0, float(np.max(np.abs(L))))
+        if scale is None:
+            scale = max(1.0, float(np.max(np.abs(LA_))), float(np.max(np.abs(LB_))))
         small = np.abs(x) < 1e-7 * scale
-        dd = -(f[None, :, None, :] - f[:, None, :, None]) / np.where(small, 1.0, x)
+        dd = -(fB[None, :, None, :] - fA[:, None, :, None]) / np.where(small, 1.0, x)
         hh = 1e-6 * scale
         fp = (occ(0.5 * (LA + LB) + hh) - occ(0.5 * (LA + LB) - hh)) / (2 * hh)
         dd = np.where(small, fp, dd)
         if fermi_surface:
             dd = dd * np.eye(dd.shape[-1])[None, None]
-        return np.einsum("iab,ijbc,jcd->ijad", Tm, G * dd, Ti)
+        return _sandwich(TmA, G * dd, TiB)
 
-    def field_correction_equilibrium(self, T, F, outer_principal=None, fermi_surface=True):
+    def field_correction_equilibrium(self, T, F, outer_principal=None, fermi_surface=True, workers=None,
+                                     block=None):
         """J_E[N0] of the equilibrium density matrix (field_correction with X = N0 = f(K)), with g0 from the exact
         static response (_g0_static) at the shifted momenta k + h F, k' + h F (N0 shifted with the bands, so no
-        separate F . D_k N0 term): the anomalous distribution of the electric drive."""
+        separate F . D_k N0 term): the anomalous distribution of the electric drive.  With more than one worker
+        (parallel.workers()) the rows k run in blocks on parallel.pmap."""
         b = self.b
         if not b.herm:
             raise NotImplementedError("field_correction: electrons (unit metric) only")
         F = np.asarray(F, float)
         k = b.k
+        P = b.P
         h = self.h / max(1.0, float(np.linalg.norm(F)))
         ph = b.phase(k)
         e0 = self._eig_pi(k)
         ep, em = self._eig_pi(k + h * F), self._eig_pi(k - h * F)
+        sp = max(1.0, float(np.max(np.abs(ep[0]))))
+        sm = max(1.0, float(np.max(np.abs(em[0]))))
         m = b.meas
-        out = np.zeros((b.P, b.d, b.d), complex)
-        for i, ch in enumerate(self.channels):
-            W0 = self._W(i, k, k)
-            D = (self._g0_static(ep, self._W(i, k + h * F, k + h * F), T, fermi_surface)
-                 - self._g0_static(em, self._W(i, k - h * F, k - h * F), T, fermi_surface)) / (2 * h)
-            Gam = self._Y(e0, e0, -1j * D, principal=outer_principal)
-            del D
-            t1 = np.einsum("j,ijab,jibc->iac", m, W0, Gam)
-            t2 = np.einsum("j,ijab,jibc->iac", m, Gam, W0)
-            out -= ch.nV2 * (t1 - t2)
+        kph, kmh = k + h * F, k - h * F
+
+        def rows(r):
+            full = r is None
+            sub = (lambda e: e) if full else (lambda e: tuple(x[r] for x in e))
+            kr = slice(None) if full else r
+            out = 0.0
+            for i, ch in enumerate(self.channels):
+                D = lambda rA, rB, eA, eB: (
+                    self._g0_static(eA[0], self._W(i, kph[rA], kph[rB]), T, fermi_surface, eA[1], sp)
+                    - self._g0_static(eB[0], self._W(i, kmh[rA], kmh[rB]), T, fermi_surface, eB[1], sm)) / (2 * h)
+                Dr = D(kr, slice(None), (sub(ep), ep), (sub(em), em))
+                Gr = self._Y(sub(e0), e0, -1j * Dr, principal=outer_principal)
+                del Dr
+                if full:
+                    W0r = W0c = self._W(i, k, k)
+                    Gc = Gr
+                else:
+                    W0r, W0c = self._W(i, k[r], k), self._W(i, k, k[r])
+                    Dc = D(slice(None), kr, (ep, sub(ep)), (em, sub(em)))
+                    Gc = self._Y(e0, sub(e0), -1j * Dc, principal=outer_principal)
+                    del Dc
+                out = out - ch.nV2 * (_pair_loop(m, W0r, Gc) - _pair_loop(m, Gr, W0c))
+            return out
+
+        nw = parallel.workers() if workers is None else max(1, int(workers))
+        if nw <= 1:
+            out = rows(None)
+        else:
+            if block is None:
+                block = max(8, -(-P // 48))
+            blocks = [np.arange(s_, min(s_ + block, P)) for s_ in range(0, P, block)]
+            out = np.concatenate(parallel.pmap(rows, blocks, workers=nw), axis=0)
         return ph[:, :, None] * out * np.conj(ph)[:, None, :]
 
     def field_correction(self, Xper, F, dXper=None, outer_principal=None):
@@ -532,58 +618,76 @@ class BornCollisions:
             D += self._g0(e0, W0, dX)
             Gam = self._Y(e0, e0, -1j * D, principal=outer_principal)
             del D
-            t1 = np.einsum("j,ijab,jibc->iac", m, W0, Gam)
-            t2 = np.einsum("j,ijab,jibc->iac", m, Gam, W0)
+            t1 = _pair_loop(m, W0, Gam)
+            t2 = _pair_loop(m, Gam, W0)
             out -= ch.nV2 * (t1 - t2)
         return ph[:, :, None] * out * np.conj(ph)[:, None, :]
 
-    def superoperator(self, q=(0.0, 0.0)):
+    def superoperator(self, q=(0.0, 0.0), workers=None, block=None):
         """J_q on the eigenbasis of K at the grid points (the Bands' own T, Ti; input rho~(k'), output at k):
         matrix (P d^2, P d^2), index (k, a, b) of rho~_ab(k), so that Sup_q @ to_qp(X) = to_qp(apply_q(X)).  At
-        q = 0 (J_0) also the out-scattering (quasiparticle) rates 1/tau_n(k) (P, d); otherwise rates is None."""
+        q = 0 (J_0) also the out-scattering (quasiparticle) rates 1/tau_n(k) (P, d); otherwise rates is None.
+        Built in blocks of rows k (superoperator_rows; block: rows per block, default ~P/48), on parallel.pmap
+        (workers; None: from the environment); the blocks do not depend on workers, nor does the result."""
         b = self.b
         P, d = b.P, b.d
         q = np.asarray(q, float)
+        ctx = self._sup_context(q)
+        if block is None:
+            block = max(8, -(-P // 48))
+        blocks = [np.arange(s, min(s + block, P)) for s in range(0, P, block)]
+        parts = parallel.pmap(lambda r: self.superoperator_rows(q, r, ctx), blocks, workers=workers)
+        Sup = np.concatenate([x[0] for x in parts], axis=0)
+        rates = np.concatenate([x[1] for x in parts], axis=0) if not np.any(q) else None
+        return Sup.reshape(P * d * d, P * d * d), rates
+
+    def _sup_context(self, q):
+        """Eigen-decompositions at k, k + q/2, k - q/2 (position-including gauge) shared by all row blocks."""
+        b = self.b
         k = b.k
-        kp, km = k + 0.5 * q, k - 0.5 * q
         ph = b.phase(k)
         Tpi, Tipi = np.conj(ph)[:, :, None] * b.T, b.Ti * ph[:, None, :]
         e0 = (b.L, Tpi, Tipi)
-        ep = e0 if not np.any(q) else self._eig_pi(kp)
-        em = e0 if not np.any(q) else self._eig_pi(km)
+        ep = e0 if not np.any(q) else self._eig_pi(k + 0.5 * q)
+        em = e0 if not np.any(q) else self._eig_pi(k - 0.5 * q)
+        return e0, ep, em
+
+    def superoperator_rows(self, q, rows, ctx=None):
+        """Rows k in `rows` of superoperator(q): (Sup (R, d, d, P, d, d), rates (R, d) or zeros).  Every row needs
+        the vertices from its own momentum to all others and back (W, Y sliced by rows and by columns)."""
+        b = self.b
+        P, d = b.P, b.d
+        q = np.asarray(q, float)
+        r = np.asarray(rows, dtype=int)
+        ctx = self._sup_context(q) if ctx is None else ctx
+        Tpi, Tipi = ctx[0][1], ctx[0][2]
         m = b.meas
-        Sup = np.zeros((P, d, d, P, d, d), complex)
-        rates = np.zeros((P, d)) if not np.any(q) else None
+        R = len(r)
+        Sup = np.zeros((R, d, d, P, d, d), complex)
+        rates = np.zeros((R, d))
         eye = np.eye(d)
-        idx = np.arange(P)
+        idx = np.arange(R)
+        mm = m[None, None, None, :, None, None]
         for i, ch in enumerate(self.channels):
             lam = ch.nV2
-            W_p0 = self._W(i, kp, k)
-            Y_0p = self._Y(e0, ep, self._W(i, k, kp))
-            A1 = Tipi @ np.einsum("j,ijab,jibc->iac", m, W_p0, Y_0p) @ Tpi
-            del W_p0, Y_0p
-            W_0m = self._W(i, k, km)
-            Y_m0 = self._Y(em, e0, self._W(i, km, k))
-            A4 = Tipi @ np.einsum("j,ijab,jibc->iac", m, Y_m0, W_0m) @ Tpi
-            del W_0m, Y_m0
+            W_p0, Y_0p, Y_m0, W_0m, W_pp, Y_mm, Y_pp, W_mm = self._vertices_rows(i, q, r, ctx)
+            A1 = Tipi[r] @ _pair_loop(m, W_p0, Y_0p) @ Tpi[r]
+            A4 = Tipi[r] @ _pair_loop(m, Y_m0, W_0m) @ Tpi[r]
+            del W_p0, Y_0p, Y_m0, W_0m
             # local terms: (A1 X)_ad = A1_ab X_bd ; (X A4)_ad = X_ac A4_cd   -> Sup[k, a, d, k, b, c]
             loc = np.einsum("iab,cd->iabcd", A1, eye) + np.einsum("ab,icd->iabcd", eye, A4)
-            Sup[idx, :, :, idx, :, :] += -lam * np.transpose(loc, (0, 1, 4, 2, 3))
-            if rates is not None:
+            Sup[idx, :, :, r, :, :] += -lam * np.transpose(loc, (0, 1, 4, 2, 3))
+            if not np.any(q):
                 rates += lam * 2 * np.real(np.diagonal(A1, axis1=1, axis2=2))
-            # nonlocal: L(k,k')_ab X_bc(k') R(k',k)_cd for (W_pp, Y_mm) and (Y_pp, W_mm)
-            W_pp = self._W(i, kp, kp)
-            W_mm = W_pp if not np.any(q) else self._W(i, km, km)
-            Y_mm = self._Y(em, em, W_mm)
-            Y_pp = Y_mm if not np.any(q) else self._Y(ep, ep, W_pp)
-            to0 = lambda X: np.einsum("iab,ijbc,jcd->ijad", Tipi, X, Tpi)
-            L2, R2 = to0(W_pp), to0(Y_mm)
-            Sup += lam * np.einsum("j,ijab,jicd->iadjbc", m, L2, R2)
-            del L2, R2
-            L3, R3 = to0(Y_pp), to0(W_mm)
-            Sup += lam * np.einsum("j,ijab,jicd->iadjbc", m, L3, R3)
-            del L3, R3, W_pp, W_mm, Y_mm, Y_pp
-        return Sup.reshape(P * d * d, P * d * d), rates
+            # nonlocal: L(k,k')_ab X_bc(k') R(k',k)_cd for (W_pp, Y_mm) and (Y_pp, W_mm): L rows, R columns;
+            # Sup[k, a, d, k', b, c] += lam m_k' L[k, k', a, b] R[k', k, c, d]
+            for Lv, Rv in ((W_pp, Y_mm), (Y_pp, W_mm)):
+                Lq = _sandwich(Tipi[r], Lv, Tpi)                            # (R, P, a, b)
+                Rq = np.swapaxes(_sandwich(Tipi, Rv, Tpi[r]), 0, 1)         # (R, P, c, d)
+                Sup += lam * (mm * Lq.transpose(0, 2, 1, 3)[:, :, None, :, :, None]
+                              * Rq.transpose(0, 3, 1, 2)[:, None, :, :, None, :])
+            del W_pp, Y_mm, Y_pp, W_mm
+        return Sup, rates
 
     def gradient_superoperators(self, g, J0=None, third=False):
         """(J1_g, J2_g) superoperators (eigenbasis): -i d/de J_{e g} and -d^2/de^2 J_{e g} at e = 0, central
@@ -731,6 +835,28 @@ class ExtrinsicNonlinear:
         x = sla.lu_solve(lu, rhs)[:self.n]
         return x.T.reshape(sh)
 
+    def _z_workers(self, workers=None):
+        """Processes for the Cauchy points: the requested (or environment) number, capped so that the dense operators
+        of the running points (about four n x n complex matrices each: operator, bordered copy, LU) fit in half of
+        the memory of the job (SLURM_MEM_PER_NODE / SLURM_MEM_PER_CPU, else the physical memory)."""
+        nw = parallel.workers() if workers is None else max(1, int(workers))
+        if nw <= 1:
+            return 1
+        per = 4.0 * 16.0 * float(self.n + self.U.shape[1]) ** 2
+        mem = None
+        if os.environ.get("SLURM_MEM_PER_NODE"):
+            mem = float(os.environ["SLURM_MEM_PER_NODE"]) * 2 ** 20
+        elif os.environ.get("SLURM_MEM_PER_CPU") and os.environ.get("SLURM_CPUS_PER_TASK"):
+            mem = float(os.environ["SLURM_MEM_PER_CPU"]) * float(os.environ["SLURM_CPUS_PER_TASK"]) * 2 ** 20
+        else:
+            try:
+                mem = float(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+            except (ValueError, OSError, AttributeError):
+                mem = None
+        if mem is not None:
+            nw = min(nw, max(1, int(0.5 * mem // per)))
+        return nw
+
     def _zs(self):
         """Points of the Cauchy circle |z| = radius (z = 1: the physical disorder)."""
         M = self.n_cauchy
@@ -753,13 +879,15 @@ class ExtrinsicNonlinear:
         if self.J03 is not None:
             self.J0 = self.J0b + self.third_scale * self.J03
 
-    def run(self, temperatures, observables=("heat",), variants=("full",), j1_scale=1.0, j2_scale=1.0, moyal=True):
+    def run(self, temperatures, observables=("heat",), variants=("full",), j1_scale=1.0, j2_scale=1.0, moyal=True,
+            workers=None):
         """Laurent coefficients of the first- and second-order currents for every temperature, observable and variant.
         Returns {variant: {T: {observable: dict(first={m: (2, 2)}, second={m: (2, 2, 2)}, diag1={m: (2, P, d)})}}},
         m = -2, -1, 0 (powers of the disorder; z = 1 is the physical disorder).  first[m][c, b]: current along c per
         unit d_bT; second[m][c, a, b]: per d_aT d_bT (symmetric, from gradients x, y, x + y); diag1[m][a]: the
         populations of rho1 per unit d_aT.  Local currents (no transport corrections; see coefficients).
-        j1_scale, j2_scale multiply J1 and J2 (the coordinate-shift terms) in the variants that have them."""
+        j1_scale, j2_scale multiply J1 and J2 (the coordinate-shift terms) in the variants that have them.
+        workers: processes for the points of the Cauchy circle (None: from the environment; capped by memory)."""
         b = self.b
         P, d = b.P, b.d
         Ts = list(np.atleast_1d(temperatures))
@@ -794,10 +922,11 @@ class ExtrinsicNonlinear:
             acc1 = {o: {mm: np.zeros((nT, 3, 2), complex) for mm in (-2, -1, 0)} for o in observables}
             acc2 = {o: {mm: np.zeros((nT, 3, 2), complex) for mm in (-2, -1, 0)} for o in observables}
             accd = {mm: np.zeros((nT, 3, P, d), complex) for mm in (-2, -1, 0)}
-            for z in zs:
+            def one_z(z):
+                # everything at one point z of the Cauchy circle: (populations of rho1, currents) per gradient
                 fac = self._factor(z, v)
-                w = {mm: z ** (-mm) / M for mm in (-2, -1, 0)}
-                for ik, key in enumerate(keys):
+                rows = []
+                for key in keys:
                     sk = src[key]
                     rhs1, rhs1T = sk["dr1"], sk["dr2"]
                     if s1:
@@ -811,11 +940,18 @@ class ExtrinsicNonlinear:
                     if s2:
                         rhs2 = rhs2 + z * s2 * sk["J2d2"]
                     r2 = self._solve(fac, rhs2.reshape(nT, P, d, d))
-                    dg = np.diagonal(r1, axis1=-2, axis2=-1)
+                    rows.append((np.diagonal(r1, axis1=-2, axis2=-1).copy(),
+                                 {o: (b.current(jts[o], r1), b.current(jts[o], r2)) for o in observables}))
+                return rows
+
+            # the points z are independent (one factorization each): on parallel.pmap, summed here in order
+            for z, rows in zip(zs, parallel.pmap(one_z, list(zs), workers=self._z_workers(workers))):
+                w = {mm: z ** (-mm) / M for mm in (-2, -1, 0)}
+                for ik, (dg, cur) in enumerate(rows):
                     for mm in (-2, -1, 0):
                         accd[mm][:, ik] += dg * w[mm]
                     for o in observables:
-                        c1, c2 = b.current(jts[o], r1), b.current(jts[o], r2)
+                        c1, c2 = cur[o]
                         for mm in (-2, -1, 0):
                             acc1[o][mm][:, ik] += c1 * w[mm]
                             acc2[o][mm][:, ik] += c2 * w[mm]
@@ -927,7 +1063,8 @@ class ExtrinsicNonlinear:
 
 
     # ---- second order in a uniform force (electric field)
-    def run_electric(self, T, variants=("rta", "full"), observable="number", sea=True, energy_modes=None):
+    def run_electric(self, T, variants=("rta", "full"), observable="number", sea=True, energy_modes=None,
+                     workers=None):
         """Laurent coefficients (powers of the disorder, as run) of the first- and second-order currents in a uniform
         force F (F = q E; potential -F.r) with the Born collision integral and its field correction J_E (R. B.
         Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), Eqs. (1)-(3)):
@@ -942,7 +1079,7 @@ class ExtrinsicNonlinear:
         along c per unit F_b, second={m: (2, 2, 2)} with j_c = sum_ab X[c, a, b] F_a F_b, symmetric in a, b)},
         m = -2, -1, 0; currents of the observable's charge (number: the particle current, multiply by q).
         Every solve is orthogonal to the energy distributions of the conserving sets (energy_modes(); energy_modes=0:
-        only the particle numbers, as run)."""
+        only the particle numbers, as run).  workers: processes for the points of the Cauchy circle (as run)."""
         b = self.b
         P, d = b.P, b.d
         jt = b.current_vertices(observable)
@@ -964,10 +1101,10 @@ class ExtrinsicNonlinear:
             je = 1.0 if v in ("shift", "full", "nofeed") else 0.0
             acc1 = {mm: np.zeros((3, 2), complex) for mm in (-2, -1, 0)}
             acc2 = {mm: np.zeros((3, 2), complex) for mm in (-2, -1, 0)}
-            for z in zs:
+            def one_z(z):
                 fac = self._factor(z, v, UE)
-                w = {mm: z ** (-mm) / M for mm in (-2, -1, 0)}
-                for ik, key in enumerate(keys):
+                rows = []
+                for key in keys:
                     F = DIRS[key]
                     s0, sE = src[key]
                     r1 = self._solve(fac, (s0 + z * je * sE).reshape(P, d, d))
@@ -977,7 +1114,12 @@ class ExtrinsicNonlinear:
                     if je:
                         rhs2 = rhs2 + z * b.to_qp(self.coll.field_correction(r1p, F, dr1))
                     r2 = self._solve(fac, rhs2)
-                    c1, c2 = b.current(jt, r1), b.current(jt, r2)
+                    rows.append((b.current(jt, r1), b.current(jt, r2)))
+                return rows
+
+            for z, rows in zip(zs, parallel.pmap(one_z, list(zs), workers=self._z_workers(workers))):
+                w = {mm: z ** (-mm) / M for mm in (-2, -1, 0)}
+                for ik, (c1, c2) in enumerate(rows):
                     for mm in (-2, -1, 0):
                         acc1[mm][ik] += c1 * w[mm]
                         acc2[mm][ik] += c2 * w[mm]

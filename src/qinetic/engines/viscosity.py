@@ -460,7 +460,8 @@ class MagnonGalerkin:
     (SM: 1.6745); the radial grid is converged at 40 nodes.
     """
 
-    def __init__(self, z, basis=None, n_radial=40, n_angle=64, x_max=7.0, p=3, l=2, extra=None):
+    def __init__(self, z, basis=None, n_radial=40, n_angle=64, x_max=7.0, p=3, l=2, extra=None, workers=None):
+        self.workers = workers                      # processes of the radial sum in _build (parallel.pmap)
         if not 0.0 <= z < 1.0:
             raise ValueError("fugacity z must be in [0, 1) (normal phase, [ST SM] A1)")
         if l not in BASES and basis is None:
@@ -524,7 +525,14 @@ class MagnonGalerkin:
         x2c = x[:, None, None] * ea[None, :, None]                      # (r2, alpha, 1)
         Z2 = self._Z(x2c)
         n2, _ = self._occ(x[:, None, None] ** 2)
-        for i, r1 in enumerate(x):
+        cw = dang * cl / (8 * np.pi ** 2)
+        xw = (wx * x)[:, None, None]
+        cosr = x[:, None, None] * ca[None, :, None]
+
+        def one(i):
+            """Contribution of the radial node x_1 = x[i]: A[pw]_mn = sum_p w_p dot_p^pw Re(Z_pm Z_pn^*), as real
+            products Re Z^T diag(w) Re Z + Im Z^T diag(w) Im Z (no (points, K, K) temporary)."""
+            r1 = x[i]
             Xc = 0.5 * (r1 + x2c)
             q = 0.5 * np.abs(r1 - x2c)
             x3 = Xc + q * eph[None, None, :]
@@ -532,13 +540,23 @@ class MagnonGalerkin:
             _, p3 = self._occ(np.abs(x3) ** 2)
             _, p4 = self._occ(np.abs(x4) ** 2)
             D = n[i] * n2 * p3 * p4                                      # (r2, alpha, phi)
-            wt = (wx[i] * r1) * (wx * x)[:, None, None] * dang * cl / (8 * np.pi ** 2) * D
+            wt = ((wx[i] * r1) * xw * cw * D).ravel()
             Z = self._Z(np.array(r1 + 0j)) + Z2 - self._Z(x3) - self._Z(x4)   # (r2, alpha, phi, K)
-            dot = (r1 * x[:, None, None] * ca[None, :, None]) * np.ones_like(wt)
             Zf = Z.reshape(-1, K)
-            ZZ = np.real(Zf[:, :, None] * np.conj(Zf[:, None, :]))          # Re(Z_m Z_n^*)
+            Zr, Zi = np.ascontiguousarray(Zf.real), np.ascontiguousarray(Zf.imag)
+            dot = np.broadcast_to(r1 * cosr, D.shape).ravel()
+            out = np.empty((3, K, K))
+            w = wt
             for pw in range(3):
-                A[pw] += np.einsum("p,pmn->mn", (wt * dot ** pw).ravel(), ZZ)
+                out[pw] = (Zr.T * w) @ Zr + (Zi.T * w) @ Zi
+                w = w * dot
+            return out
+        from .. import parallel
+        nw = self.workers
+        if nw is None and len(x) ** 2 * len(self.alpha) * len(self.phi) < 4_000_000:
+            nw = 1                                        # small grids: a process pool costs more than it saves
+        for part in parallel.pmap(one, list(range(len(x))), workers=nw):     # radial order: deterministic
+            A += part
         self.A0, self.A1, self.A2 = A
 
     def matrix(self, zeta):

@@ -35,8 +35,21 @@ q1 <-> q2: the reverse process for (a)), so that soft phonons sit at the log-spa
 q < q_c (infrared cutoff: finite size, or the crossover to the anharmonic regime) are absent.
 High-T asymptote (q_c << 2 k_F << q_T, ubar = 0): the leading logarithm comes from pairs with one soft phonon,
     rho -> D^2 T^2 ln(2 k_F / q_c) / (2 g_s kappa^2 v_F^2 k_F^2),   D^2 = g^2 / 2 + g2^2,
-(the D^2 combination of Castro et al. 2010; flexural_high_T_resistivity).  Castro et al. Eq. (7): 1/tau ~ D^2 T^2
-ln(T / omega_c) / (64 pi hbar^2 kappa^2 v_F k_F) (castro_rate).
+i.e. 1/tau = D^2 T^2 ln(2 k_F / q_c) / (8 pi kappa^2 v_F k_F) (the D^2 combination of Castro et al. 2010;
+flexural_high_T_resistivity).  The logarithm is cut at 2 k_F (the other phonon carries the transfer Q < 2 k_F),
+not at q_T: pairs of two thermal phonons give a convergent, T^2 k_F^-1 term without logarithm.
+Comparison with Castro et al., PRL 105, 266601 (2010) (castro_eq5_rate, castro_rate; tutorial 47):
+  * their Eq. (5), evaluated numerically, equals our process (a) alone (absorb one phonon, emit the other) to 1e-4;
+    process (b) (absorb or emit both) is not in Eq. (5) and contributes as much at T >> T_BG, so our rate is
+    2 x Eq. (5);
+  * the leading logarithm of Eq. (5) is D^2 T^2 ln(2 k_F / q_c) / (16 pi kappa^2 v_F k_F), and Eq. (5) is exactly
+    proportional to T^2 at fixed q_c; Eq. (7), D^2 T^2 ln(T / omega_c) / (64 pi kappa^2 v_F k_F), has half that
+    coefficient of ln q_c (ln omega_c = 2 ln q_c + const) and T, not omega(2 k_F), in the logarithm.
+The ratio 8 of the coefficients (ours 1/8 pi in front of ln q, Eq. (7) 1/64 pi in front of ln omega) is therefore
+2 (process (b)) x 2 (Eq. (7) vs the asymptote of Eq. (5)) x 2 (ln omega = 2 ln q).  At their parameters the two
+slips partly compensate: Eq. (7) is within +-25 % of Eq. (5) for T = 100-300 K, n = 1e12 cm^-2.
+E. Mariani and F. von Oppen, PRB 82, 195403 (2010), Eq. (26), keep all four processes; their rates are given up to
+factors of order one (and with g2 ~ 1.5 eV instead of beta hbar v_F / 2a ~ 7 eV).
 Units: hbar = k_B = e = 1 (energy, length of the caller; rho in units of hbar / e^2 = 4108.24 Ohm).
 Unit converters for graphene (eV, Angstrom): graphene_castro_parameters().
 """
@@ -169,6 +182,37 @@ class FlexuralTwoPhonon:
         """Transport rate 1/tau = rho e^2 N_F v_F^2 / 2 = rho g_s k_F v_F / (4 pi)."""
         return self.resistivity(T, **kw) * self.gs * self.k_F * self.v_F / (4 * np.pi)
 
+    def castro_eq5_rate(self, T, n_u=48, n_q=160, n_psi=128):
+        """The transport rate of Castro et al., PRL 105, 266601 (2010), Eq. (5), evaluated numerically (with the square
+        (K^2 + q^2 - Q^2)^2 / 4 under the root, as the dimensions require):
+            1/tau = 1/(32 pi^3 rho^2 v_F k_F) int_0^2kF dK D(K)^2 K^2 / sqrt(k_F^2 - K^2/4)
+                    int dq q^3 n_q / omega_q int_|K-q|^{K+q} dQ Q^3 (n_Q + 1) / (omega_Q sqrt(K^2 q^2 - (K^2+q^2-Q^2)^2/4)),
+        D(K)^2 = g(K)^2 (1 - K^2/4k_F^2) + g2^2.  It counts one process, absorption of q and emission of Q
+        (quasi-elastic), with both phonons above the cut-off q_c.  The inner double integral is
+        (1/2) int d^2q a(q) b(|K - q|), a = q^2 n/omega, b = Q^2 (n + 1)/omega, done with the smaller of the two
+        momenta on a logarithmic grid (both orderings), as _integrate."""
+        T = float(T)
+        kF = self.k_F
+        qlo, qhi = max(self.q_c, 1e-6 * kF), self._qmax(T)
+        xu, wu = np.polynomial.legendre.leggauss(n_u)
+        u = 0.25 * np.pi * (xu + 1)
+        wu = 0.25 * np.pi * wu
+        K = 2 * kF * np.sin(u)
+        D2 = self._gs(K) ** 2 * np.cos(u) ** 2 + self.g2 ** 2
+        x, wx = np.polynomial.legendre.leggauss(n_q)
+        s = np.exp(0.5 * (np.log(qhi) - np.log(qlo)) * (x + 1) + np.log(qlo))
+        ws = 0.5 * (np.log(qhi) - np.log(qlo)) * wx * s ** 2                 # s ds
+        psi = TWO_PI * np.arange(n_psi) / n_psi
+        S, PS, KK = np.meshgrid(s, psi, K, indexing="ij")
+        R = np.sqrt(KK ** 2 + S ** 2 - 2 * KK * S * np.cos(PS))                # |K - s|
+        ok = (R > S) & (R <= qhi)
+        Rs = np.where(ok, R, 1.0)
+        a = lambda q: q ** 2 * _bose(self.omega(q) / T) / self.omega(q)
+        bq = lambda q: q ** 2 * (_bose(self.omega(q) / T) + 1) / self.omega(q)
+        f = np.where(ok, a(S) * bq(Rs) + a(Rs) * bq(S), 0.0)                  # small one = q, then = Q
+        inner = 0.5 * np.einsum("i,ijk->k", ws, f) * (TWO_PI / n_psi)
+        return float(np.sum(2 * wu * D2 * K ** 2 * inner)) / (32 * np.pi ** 3 * self.rho ** 2 * self.v_F * kF)
+
     def drag_thermopower(self, T, tau_p, **kw):
         """Herring two-ZA drag thermopower (units k_B / e) with the flexural relaxation time tau_p (a number or
         tau_p(q)); weak coupling (tau_p not limited by the electrons)."""
@@ -183,7 +227,8 @@ def flexural_high_T_resistivity(T, D2, kappa, v_F, k_F, q_c, degeneracy=4):
 
 def castro_rate(T, D2, kappa, v_F, k_F, omega_c):
     """Castro et al., PRL 105, 266601 (2010), Eq. (7) (no tension, T >> T*): 1/tau = D^2 T^2 ln(T / omega_c) /
-    (64 pi kappa^2 v_F k_F) (hbar = k_B = 1); without the logarithm when omega_c = T / e."""
+    (64 pi kappa^2 v_F k_F) (hbar = k_B = 1); without the logarithm when omega_c = T / e.  As printed; the
+    asymptote of their own Eq. (5) is D^2 T^2 ln(2 k_F / q_c) / (16 pi kappa^2 v_F k_F) (module text)."""
     T = np.asarray(T, float)
     return D2 * T ** 2 * np.log(T / omega_c) / (64 * np.pi * kappa ** 2 * v_F * k_F)
 

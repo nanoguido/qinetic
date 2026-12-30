@@ -412,6 +412,26 @@ TABLES = {
         "folder": _K(kind="str", doc="output folder (default results/<input name>)"),
         "plots": _K(kind="bool", default=True, doc="write figures"),
     }),
+    "scan": Table("Parameter scan (qinetic/scan.py): every value is a full run, stored in the results cache and "
+                  "written to scan/<NNN>_<parameter>=<value>/ with scan.json and scan_<table>.csv; with `qkt run "
+                  "--split N` the points run as a Slurm array on N nodes.", {
+        "parameter": _K(kind="str", doc="dotted path into the input, e.g. \"field.Bz\" or \"interaction.1.D\" (list "
+                                        "indices allowed); \"temperature\": one unit per temperature (the default "
+                                        "of --split)"),
+        "values": _K(kind="any", doc="a list (values may carry units, \"2 T\") or {start, stop, num}"),
+    }),
+    "parallel": Table("Execution on several nodes (qkt run --split; command line flags win). Does not change any "
+                      "number.", {
+        "split": _K(kind="int", default=1, doc="parts of the run: Slurm array tasks, one node each"),
+        "max_nodes": _K(kind="int", default=4, doc="array tasks running at the same time (%M of --array)"),
+        "partition": _K(kind="str", doc="Slurm partition (default: the cluster's)"),
+        "time": _K(kind="str", default="04:00:00", doc="Slurm time limit of every task"),
+        "mem": _K(kind="str", default="20G", doc="Slurm memory of every task"),
+        "cpus_per_task": _K(kind="int", default=12, doc="cores of every task"),
+        "workers": _K(kind="int", doc="worker processes per task (QKT_WORKERS; default: cpus_per_task)"),
+        "blas_threads": _K(kind="int", default=1, doc="BLAS threads of every worker"),
+        "cache_dir": _K(kind="str", doc="results cache (default results/cache, or $QKT_CACHE_DIR)"),
+    }),
 }
 
 # ---------------------------------------------------------------- virtual experiments

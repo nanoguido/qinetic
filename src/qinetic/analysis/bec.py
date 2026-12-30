@@ -104,6 +104,8 @@ the ideal gas); contact_coefficients and two_condensate_split decide it with a c
 """
 from dataclasses import dataclass
 
+import math
+
 import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq, minimize
@@ -491,25 +493,56 @@ def oscillation_frequency(t, x):
     return 2 * np.pi * (len(tc) - 1) / (tc[-1] - tc[0])
 
 
-def self_trapping_threshold(z0, phi0=0.0, t_max=200.0, lo=None, hi=None, iters=40):
+def _trapped(Lam, z0, phi0, t_max):
+    """True when the (z, phi) dynamics at Lambda does not cross z = 0 within t_max (DOP853, terminal event)."""
+    sqrt, sin, cos = math.sqrt, math.sin, math.cos
+
+    def f(t, y):
+        z, ph = float(y[0]), float(y[1])
+        r = sqrt(max(1 - z * z, 1e-300))
+        return [-r * sin(ph), Lam * z + z * cos(ph) / r]
+    ev = lambda t, y: y[0]
+    ev.terminal = True
+    s = solve_ivp(f, (0, t_max), [z0, phi0], events=ev, method="DOP853", rtol=1e-12, atol=1e-13)
+    return len(s.t_events[0]) == 0
+
+
+def self_trapping_threshold(z0, phi0=0.0, t_max=200.0, lo=None, hi=None, iters=40, workers=None):
     """Lambda above which the (z, phi) dynamics (time in units of 1/2K, Delta_E = 0) no longer crosses z = 0 within
     t_max: bisection with our own ODE integration (to compare with TwoMode.lambda_c).  Near the separatrix the period
-    grows logarithmically, so the bracket shrinks exponentially with t_max."""
-    def trapped(Lam):
-        def f(t, y):
-            z, ph = y
-            r = np.sqrt(max(1 - z * z, 1e-300))
-            return [-r * np.sin(ph), Lam * z + z * np.cos(ph) / r]
-        ev = lambda t, y: y[0]
-        ev.terminal = True
-        s = solve_ivp(f, (0, t_max), [z0, phi0], events=ev, method="DOP853", rtol=1e-12, atol=1e-13)
-        return len(s.t_events[0]) == 0
+    grows logarithmically, so the bracket shrinks exponentially with t_max.
+    workers (None: parallel.workers()): the midpoints of the next levels of the bisection tree (2^depth - 1 of them)
+    are integrated at once on parallel.pmap and the bisection then walks down the tree: the same midpoints, the same
+    decisions and the same result as the serial bisection, in iters / depth rounds."""
+    from .. import parallel
     lc = TwoMode.lambda_c(z0, phi0)
     lo = 0.5 * lc if lo is None else lo
     hi = 2.0 * lc if hi is None else hi
-    for _ in range(iters):
-        mid = 0.5 * (lo + hi)
-        lo, hi = (lo, mid) if trapped(mid) else (mid, hi)
+    nw = parallel.workers(workers) if workers is None else max(1, int(workers))
+    depth = max(1, int(math.log2(nw + 1)))
+    done = 0
+    while done < iters:
+        k = min(depth, iters - done)
+        cands, brackets = [], [(lo, hi)]
+        for _ in range(k):                                   # midpoints of the next k levels (same arithmetic)
+            nxt = []
+            for a, b in brackets:
+                mid = 0.5 * (a + b)
+                cands.append(mid)
+                nxt += [(a, mid), (mid, b)]
+            brackets = nxt
+        if k == 1 or nw <= 1:
+            res = {}
+            for _ in range(k):
+                mid = 0.5 * (lo + hi)
+                lo, hi = (lo, mid) if _trapped(mid, z0, phi0, t_max) else (mid, hi)
+            done += k
+            continue
+        res = dict(zip(cands, parallel.pmap(lambda L: _trapped(L, z0, phi0, t_max), cands, workers=nw)))
+        for _ in range(k):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (lo, mid) if res[mid] else (mid, hi)
+        done += k
     return 0.5 * (lo + hi)
 
 

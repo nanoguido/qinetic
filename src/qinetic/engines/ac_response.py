@@ -101,6 +101,7 @@ import itertools
 
 import numpy as np
 
+from .. import parallel
 from .optics import _vertex_derivatives
 from .responses import _sign, _tau_weights
 
@@ -203,18 +204,35 @@ class Poles:
     def __init__(self, L, G, num, channels, pref):
         self.L, self.G, self.num, self.channels, self.pref = L, G, num, channels, pref
 
-    def evaluate(self, omegas, mask=None, max_elements=2e7):
+    def evaluate(self, omegas, mask=None, max_elements=2e7, workers=None):
         om = np.atleast_1d(np.asarray(omegas, float))
         L, G, num = (self.L, self.G, self.num) if mask is None else (self.L[mask], self.G[mask], self.num[:, mask])
-        out = np.zeros((len(om), num.shape[0]), complex)
         if L.size == 0:
-            return out
-        step = max(1, int(max_elements // L.size))
-        for i in range(0, len(om), step):
-            w = om[i:i + step]
-            den = 1.0 / (1j * L[None, :] - 1j * w[:, None] + G[None, :])
-            out[i:i + step] = den @ num.T
-        return self.pref * out
+            return np.zeros((len(om), num.shape[0]), complex)
+        numT = num.T
+
+        def block(w):
+            return (1.0 / (1j * L[None, :] - 1j * w[:, None] + G[None, :])) @ numT
+        return self.pref * _omega_blocks(block, om, L.size, numT.shape[1], max_elements, workers)
+
+    def evaluate_channels(self, omegas, max_elements=2e7, workers=None):
+        """evaluate() of the total and of every channel from one denominator matrix per block of frequencies:
+        dict {'total': (n_omega, 4), channel: (n_omega, 4)}."""
+        om = np.atleast_1d(np.asarray(omegas, float))
+        names = list(self.channels)
+        nq = self.num.shape[0]
+        cols = np.concatenate([self.num] + [np.where(self.channels[k][None, :], self.num, 0) for k in names]).T
+        L, G = self.L, self.G
+        if L.size == 0:
+            res = np.zeros((len(om), cols.shape[1]), complex)
+        else:
+            def block(w):
+                return (1.0 / (1j * L[None, :] - 1j * w[:, None] + G[None, :])) @ cols
+            res = self.pref * _omega_blocks(block, om, L.size, cols.shape[1], max_elements, workers)
+        out = {"total": res[:, :nq]}
+        for c, k in enumerate(names, 1):
+            out[k] = res[:, c * nq:(c + 1) * nq]
+        return out
 
     def window(self, lo, hi):
         """Average of Re sigma (components xx, xy, yx, yy) over the frequency window [lo, hi) in the limit of zero
@@ -285,9 +303,10 @@ def linear_ac(g, omegas, T, tau, observable="charge", drive="electric", gamma=No
     """
     om = np.atleast_1d(np.asarray(omegas, float))
     P = poles(g, T, tau, observable, drive, gamma, vacuum)
-    out = dict(omega=om, sigma=_tensor(P.evaluate(om)))
-    for name, m in P.channels.items():
-        out[name] = _tensor(P.evaluate(om, m))
+    ev = P.evaluate_channels(om)
+    out = dict(omega=om, sigma=_tensor(ev["total"]))
+    for name in P.channels:
+        out[name] = _tensor(ev[name])
     out["hall"] = 0.5 * (out["sigma"][:, 0, 1] - out["sigma"][:, 1, 0])
     out["drude_weight"] = _tensor(P.pref * np.real(np.sum(P.num[:, P.channels["drude"]], axis=1)))
     out["weights"] = {name: _tensor(P.weight(m)) for name, m in P.channels.items()}
@@ -367,16 +386,35 @@ def _qp_vertex(g, vertex):
     return g.to_qp(np.einsum("ij,...jk->...ik", g.eta, vertex_matrix(g, vertex)))
 
 
+_MIN_PARALLEL = 4e6          # (frequencies x poles) below which a pole sum stays in this process
+
+
+def _omega_blocks(block, om, n_poles, n_cols, max_elements=2e7, workers=None):
+    """Stack block(om[i:i + step]) over frequency blocks (rows), the blocks on parallel.pmap.  The blocks do not
+    depend on the number of workers (at most 32 frequencies, at most max_elements denominators each), so the result is
+    the same for any workers; small sums (frequencies x poles < _MIN_PARALLEL) stay serial."""
+    step = max(1, min(int(max_elements // max(n_poles, 1)), 32))
+    starts = list(range(0, len(om), step))
+    nw = 1 if len(om) * n_poles < _MIN_PARALLEL else workers
+    parts = parallel.pmap(lambda i: block(om[i:i + step]), starts, workers=nw)
+    return np.concatenate(parts, axis=0) if parts else np.zeros((0, n_cols), complex)
+
+
+def _pole_sums(L, X, om, gamma, pref, workers=None):
+    """pref sum_e X[e, c] / (L[e] - omega - i gamma) for every column c of X (n_poles, n_cols): (n_omega, n_cols).
+    One denominator matrix per block of frequencies serves all the columns (all channels, all bubbles)."""
+    X = np.asarray(X).reshape(len(L), -1)
+    if L.size == 0:
+        return np.zeros((len(om), X.shape[1]), complex)
+
+    def block(w):
+        return (1.0 / (L[None, :] - w[:, None] - 1j * gamma)) @ X
+    return pref * _omega_blocks(block, om, L.size, X.shape[1], workers=workers)
+
+
 def _pole_sum(L, X, om, gamma, pref):
     """pref sum_e X[e] / (L[e] - omega - i gamma), in chunks of omega."""
-    res = np.zeros(len(om), complex)
-    if L.size == 0:
-        return res
-    step = max(1, int(2e7 // L.size))
-    for i in range(0, len(om), step):
-        w = om[i:i + step]
-        res[i:i + step] = (1.0 / (L[None, :] - w[:, None] - 1j * gamma)) @ X
-    return pref * res
+    return _pole_sums(L, np.asarray(X)[:, None], om, gamma, pref)[:, 0]
 
 
 def susceptibility(g, omegas, T, A, B=None, gamma=0.02, vacuum=None, interaction=None):
@@ -415,16 +453,14 @@ def susceptibility(g, omegas, T, A, B=None, gamma=0.02, vacuum=None, interaction
     Lf, Xf = Lf[keep], Xf[keep]
     masks = {k: m.reshape(-1)[keep] for k, m in ch.items()}
 
-    def chi(mask=None):
-        Lm, Xm = (Lf, Xf) if mask is None else (Lf[mask], Xf[mask])
-        return _pole_sum(Lm, Xm, om, gamma, pref)
-
-    out = dict(omega=om, chi=chi())
+    # the total and every channel from one denominator matrix (columns: X, X on each channel's poles)
+    cols = _pole_sums(Lf, np.stack([Xf] + [np.where(m, Xf, 0) for m in masks.values()], axis=1), om, gamma, pref)
+    out = dict(omega=om, chi=cols[:, 0])
     pos = Lf > 0
     out["weight"] = {"total": pref * float(np.real(np.sum(Xf[pos])))}
     out["moment1"] = {"total": pref * float(np.real(np.sum(Xf[pos] * Lf[pos])))}
-    for k, m in masks.items():
-        out[k] = chi(m)
+    for c, (k, m) in enumerate(masks.items(), 1):
+        out[k] = cols[:, c]
         out["weight"][k] = pref * float(np.real(np.sum(Xf[pos & m])))
         out["moment1"][k] = pref * float(np.real(np.sum((Xf * Lf)[pos & m])))
     if interaction is not None:
@@ -454,10 +490,8 @@ def _ladder(g, om, MA, MB, df, gamma, pref, interaction):
     dff = df.reshape(-1)[sel]
     flat = [O.reshape(-1)[sel] for O in ops]                                 # O~_qp at the kept [q, p]
     flatT = [np.swapaxes(O, -1, -2).reshape(-1)[sel] for O in ops]           # O~_pq
-    X = np.zeros((len(om), n, n), complex)
-    for i in range(n):
-        for j in range(n):
-            X[:, i, j] = _pole_sum(Lf, flatT[i] * flat[j] * dff, om, gamma, pref)
+    num = np.stack([flatT[i] * flat[j] * dff for i in range(n) for j in range(n)], axis=1)
+    X = _pole_sums(Lf, num, om, gamma, pref).reshape(len(om), n, n)
     G = np.zeros((n, n), complex)
     G[2:, 2:] = Gam
     full = np.linalg.solve(np.eye(n)[None] + X @ G[None], X)

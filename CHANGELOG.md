@@ -2,6 +2,21 @@
 
 ## Unreleased (0.6.0)
 
+* `engines.linalg`: sparse assembly, automatic dense/sparse switch (`QKT_SPARSE_MIN`, default 2000), Jacobi-CG /
+  SuperLU / GMRES solvers with conservation-law blocks, `expm_multiply` time evolution.
+* Sparse (CSR) collision operators: `Lifetimes` (`sparse=None/True/False`; Tamura, electron-phonon rows), three-phonon
+  (chunked assembly, CG solve), `LatticeDrag2D`, `LinearBoltzmann(mode='krylov')`; results equal to the dense path to
+  1e-10. Largest grids on a 24 GB node: three-phonon N 91 -> 121, Lifetimes N 96 -> 128; drag and time-dependent use
+  1/3 of the memory.
+* Parallel enumeration of three-phonon triples and interspecies processes (`workers`; identical to serial; 9.4x on 12
+  cores); `interspecies.coupled_response(solver='auto')` (CG above 2000 modes: N = 80 in 9 s instead of 484 s).
+* Several nodes without MPI: `qkt run input.toml --split N` submits a Slurm array (one part per node, %4 by default)
+  and an assembly job (afterok) that writes the usual outputs; `--resume`, `--dry-run`, `--local`; `[scan]` table for
+  parameter scans; `[parallel]` table for the Slurm resources (`qinetic.scan`).
+* Results cache `results/cache/<hash>/` (input + code fingerprint), atomic writes safe for concurrent array tasks;
+  `qkt cache ls | clear`; `cache.memo` and `scan.row_blocks` for scripts.
+* `benchmarks/perf`: timing suite (one case per heavy engine; 1 core, BLAS x12, 12 workers, 4 nodes) with a markdown
+  report.
 * `ac_response`: two-magnon continuum with final-state interactions (ladder, Tamm-Dancoff; `square_afm_b1g_ladder`:
   B1g peak 2.816 J, Chubukov-Frenkel 2.8185 J); AC thermal Hall with the magnetization correction (`magnetization=True`,
   exact at omega -> 0, Matsumoto-Murakami); second order at finite omega for electric, Zeeman and thermal drives with
@@ -22,6 +37,49 @@
   pumping, ISHE + IOHE detection with FM shunting, sign-reversal window, field sweeps with AMR rectification and the
   angular separation of Keller et al. (2025), first-principles Hall tables (`load_hall_table`). `spin_pumping`:
   `driven_film_response`, Lorentzian lineshape fits, `amr_rectification`, `angular_decomposition`. Tutorial 51.
+* `qinetic.parallel`: workers()/pmap/blas_threads/split (fork process pool, single-threaded BLAS in workers, results
+  equal to the serial loop; QKT_WORKERS, else SLURM_CPUS_PER_TASK, else serial). Parallel and vectorized kernels:
+  extrinsic_nonlinear (Born superoperator/J_q/J_E rows, Cauchy points; batched products instead of strided einsums:
+  Dirac side-jump test 279 s -> 92 s on 1 core, 22 s on 12), ac_response (one denominator per frequency block for all
+  channels and ladder bubbles), bethe_salpeter.triangle_cumulative (each triangle at its own levels only: tutorial 50
+  extended 793 s -> 42 s), FiniteMomentumExcitons.berry_curvatures, four-magnon rates/rows, photogalvanic and torque
+  k chunks, ImpurityChannel.pair_rates_rows (parallel CSR operator).
+* Four-magnon Born rate of collinear AFMs at low T: on-shell quadrature (`engines.afm_born_shell.ShellRate`,
+  `polar_q_grid` / `spherical_q_grid`). The square and simple-cubic Néel AFM agree with the O(3) sigma-model closed
+  forms f_2 and f_3 within 0.2% and 0.5% at T = 0.05 J; the triangle/tetrahedron method was off by up to a factor of 2
+  near collinear kinematics. Sigma-model scaling corrected to T^{2d-1}/(c^{2d-4} rho_s^2). 1-3 / 3-1 processes with
+  multi-component shells (star-shape test, warning on failure); `AntiferromagnetQuartic.relaxation_rate(method="shell")`.
+  Closed-form f_3 equals Harris, Kumar, Halperin & Hohenberg (1971) regime B (× 2, occupation vs amplitude rate) to 3e-4:
+  absolute prefactor checked. Tutorial 47.
+* Nonlinear Boltzmann dynamics of AFM magnons (`time_dependent.afm_four_magnon_processes`: 2-2 conserve N_α and N_β,
+  1-3 only S^z) and of phonons (`three_phonon_processes`: normal processes conserve crystal momentum); `gibbs_fit` /
+  `gibbs_occupation` (two chemical potentials, μ of S^z, drifting Planck) and `linearized_operator` (equals
+  `process_matrix` / `ThreePhononTriples.matrix` to 1e-15). Tutorial 52 `check_nonlinear.py`.
+* `engines.extrinsic_electric`: dissipative J_E = (J_E^R − J_E^A)/2 restores the M_xT selection rule of a tilted cone;
+  J_E2[N0]; intrinsic second order (Atencia et al. Eq. 6 within 0.4%); Berry curvature dipole (Du et al. Eq. 3 within
+  0.3%). Tutorial 47 `check_efield_second_order.py`.
+* `flexural_two_phonon.castro_eq5_rate`: Castro et al. Eq. (5) evaluated numerically equals our single-absorption
+  process to 1e-4; the remaining factor comes from double absorption/emission and the leading logarithm.
+* Matrix-free collision operator (`engines.matrix_free`): `Lifetimes(matrix_free=...)` and
+  `thermal_conductivity(matrix_free=True)` apply C·x block by block (factorized pair rates, recomputed kernel, pmap);
+  automatic above `QKT_MATRIX_FREE_GB` (6 GB). Equal to the sparse path to ≤ 1e-15; an N = 192 AFM grid (73728 states,
+  4e9 pairs) runs in 0.4 GB.
+* `engines.demagnetization`: M3TM (spin-S ladder, Beens et al. 2019) and 3TM in SI units with literature parameters for
+  Ni, Co, Fe, Gd; Koopmans type I/II classification. Tutorial 52 `check_3tm_materials.py`.
+* Faster `torus_profile` (8× with 12 workers), transmission (stacked decimation, 28×), mean field, viscosity Galerkin
+  build, parallel self-trapping bisection; results unchanged.
+* `engines.orbital_torque`: orbital torque of p×spin ferromagnets through λL·S. First-order closed form (spin
+  polarization of the orbital Edelstein accumulation), j = 1/2 doublet = spin Rashba FM (α' = 2α/3, Δ' = −Δ/3),
+  Landé conversion limits with the sign of ⟨L·S⟩, bilayer σ_SH + C_FM σ_OH (Lee et al. 2021) with the sign-change
+  threshold. Tutorial 51 §4.
+  d shell (`orbital_operators(2)`, cubic crystal field, `l=` in all models) with Landé limits −1/6 and +1/4 and a
+  Fe/Co/Ni-like trend; first-order (in λ) closed form of the damping-like part, `first_order_intrinsic`.
+* `experiments.magnon_torque`: magnon spin-transfer torque through an insulating spacer. Closed-form transmission
+  (checked against `accumulation.solve_stack`), FM/AFM polarization filters, Slonczewski torque, switching criteria
+  (Sun/Liu in-plane, Lee et al. perpendicular) with an LLG-Slonczewski macrospin, linear and saddle-node thresholds.
+  Field-like torque (β = −Im g/Re g) in the macrospin and the thresholds, exact in-plane closed form
+  `inplane_threshold`; NiO thickness model (`neel_temperature_film`, `order_parameter`, `film_spacer`,
+  `tunneling_efficiency`, `thickness_series`). Tutorial 51 §5.
 * `engines.flexural_two_phonon`: two-flexural-phonon (Mariani-von Oppen) resistivity and Herring drag of Dirac electrons.
 * `electron_phonon`: `OpticalDeformationPotential`, `EinsteinPhonons`, `MagnonBranch`, `ContactCoupling`; static
   screening (Thomas-Fermi, 2D Lindhard, graphene RPA) for deformation-potential couplings; Kaasbjerg rate closed forms

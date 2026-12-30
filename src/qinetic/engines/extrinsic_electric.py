@@ -1,0 +1,328 @@
+"""
+Second-order response to a uniform electric field with the Born collision integral: the dissipative field-corrected
+collision integral J_E, the second-order equilibrium term J_E2[N0], the disorder-free intrinsic second-order current
+and the semiclassical Berry-curvature-dipole reference.  Built on engines.extrinsic_nonlinear (BornCollisions,
+ExtrinsicNonlinear, Bands), which it does not change.
+
+FIELD-CORRECTED COLLISION INTEGRAL (R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), Eqs. (2), (3))
+-----------------------------------------------------------------------------------------------------------------
+With a uniform force F (potential Phi = -F.r) the fluctuating part g of the density matrix obeys
+dg/dt = -i [K + Phi, g] - i [W, X]; order by order in Phi (pair representation (k, k'), [Phi, g] = -i F.(d_k + d_k') g):
+    g0 = -i I[W, X],        g1 = -I(F.d g0),        g2 = -I(F.d g1),        J_E^(n)[X] = -i < [W, g_n] >,
+with the propagator I(x) = int_0^inf dt e^{-i x t} = pi delta(x) - i P(1/x) (x = L_n(k) - L_m(k')).  Products of two
+propagators of the same pair, I(x) d_x I(x), are boundary values from one side (retarded) and are well defined; a
+mixture of the two sides, e.g. a delta-only outer factor (pi delta = (I + I*)/2) times a retarded inner one, contains
+the pinched product I* d I ~ 1/sigma^2 (sigma: width of the energy delta) and has the wrong behaviour under time
+reversal.  The time-reversal (antiunitary) map of the kinetic equation replaces I by I* (advanced).  The kinetic
+equation (i[K,.] - z J) rho = S keeps its form with z -> -z when J is invariant and J_E changes sign under this map
+(J_E carries one more field vertex), and J_E2 is again invariant.  Hence the dissipative parts
+    J_0  = Re-part (pi delta, as in engines.extrinsic_nonlinear),
+    J_E  = (J_E^R - J_E^A) / 2,           J_E2 = (J_E2^R + J_E2^A) / 2,
+where R / A use I / I* in every propagator.  The remaining parts, (J_E^R + J_E^A)/2 and (J_E2^R - J_E2^A)/2, are the
+field corrections of the real (principal-value) self-energy, a band renormalization, left out together with the
+principal part of J_0 (N. A. Sinitsyn et al., PRB 75, 045315 (2007); D. Culcer, A. Sekine and A. H. MacDonald, PRB 96,
+035106 (2017)).  On the equilibrium the inner energy-conserving part vanishes (f(L) = f(L') on shell), the inner
+propagator is the static response, and J_E[N0] = (J_E^R - J_E^A)/2 reduces (for sigma -> 0; with the Gaussian delta
+f(L) - f(L') is O(sigma f')) to BornCollisions.field_correction_equilibrium (delta outer, static inner): the anomalous
+distribution of the side-jump theory, which run_electric2 keeps for J_E[N0].  On a non-equilibrium X (the first-order density matrix rho1) both orderings, delta(outer) x
+P(inner) and P(outer) x delta(inner), enter, and the delta x delta product drops out.
+Consequence (tests, tutorial 47): with the dissipative J_E the second-order currents of a single tilted massive Dirac
+cone obey the M_x T selection rule exactly: the components with an even number of y indices (chi_xxx, chi_xyy,
+chi_yxy) contain only even powers of tau, those with an odd number (chi_yxx, chi_xxy, chi_yyy) only odd powers.
+The odd components (tau^1) are the nonlinear Hall effect of one cone (Berry curvature dipole, side jump, skew
+scattering: Z. Z. Du et al., Nat. Commun. 10, 3047 (2019)); they cancel between the two PT partners
+(H(kx, ky) and H(kx, -ky)) of Atencia et al., which leaves only even powers of tau.
+
+INTRINSIC SECOND ORDER (disorder free): S1 = (i Delta)^-1 (-F.D N0)_od, S2 = (i Delta)^-1 (-F.D S1)_od, current of
+S2 (Atencia et al., Eq. (5), first term, and Eq. (6)); a Fermi-sea quantity of the states between the Fermi surface and
+the band top, computed on a large annulus (intrinsic_second_order).
+
+Units: hbar = 1, force F = q E, particle current j_c = sum_ab X[c, a, b] F_a F_b (X symmetric in a, b), per unit area.
+"""
+import numpy as np
+
+from . import extrinsic_nonlinear as EX
+from .. import parallel
+
+DIRS = EX.DIRS
+__all__ = ["DissipativeBorn", "ElectricNonlinear", "intrinsic_second_order", "bcd_second_order",
+           "mirror_split", "DIRS"]
+
+
+class DissipativeBorn(EX.BornCollisions):
+    """BornCollisions with the retarded / advanced field corrections and their dissipative combinations (module
+    text).  Same constructor."""
+
+    _adv = False
+
+    def _I(self, x, principal=None):
+        I = super()._I(x, principal)
+        return np.conj(I) if (self._adv and np.iscomplexobj(I)) else I
+
+    def field_correction_ra(self, Xper, F, dXper=None, advanced=False):
+        """J_E^R[X] (advanced=False) or J_E^A[X]: field_correction with the full propagator (delta and principal
+        part) in both factors, I or I*."""
+        self._adv = bool(advanced)
+        try:
+            return EX.BornCollisions.field_correction(self, Xper, F, dXper, outer_principal=True)
+        finally:
+            self._adv = False
+
+    def field_correction_dissipative(self, Xper, F, dXper=None):
+        """J_E[X] = (J_E^R - J_E^A) / 2 (module text); X (P, d, d) periodic orbital basis, F . D_k X optional."""
+        if dXper is None:
+            dXper = self.b.covariant_dk(Xper, F)
+        R = self.field_correction_ra(Xper, F, dXper, False)
+        A = self.field_correction_ra(Xper, F, dXper, True)
+        return 0.5 * (R - A)
+
+    def field_correction2_equilibrium(self, T, F, fermi_surface=True):
+        """J_E2[N0] = (J_E2^R + J_E2^A) / 2, second order in the force F (module text): g0 the exact static response
+        of the equilibrium (BornCollisions._g0_static, intraband only with fermi_surface=True) at the momenta shifted
+        by s h F (s = -2, 0, 2), g1 = -I(F.d g0) at s = -1, 1, J_E2 = i <[W, I(F.d g1)]>; central differences
+        with step h of the common shift.  Periodic orbital basis, (P, d, d).  Unit metric only."""
+        b = self.b
+        if not b.herm:
+            raise NotImplementedError("field_correction2_equilibrium: electrons (unit metric) only")
+        F = np.asarray(F, float)
+        k = b.k
+        h = self.h / max(1.0, float(np.linalg.norm(F)))
+        ph = b.phase(k)
+        m = b.meas
+        eig = {s: self._eig_pi(k + s * h * F) for s in (-2, -1, 0, 1, 2)}
+        scale = max(1.0, max(float(np.max(np.abs(eig[s][0]))) for s in eig))
+        out = 0.0
+        for i, ch in enumerate(self.channels):
+            Wsh = lambda s: self._W(i, k + s * h * F, k + s * h * F)
+            g0 = {s: self._g0_static(eig[s], Wsh(s), T, fermi_surface, None, scale) for s in (-2, 0, 2)}
+            W0 = Wsh(0)
+            for adv in (False, True):
+                self._adv = adv
+                try:
+                    sg = -1.0 if adv else 1.0                   # static response: g0^A = -g0^R
+                    g1 = {s: -self._Y(eig[s], eig[s], sg * (g0[s + 1] - g0[s - 1]) / (2 * h), principal=True)
+                          for s in (-1, 1)}
+                    Gam = self._Y(eig[0], eig[0], -1j * (g1[1] - g1[-1]) / (2 * h), principal=True)
+                finally:
+                    self._adv = False
+                out = out - 0.5 * ch.nV2 * (EX._pair_loop(m, W0, Gam) - EX._pair_loop(m, Gam, W0))
+        return ph[:, :, None] * out * np.conj(ph)[:, None, :]
+
+
+class ElectricNonlinear(EX.ExtrinsicNonlinear):
+    """ExtrinsicNonlinear with the dissipative field corrections (module text).  Same constructor."""
+
+    def __init__(self, bands, channels, sigma, **kw):
+        super().__init__(bands, channels, sigma, **kw)
+        self.coll.__class__ = DissipativeBorn
+
+    def run_electric2(self, T, variants=("full",), observable="number", sea=False, energy_modes=None, je1=True,
+                      je="dissipative", je2=False, je_on="all", workers=None):
+        """Laurent coefficients (powers of the disorder, m = -2, -1, 0) of the first- and second-order currents in a
+        uniform force F, as ExtrinsicNonlinear.run_electric:
+            (i[K,.] - z J) rho1 = -F.D_k N0 + z J_E[N0],
+            (i[K,.] - z J) rho2 = -F.D_k rho1 + z J_E[rho1] + z J_E2[N0].
+        J: the variant's collision operator ('rta', 'boltzmann', 'coherent', 'full', 'nofeed'; 'full' = 'coherent').
+        je1: J_E[N0] at first order (field_correction_equilibrium); je: J_E[rho1] at second order, 'dissipative'
+        ((R - A)/2, module text), 'delta' (BornCollisions.field_correction: delta outer, full inner; for
+        comparison) or None; je_on: 'all', 'diag' or 'offdiag' (the part of rho1, eigenbasis, J_E acts on);
+        je2: add J_E2[N0] (dissipative, Fermi-surface static response).  sea=False removes the interband part of the
+        first-order drift (the intrinsic Fermi-sea coherence, truncated on an annulus; intrinsic_second_order gives
+        its second-order current).  Returns {variant: dict(first={m: (2, 2)}, second={m: (2, 2, 2)})}."""
+        b = self.b
+        P, d = b.P, b.d
+        jt = b.current_vertices(observable)
+        N0 = b.N0_at(b.k, T)
+        keys = list(DIRS)
+        eye = np.eye(d)[None]
+        src = {}
+        for key in keys:
+            F = DIRS[key]
+            s0 = b.to_qp(-b.covariant_dk(N0, F, b.dN0(T, F)))
+            if not sea:
+                s0 = s0 * eye
+            sE = b.to_qp(self.coll.field_correction_equilibrium(T, F)) if je1 else np.zeros_like(s0)
+            s2 = b.to_qp(self.coll.field_correction2_equilibrium(T, F)) if je2 else None
+            src[key] = (s0.reshape(-1), sE.reshape(-1), s2)
+        UE = self.U if energy_modes == 0 else self.energy_modes(energy_modes)
+        zs = self._zs()
+        M = len(zs)
+
+        def jE(r1, F):
+            if je is None:
+                return None
+            x = r1
+            if je_on == "diag":
+                x = r1 * eye
+            elif je_on == "offdiag":
+                x = r1 * (1 - eye)
+            xp = b.from_qp(x)
+            dx = b.covariant_dk(xp, F)
+            if je == "dissipative":
+                return b.to_qp(self.coll.field_correction_dissipative(xp, F, dx))
+            return b.to_qp(self.coll.field_correction(xp, F, dx))
+
+        out = {}
+        for v in variants:
+            def one_z(z):
+                fac = self._factor(z, v, UE)
+                rows = []
+                for key in keys:
+                    F = DIRS[key]
+                    s0, sE, s2 = src[key]
+                    r1 = self._solve(fac, (s0 + z * sE).reshape(P, d, d))
+                    rhs2 = b.to_qp(-b.covariant_dk(b.from_qp(r1), F))
+                    e = jE(r1, F)
+                    if e is not None:
+                        rhs2 = rhs2 + z * e
+                    if s2 is not None:
+                        rhs2 = rhs2 + z * s2
+                    r2 = self._solve(fac, rhs2)
+                    rows.append((b.current(jt, r1), b.current(jt, r2)))
+                return rows
+
+            acc1 = {mm: np.zeros((3, 2), complex) for mm in (-2, -1, 0)}
+            acc2 = {mm: np.zeros((3, 2), complex) for mm in (-2, -1, 0)}
+            for z, rows in zip(zs, parallel.pmap(one_z, list(zs), workers=self._z_workers(workers))):
+                w = {mm: z ** (-mm) / M for mm in (-2, -1, 0)}
+                for ik, (c1, c2) in enumerate(rows):
+                    for mm in (-2, -1, 0):
+                        acc1[mm][ik] += c1 * w[mm]
+                        acc2[mm][ik] += c2 * w[mm]
+            first = {mm: np.real(acc1[mm][:2].T) for mm in (-2, -1, 0)}
+            second = {}
+            for mm in (-2, -1, 0):
+                cx, cy, cs = (np.real(acc2[mm][i]) for i in range(3))
+                cxy = 0.5 * (cs - cx - cy)
+                second[mm] = np.array([[[cx[c], cxy[c]], [cxy[c], cy[c]]] for c in (0, 1)])
+            out[v] = dict(first=first, second=second)
+        return out
+
+
+    def second_order_parts(self, T, observable="number"):
+        """The tau^0 second-order pieces of R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), from the
+        operators of this theory at the physical disorder (z = 1; each piece has a definite power of the disorder):
+        J = J_0 (Born), G = (i Delta)^-1 on the coherences, J_DD^-1 the bordered inverse on the populations,
+        n_D = -J_DD^-1 (-F.D N0)_D (Drude, tau^1), n_sj = -J_DD^-1 J_E[N0]_D (anomalous distribution, tau^0):
+            'bcd'    G (-F.D n_sj)_O                              (extrinsic Berry curvature dipole, their Eq. (7)),
+            'sj_od'  G J_OD n2, n2 = -J_DD^-1 (-F.D n_sj)_D        (side jump, Eqs. (8), (9)),
+            'sj_je'  -J_DD^-1 J_E[n_sj]_D                         (side jump from J_E, 'identical to Eq. (9)'),
+            'sk'     -J_DD^-1 J_DO (bcd + sj_od)                  (skew scattering, Eq. (10), Fermi-surface S2),
+        and tau^0 pieces not in their list:
+            'je_drude'   G J_E[n_D]_O       (J_E acting on the Drude distribution, its interband part),
+            'sjv_drift'  G (-F.D S_sj)_O, S_sj = G J_OD n_D        (drift of the first-order side-jump coherence),
+            'je_sjv'     -J_DD^-1 J_E[S_sj]_D                     (J_E acting on that coherence),
+            'sk_rest'    -J_DD^-1 J_DO (je_drude + sjv_drift)      (their feed-back into the populations),
+            'oo'         G J_OO G (-F.D n_D)_O                     (coherence damping of the Drude BCD coherence).
+        Returns {piece: X (2, 2, 2)} (j_c = sum X F_a F_b, particle current of `observable`)."""
+        import scipy.linalg as sla
+        b = self.b
+        P, d = b.P, b.d
+        jt = b.current_vertices(observable)
+        Dp, Op = np.flatnonzero(self.isD), np.flatnonzero(self.isO)
+        J = self.J0
+        JDD, JDO, JOD = J[np.ix_(Dp, Dp)], J[np.ix_(Dp, Op)], J[np.ix_(Op, Dp)]
+        G = 1.0 / self.Delta[Op]
+        UD = self.U[Dp]
+        nc = UD.shape[1]
+        Bm = np.zeros((len(Dp) + nc, len(Dp) + nc), complex)
+        Bm[:len(Dp), :len(Dp)] = JDD
+        Bm[:len(Dp), len(Dp):] = UD
+        Bm[len(Dp):, :len(Dp)] = UD.T
+        lu = sla.lu_factor(Bm)
+        jinv = lambda x: sla.lu_solve(lu, np.concatenate([x, np.zeros(nc)]))[:len(Dp)]
+
+        def full(pos, vals):
+            X = np.zeros(self.n, complex)
+            X[pos] = vals
+            return X.reshape(P, d, d)
+
+        drift = lambda Xt, F: b.to_qp(-b.covariant_dk(b.from_qp(Xt), F)).reshape(-1)
+        JE = lambda Xt, F: b.to_qp(self.coll.field_correction_dissipative(b.from_qp(Xt), F)).reshape(-1)
+        N0 = b.N0_at(b.k, T)
+        names = ("bcd", "sj_od", "sj_je", "sk", "je_drude", "sjv_drift", "je_sjv", "sk_rest", "oo")
+        JOO = J[np.ix_(Op, Op)]
+        cur = {p: {} for p in names}
+        for key, F in DIRS.items():
+            s0 = b.to_qp(-b.covariant_dk(N0, F, b.dN0(T, F))).reshape(-1)
+            sE = b.to_qp(self.coll.field_correction_equilibrium(T, F)).reshape(-1)
+            nD, nsj = -jinv(s0[Dp]), -jinv(sE[Dp])
+            dsj = drift(full(Dp, nsj), F)
+            S_bcd = G * dsj[Op]
+            S_sjod = G * (JOD @ (-jinv(dsj[Dp])))
+            S_sj = G * (JOD @ nD)
+            S_jd = G * JE(full(Dp, nD), F)[Op]
+            S_sd = G * drift(full(Op, S_sj), F)[Op]
+            pieces = dict(bcd=(Op, S_bcd), sj_od=(Op, S_sjod),
+                          sj_je=(Dp, -jinv(JE(full(Dp, nsj), F)[Dp])),
+                          sk=(Dp, -jinv(JDO @ (S_bcd + S_sjod))),
+                          je_drude=(Op, S_jd), sjv_drift=(Op, S_sd),
+                          je_sjv=(Dp, -jinv(JE(full(Op, S_sj), F)[Dp])),
+                          sk_rest=(Dp, -jinv(JDO @ (S_jd + S_sd))),
+                          oo=(Op, G * (JOO @ (G * drift(full(Dp, nD), F)[Op]))))
+            for p, (pos, vals) in pieces.items():
+                cur[p][key] = np.real(b.current(jt, full(pos, vals)))
+        out = {}
+        for p in names:
+            cx, cy, cs = cur[p]["x"], cur[p]["y"], cur[p]["s"]
+            cxy = 0.5 * (cs - cx - cy)
+            out[p] = np.array([[[cx[c], cxy[c]], [cxy[c], cy[c]]] for c in (0, 1)])
+        return out
+
+
+def intrinsic_second_order(bands, T, observable="number"):
+    """Disorder-free second-order current (module text): X[c, a, b] with j_c = sum X F_a F_b from
+    S2 = (i Delta)^-1 (-F.D S1)_od, S1 = (i Delta)^-1 (-F.D N0)_od (degenerate pairs dropped).  bands: Bands with
+    a derivative (Bands.deriv, e.g. PolarDerivative on a large annulus around and outside the Fermi surface)."""
+    b = bands
+    d = b.d
+    jt = b.current_vertices(observable)
+    N0 = b.N0_at(b.k, T)
+    dL = b.L[:, :, None] - b.L[:, None, :]
+    od = np.abs(dL) > 1e-9 * max(1.0, float(np.max(np.abs(b.L))))
+    G = np.where(od, 1.0 / np.where(od, 1j * dL, 1.0), 0.0)
+    cur = {}
+    for key in DIRS:
+        F = DIRS[key]
+        S1 = G * b.to_qp(-b.covariant_dk(N0, F, b.dN0(T, F)))
+        S2 = G * b.to_qp(-b.covariant_dk(b.from_qp(S1), F))
+        cur[key] = np.real(b.current(jt, S2))
+    cx, cy, cs = cur["x"], cur["y"], cur["s"]
+    cxy = 0.5 * (cs - cx - cy)
+    return np.array([[[cx[c], cxy[c]], [cxy[c], cy[c]]] for c in (0, 1)])
+
+
+def bcd_second_order(bands, T, tau, band=1):
+    """Semiclassical Berry-curvature-dipole current of one band (I. Sodemann and L. Fu, PRL 115, 216806 (2015)):
+    r' = v - F x Omega z, f1 = -tau F.d_k f0, so j = -sum_k f1 Omega (F_y, -F_x) and X[y, x, x] = -D,
+    X[x, x, y] = X[x, y, x] = D / 2, D = sum_k tau d_x f0 Omega (likewise for the y dipole).  Berry curvature
+    Omega_n = -2 Im sum_m <n|d_x H|m><m|d_y H|n> / (L_n - L_m)^2 (D. Xiao, M.-C. Chang and Q. Niu, RMP 82, 1959
+    (2010)); tau: number or array (P,) for the band.  Returns X (2, 2, 2)."""
+    b = bands
+    L, Tm = b.L, b.T
+    Ti = np.conj(np.swapaxes(Tm, -1, -2))
+    vx, vy = (Ti @ b.V[a] @ Tm for a in (0, 1))
+    n = band
+    dL = L[:, n, None] - L
+    den = np.where(np.abs(dL) > 1e-12, dL, np.inf) ** 2
+    Om = -2 * np.imag(np.sum(vx[:, n, :] * vy[:, :, n] / den, axis=1))
+    f1 = b.stats.occ(L[:, n] + 1e-5, T) - b.stats.occ(L[:, n] - 1e-5, T)
+    fp = f1 / 2e-5                                                 # f0'(L)
+    dfx, dfy = fp * np.real(vx[:, n, n]), fp * np.real(vy[:, n, n])
+    tau = np.broadcast_to(np.asarray(tau, float), (b.P,))
+    Dx = float(np.sum(b.meas * tau * dfx * Om))
+    Dy = float(np.sum(b.meas * tau * dfy * Om))
+    X = np.zeros((2, 2, 2))
+    # j_x = -sum f1 Om F_y, j_y = sum f1 Om F_x with f1 = -tau (F_x d_x f0 + F_y d_y f0)
+    X[1, 0, 0] = -Dx
+    X[1, 0, 1] = X[1, 1, 0] = -0.5 * Dy
+    X[0, 1, 1] = Dy
+    X[0, 0, 1] = X[0, 1, 0] = 0.5 * Dx
+    return X
+
+
+def mirror_split(X):
+    """(even, odd) parts of X (2, 2, 2) by the number of y indices: even = (xxx, xyy, yxy), odd = (yxx, xxy, yyy)
+    (symmetric pairs included)."""
+    ny = np.add.outer(np.add.outer(np.arange(2), np.arange(2)), np.arange(2))
+    return np.where(ny % 2 == 0, X, 0.0), np.where(ny % 2 == 1, X, 0.0)

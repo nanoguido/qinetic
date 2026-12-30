@@ -199,6 +199,37 @@ class ImpurityChannel(Channel):
         G = self.amplitudes(states)
         return TWO_PI * self.nV2 * np.abs(G) ** 2 * states.kernel()
 
+    def amplitudes_rows(self, states, idx):
+        """Rows idx of amplitudes (len(idx), P), without the full matrix."""
+        idx = np.asarray(idx, int)
+        u = self.dressed(states)[0]
+        G = np.conj(u[idx]) @ self.U @ u.T
+        if states.hole is not None:
+            w = self.dressed_hole(states)
+            G = states.amp * (G + np.conj(np.conj(w[idx]) @ self.U @ w.T))
+        return G
+
+    rows_with_diagonal = True               # pair_rates_rows are exact rows (lifetimes.Channel.rates)
+
+    def pair_rates_rows(self, states, idx):
+        """Rows idx of pair_rates (len(idx), P) from states.kernel_rows: the channel's sparse_operator is then built
+        block by block (lifetimes.sparse_rows, on parallel.pmap) without the dense P x P matrices."""
+        return TWO_PI * self.nV2 * np.abs(self.amplitudes_rows(states, idx)) ** 2 * states.kernel_rows(idx)
+
+    def factors(self, states):
+        """Real factors (L, R) of the pair rates, W_ll' = K_ll' sum_q L_lq R_l'q (engines.matrix_free): Gamma_ll' =
+        sum_j a_lj b_l'j with a = u~^* U, b = u~ (Bogoliubov states: c [u~^* U, w~ U^*] and [u~, w~^*]), and |Gamma|^2
+        expanded in r^2 real products (matrix_free.hermitian_factors)."""
+        from .matrix_free import hermitian_factors
+        u = self.dressed(states)[0]
+        a, b = np.conj(u) @ self.U, u
+        if states.hole is not None:
+            w = self.dressed_hole(states)
+            a = states.amp * np.concatenate([a, w @ np.conj(self.U)], axis=1)
+            b = np.concatenate([b, np.conj(w)], axis=1)
+        L, R = hermitian_factors(a, b)
+        return TWO_PI * self.nV2 * L, R
+
 
 def continuum_white_noise(gamma, d, V1=0.0, density=None, name="white noise"):
     """Gaussian white noise <V(r)V(r')> = gamma delta(r - r') coupling to every component alike (U = 1), as a channel
@@ -359,7 +390,7 @@ def skew_rates_third(states, channels):
         D = _on_shell_projector(states, u)
         U = ch.U
         Gt = (np.conj(u) @ U @ u.T).T                                   # [l, l'] -> Gamma_{l'l}
-        a = np.einsum("li,ij,ljk,km->lm", np.conj(u), U, D, U)          # u_l^dag U D_l U
+        a = np.einsum("li,ij,ljk,km->lm", np.conj(u), U, D, U, optimize=True)          # u_l^dag U D_l U
         loop = a @ u.T                                                  # [l, l'] = u_l^dag U D_l U u_l'
         out += (TWO_PI ** 2) * ch.nV3 * K * np.imag(Gt * loop)
     return _antisym(out)
@@ -399,10 +430,10 @@ def skew_rates_fourth(states, channels, parts=False):
             pref = (TWO_PI ** 2) * s.nV2 * t.nV2
             Rst, Rts = mixed(i, j), mixed(j, i)
             # (a): u~s_l^dag U_s [R^st_l' U_t D^t_l' U_t u~t_l']
-            y = np.einsum("pij,jk,pkm,mn,pn->pi", Rst, Ut, Dt, Ut, ut)
+            y = np.einsum("pij,jk,pkm,mn,pn->pi", Rst, Ut, Dt, Ut, ut, optimize=True)
             first = x @ y.T
             # (b): [u~t_l^dag U_t D^t_l U_t R^ts_l U_s] u~s_l'
-            z = np.einsum("pi,ij,pjk,km,pmn,nr->pr", np.conj(ut), Ut, Dt, Ut, Rts, Us)
+            z = np.einsum("pi,ij,pjk,km,pmn,nr->pr", np.conj(ut), Ut, Dt, Ut, Rts, Us, optimize=True)
             second = z @ us.T
             ab += pref * K * np.imag(Gt * (first + second))
             # (c): sum_{ijmn} alpha_i conj(alpha_m) T4_ijmn(l) conj(beta_j) beta_n,  beta = U_t u~t_l',
@@ -410,7 +441,7 @@ def skew_rates_fourth(states, channels, parts=False):
             T4 = np.einsum("pi,pj,pmn->pijmn", np.conj(us), ut, Rst) * m[:, None, None, None, None]
             T4 = (K @ T4.reshape(P, -1)).reshape(P, *Rst.shape[1:], *Rst.shape[1:])
             beta = (Ut @ ut.T).T
-            Y = np.einsum("li,lm,lijmn->ljn", alpha, np.conj(alpha), T4).reshape(P, -1)
+            Y = np.einsum("li,lm,lijmn->ljn", alpha, np.conj(alpha), T4, optimize=True).reshape(P, -1)
             BB = np.einsum("pj,pn->pjn", np.conj(beta), beta).reshape(P, -1)
             cc += -pref * K * np.imag(Y @ BB.T)
     tot = _antisym(ab + cc)

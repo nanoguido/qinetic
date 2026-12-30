@@ -45,6 +45,11 @@ def _defaults(model, p):
 
 
 def run_ac(model, cfg, Ts, folder):
+    return write_ac(compute_ac(model, cfg, Ts), model, cfg, Ts, folder)["out"]
+
+
+def compute_ac(model, cfg, Ts):
+    """{"out": the content of ac.json, "rows": the rows of ac.csv}; no files written."""
     p = cfg["ac"]
     omegas = _omegas(p.get("omega"))
     gamma = float(p.get("gamma", 0.02))
@@ -124,11 +129,28 @@ def run_ac(model, cfg, Ts, folder):
                                     row[f"0_{_comp(c, a, b)}"] = float(t0[i][c, a, b])
                         rows.append(row)
                     _log(f"  T = {tstr(T)} {drive}/{o}, order 2: done")
+    return dict(out=out, rows=rows)
+
+
+def merge_ac(parts):
+    """The records of several temperature parts joined in order (lists of ac.json and the rows of ac.csv)."""
+    out = dict(parts[0]["out"], linear=[], second=[])
+    rows = []
+    for p in parts:
+        out["linear"] += p["out"]["linear"]
+        out["second"] += p["out"]["second"]
+        rows += p["rows"]
+    return dict(out=out, rows=rows)
+
+
+def write_ac(res, model, cfg, Ts, folder):
+    out, rows = res["out"], res["rows"]
+    omegas = out["omega"]
     T_.write_csv(rows, os.path.join(folder, "ac.csv"))
     T_.write_json(out, os.path.join(folder, "ac.json"))
     if cfg.get("output", {}).get("plots", True) and len(omegas) > 1 and out["linear"]:
         _log(f"  figure -> {_plot(out, folder)}")
-    return out
+    return res
 
 
 def _plot(out, folder):

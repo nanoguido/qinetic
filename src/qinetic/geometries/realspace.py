@@ -189,7 +189,27 @@ def ribbon_profile(rib, T, tau, Nkx=160, s=None, kind="heat", alpha=0.0, rate=No
     return yrow, rows, I
 
 
-def torus_profile(model, Ny, T, tau, Nkx=120, kind="heat", alpha=0.0, rate=None):
+def _torus_bonds(rib, Ny, a2, Lx):
+    """Bond list of the closed ribbon, in the order of the original loops (cell offsets (n1, n2), rows i2, orbitals):
+    rows a, columns b, the x extent dx of the physical bond and the amplitude t (the closure along a2 shifts x by
+    Ny a2_x).  H(kx) = sum t e^{i kx dx}, accumulated in this order (np.add.at), equals the loop of earlier versions
+    bit for bit."""
+    A, B, DX, TT = [], [], [], []
+    d = rib.d
+    for (n1, n2), tt in rib.t.items():
+        for i2 in range(Ny):
+            j2 = i2 + n2; j2w = j2 % Ny; wrap = (j2 - j2w) // Ny
+            for s_ in range(d):
+                for sp in range(d):
+                    if tt[s_, sp] == 0:
+                        continue
+                    a, b = i2 * d + s_, j2w * d + sp
+                    A.append(a); B.append(b); TT.append(tt[s_, sp])
+                    DX.append(rib.r[b, 0] + wrap * Ny * a2[0] + n1 * Lx - rib.r[a, 0])
+    return np.array(A, int), np.array(B, int), np.array(DX, float), np.array(TT, complex)
+
+
+def torus_profile(model, Ny, T, tau, Nkx=120, kind="heat", alpha=0.0, rate=None, workers=None):
     """
     alpha, rate: energy-dependent relaxation (see flake_steady); constant 1/tau by default.
     Closed ribbon (torus, no edges): periodic along a1 and along Ny a2 (the closure shifts x by Ny a2_x), with the
@@ -198,38 +218,42 @@ def torus_profile(model, Ny, T, tau, Nkx=120, kind="heat", alpha=0.0, rate=None)
     sites i and j; for a linear profile it equals the symmetric ordering used in ribbon_profile, for a curved one not.
     Steady state: relaxation to rho_loc at rate 1/tau, as in the ribbon.  Returns yrow (Ny,), rows (3, Ny) per
     order in g, and q; the second-order current is j = a (d_yT)^2 + b' dT d_y^2T (see analysis.torus_coefficients).
+    The kx points are independent: workers processes (parallel.pmap; None: parallel.workers()), summed in kx order
+    (the same numbers as one process).
     """
+    from .. import parallel
     rib = Ribbon(model, Ny, periodic=True)
     d, M, eta, Lx = rib.d, rib.M, rib.eta, rib.lat.a1[0]
     a2 = np.asarray(rib.lat.a2, float); Ly = Ny * a2[1]; q = 2 * np.pi / Ly
     y = rib.r[:, 1]
     dy = y[None, :] - y[:, None]; dy -= Ly * np.round(dy / Ly)
     smid = np.sin(q * (y[:, None] + 0.5 * dy)) / q                         # s at the midpoint of each pair
-    J = np.zeros((3, M))
     Qv = None if kind == "heat" else np.tile(rib.Q1, Ny)
-    for kx in (np.arange(Nkx) + 0.5) / Nkx * 2 * np.pi / Lx:
+    bA, bB, bDX, bT = _torus_bonds(rib, Ny, a2, Lx)
+
+    def one(kx):
+        ph = np.exp(1j * kx * bDX)
         H = np.zeros((M, M), complex); dH = np.zeros((M, M), complex)
-        for (n1, n2), tt in rib.t.items():
-            for i2 in range(Ny):
-                j2 = i2 + n2; j2w = j2 % Ny; wrap = (j2 - j2w) // Ny
-                for s_ in range(d):
-                    for sp in range(d):
-                        if tt[s_, sp] == 0:
-                            continue
-                        a, b = i2 * d + s_, j2w * d + sp
-                        dx = rib.r[b, 0] + wrap * Ny * a2[0] + n1 * Lx - rib.r[a, 0]     # physical bond, x
-                        ph = np.exp(1j * kx * dx)
-                        H[a, b] += tt[s_, sp] * ph; dH[a, b] += 1j * dx * tt[s_, sp] * ph
+        np.add.at(H, (bA, bB), bT * ph)
+        np.add.at(dH, (bA, bB), 1j * bDX * bT * ph)
         L, Tm, Ti = colpa(H, eta)
         w0, X1, X2 = occupations(L, T)
         site = lambda w: Tm @ (w[:, None] * Ti)                            # diag(w) in the site basis
-        F = [np.diag(w0).astype(complex), Ti @ (smid * site(X1)) @ Tm, 0.5 * (Ti @ (smid ** 2 * site(X2)) @ Tm)]
+        F1, F2 = Ti @ (smid * site(X1)) @ Tm, 0.5 * (Ti @ (smid ** 2 * site(X2)) @ Tm)
         den = _pair_den(L, tau, alpha, rate)
         K = eta[:, None] * H; dK = eta[:, None] * dH
         J0 = 0.5 * (K @ dK + dK @ K) if Qv is None else 0.5 * (Qv[:, None] * dK + dK * Qv[None, :])
-        for n in range(3):
-            Ns = Tm @ (F[n] / den) @ Ti
-            J[n] += np.real(np.einsum("ij,ji->i", J0, Ns))
+        J0T = J0 @ Tm                                                      # diag(J0 Tm X Ti) = rows of J0T . (X Ti)
+        out = np.empty((3, M))
+        out[0] = np.real(np.einsum("ij,ji->i", J0T, (w0 / np.diagonal(den))[:, None] * Ti))
+        for n, Fn in ((1, F1), (2, F2)):
+            out[n] = np.real(np.einsum("ij,ji->i", J0T, (Fn / den) @ Ti))
+        return out
+    kxs = (np.arange(Nkx) + 0.5) / Nkx * 2 * np.pi / Lx
+    parts = parallel.pmap(one, list(kxs), workers=workers)
+    J = np.zeros((3, M))
+    for part in parts:                                                     # kx order: deterministic sum
+        J += part
     J *= rib.nambu / (Nkx * Lx * a2[1])
     rows = J.reshape(3, Ny, d).sum(-1)
     yrow = y.reshape(Ny, d).mean(-1)

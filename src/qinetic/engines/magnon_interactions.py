@@ -93,7 +93,7 @@ diagonalized by the paraunitary T(k) of Colpa [Physica A 93, 327 (1978)]: Psi = 
    with the Mandelstam variables of the (w/c, k) four-vectors and v_c the volume of the magnetic cell (Weinberg's
    pi-pi amplitude A = (s delta_ab delta_cd + t delta_ac delta_bd + u delta_ad delta_bc)/F^2, F^2 = rho_s/c, for the
    circular magnons alpha, beta).  The Born rate then takes the scaling form
-        1/tau_k = T^{d+1} / (c^{d-1} rho_s^2) f_d(ck/T)      (d = 2: T^3/rho_s^2; d = 3: T^5/(c^2 rho_s^2)),
+        1/tau_k = T^{2d-1} / (c^{2d-4} rho_s^2) f_d(ck/T)    (d = 2: T^3/rho_s^2; d = 3: T^5/(c^2 rho_s^2)),
    f_d the Lorentz-invariant two-body integral written out in tests/test_afm_quartic.py (sigma_model_rate).  Three
    dimensions: AntiferromagnetQuartic.cubic (simple cubic Neel AFM), 3D rate with the linear tetrahedron method.
    -> AntiferromagnetQuartic, AFMHFResult.
@@ -696,34 +696,21 @@ _PROCESSES = {"2-2": (1, -1, (False, True, True), pi),
               "1-3": (-1, -1, (True, True, True), pi / 3),
               "3-1": (1, 1, (False, False, True), pi)}
 
-_POOL = {}                                   # context of the worker processes (fork)
+def _run_pool(name, ctx, func, jobs, workers):
+    """func(job) for every job with the context ctx, on parallel.pmap (kept for callers of the old private helper)."""
+    from .. import parallel
+    return parallel.pmap(lambda j: func(j, ctx), jobs, workers=workers)
 
 
-def _pool_rate(job):
-    m, T, kw = _POOL["rate"]
+def _pool_rate(job, ctx):
+    m, T, kw = ctx
     k, band = job
     return m.relaxation_rate(k, band, T, **kw)
 
 
-def _pool_rows(ls):
-    m, args = _POOL["rows"]
+def _pool_rows(ls, ctx):
+    m, args = ctx
     return ls, m._rows(ls, *args)
-
-
-def _run_pool(name, ctx, func, jobs, workers):
-    if workers is None or workers <= 1 or len(jobs) < 2:
-        _POOL[name] = ctx
-        try:
-            return [func(j) for j in jobs]
-        finally:
-            _POOL.pop(name, None)
-    import multiprocessing as mp
-    _POOL[name] = ctx
-    try:
-        with mp.get_context("fork").Pool(int(workers)) as pool:
-            return pool.map(func, jobs, chunksize=1)
-    finally:
-        _POOL.pop(name, None)
 
 
 class AntiferromagnetQuartic:
@@ -1019,7 +1006,8 @@ class AntiferromagnetQuartic:
 
     # ---------------------------------------------------------------- Born relaxation rate
     def relaxation_rate(self, k, band, T, processes=("2-2", "1-3", "3-1"), q_patch=None, kp_patch=None, n_q=24,
-                        n_kp=64, chunk=8, goldstone_cut=1e-6, by_process=False, scale=1.0, bracket="detailed"):
+                        n_kp=64, chunk=8, goldstone_cut=1e-6, by_process=False, scale=1.0, bracket="detailed",
+                        method="triangle", qgrid=None, workers=None):
         """Born relaxation rate 1/tau of the occupation of mode (band, k) (module text): midpoint rule over k2 in
         q_patch, linear triangle method for the energy delta over k3 in kp_patch (default: the whole reciprocal cell,
         n_q and n_kp cells per side; for low temperatures give patches around the thermal magnons).  The vertex is
@@ -1028,7 +1016,17 @@ class AntiferromagnetQuartic:
         bracket: the statistical factor at the mesh points, 'detailed' (default) prod_in n prod_out (1 + n)
         (1 - e^{-E1/T}), or 'difference' (the forms of the module text); equal on shell, but only the first is
         positive off shell, which the linear interpolation of the triangle method needs near Goldstone modes
-        (n ~ T/E)."""
+        (n ~ T/E).
+        method: 'triangle' (default, above) or 'shell' (on-shell quadrature of afm_born_shell via shell_rate, exact
+        near collinear kinematics; qgrid: its outer grid, default polar/spherical about the thermal magnons; workers:
+        parallel.pmap processes; patches, n_q, n_kp, chunk, bracket do not apply)."""
+        if method == "shell":
+            r = self.shell_rate(k, band, T, qgrid=qgrid, workers=workers, processes=tuple(processes),
+                                by_process=True)
+            r = {p: scale * v for p, v in r.items()}
+            return r if by_process else float(sum(r.values()))
+        if method != "triangle":
+            raise ValueError("relaxation_rate: method 'triangle' or 'shell'")
         if self.dim == 3:
             return self._relaxation_rate_3d(k, band, T, processes, q_patch, kp_patch, n_q, n_kp, chunk, goldstone_cut,
                                             by_process, scale, bracket)
@@ -1088,6 +1086,26 @@ class AntiferromagnetQuartic:
                     tot += float(np.sum(delta_integral(f, g, cell))) * wq
             res[proc] = scale * pref * tot / self.bz_area ** 2
         return res if by_process else float(sum(res.values()))
+
+    def shell_rate(self, k, band, T, qgrid=None, workers=None, n_theta=None, n_psi=16, processes=("2-2",),
+                   by_process=False, **grid):
+        """Born 2-2 relaxation rate of mode (band, k) with the on-shell quadrature of engines.afm_born_shell (the k3
+        energy shell integrated exactly, the vertex evaluated on it; converges at low T where the triangle /
+        tetrahedron method of relaxation_rate does not, near collinear kinematics).  qgrid: afm_born_shell.QGrid
+        (default: polar_q_grid / spherical_q_grid aligned with k, with the velocity c of the lowest band estimated
+        from the energy at |k| or 1e-3 along k; options **grid passed on; afm_born_shell.bz_q_grid for the whole
+        zone).  processes: '2-2', '1-3', '3-1' (the 1-3 / 3-1 shells of gapped magnets about the minimum of
+        E_a(w) + E_b(P - w)).  Same rate as relaxation_rate(..., processes) when both converge."""
+        from . import afm_born_shell as AB
+        k = np.asarray(k, float)
+        if qgrid is None:
+            kn = float(np.linalg.norm(k))
+            d = k / kn if kn > 0 else np.eye(self.dim)[0]
+            h = max(kn, 1e-3)
+            c = float(np.min(self.energies(h * d))) / h
+            qgrid = (AB.polar_q_grid if self.dim == 2 else AB.spherical_q_grid)(k, T, c, **grid)
+        sr = AB.ShellRate(self, n_theta=n_theta or (64 if self.dim == 2 else 16), n_psi=n_psi)
+        return sr.rate(k, band, T, qgrid, workers=workers, processes=processes, by_process=by_process)
 
     def _relaxation_rate_3d(self, k, band, T, processes, q_patch, kp_patch, n_q, n_kp, chunk, goldstone_cut,
                             by_process, scale, bracket):
@@ -1154,7 +1172,8 @@ class AntiferromagnetQuartic:
         return res if by_process else float(sum(res.values()))
 
     def rates(self, ks, bands, T, workers=None, **kw):
-        """relaxation_rate of many modes (ks (P, 2), bands (P,)), in parallel over `workers` processes (fork)."""
+        """relaxation_rate of many modes (ks (P, 2), bands (P,)), in parallel over `workers` processes
+        (qinetic.parallel.pmap; None: QKT_WORKERS / SLURM_CPUS_PER_TASK, else serial)."""
         jobs = [(np.asarray(k, float), int(b)) for k, b in zip(ks, bands)]
         return np.array(_run_pool("rate", (self, T, kw), _pool_rate, jobs, workers))
 

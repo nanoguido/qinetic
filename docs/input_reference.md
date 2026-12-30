@@ -559,6 +559,31 @@ Where results go.
 | `folder` | str |  |  | output folder (default results/<input name>) |
 | `plots` | bool | `true` |  | write figures |
 
+## `[scan]`
+
+Parameter scan (qinetic/scan.py): every value is a full run, stored in the results cache and written to scan/<NNN>_<parameter>=<value>/ with scan.json and scan_<table>.csv; with `qkt run --split N` the points run as a Slurm array on N nodes.
+
+| key | type | default | unit | meaning |
+|---|---|---|---|---|
+| `parameter` | str |  |  | dotted path into the input, e.g. "field.Bz" or "interaction.1.D" (list indices allowed); "temperature": one unit per temperature (the default of --split) |
+| `values` | any |  |  | a list (values may carry units, "2 T") or {start, stop, num} |
+
+## `[parallel]`
+
+Execution on several nodes (qkt run --split; command line flags win). Does not change any number.
+
+| key | type | default | unit | meaning |
+|---|---|---|---|---|
+| `split` | int | `1` |  | parts of the run: Slurm array tasks, one node each |
+| `max_nodes` | int | `4` |  | array tasks running at the same time (%M of --array) |
+| `partition` | str |  |  | Slurm partition (default: the cluster's) |
+| `time` | str | `"04:00:00"` |  | Slurm time limit of every task |
+| `mem` | str | `"20G"` |  | Slurm memory of every task |
+| `cpus_per_task` | int | `12` |  | cores of every task |
+| `workers` | int |  |  | worker processes per task (QKT_WORKERS; default: cpus_per_task) |
+| `blas_threads` | int | `1` |  | BLAS threads of every worker |
+| `cache_dir` | str |  |  | results cache (default results/cache, or $QKT_CACHE_DIR) |
+
 ## Virtual experiments (`[[experiment]]` by `type`)
 
 Common keys: `type`, `N` (k grid). The plain numbers are in the unit named in the key (`tau_ps` in ps, `width_um` in micrometres, `T` in kelvin); any of them may be written with a unit instead (`width_um = "0.03 mm"`). `tau = "200 fs"` is accepted by every type that has a relaxation time.

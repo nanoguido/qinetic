@@ -203,6 +203,24 @@ Second order (tilted cone): mirror and PT selection rules hold with J_0; the τ�
 unit tilt at E_F = 0.7 (Atencia: −0.022). J_E acting on the first-order density matrix is not yet consistent (it
 breaks PT), so the full second-order electric result is still open.
 
+## Second-order electric response of a tilted Dirac cone (`check_efield_second_order.py`)
+
+Dissipative field-corrected collision integral J_E = (J_E^R − J_E^A)/2 (the δ-outer form mixes retarded and advanced
+factors and breaks the M_xT rule of one cone). One cone has a τ¹ nonlinear Hall part, which cancels between PT partners.
+
+![second-order electric response](../../docs/images/tutorial_47_efield_second_order.png)
+
+| quantity (E_F = 0.45, 0.7, 1.0) | Qinetic | reference |
+|---|---|---|
+| M_xT rule, dissipative J_E | violation < 1e-4 | exact |
+| τ¹ X_yxx, dipole with τ_tr | −7.249, −4.416, −2.063 | −7.270, −4.418, −2.064 (Du et al. 2019, Eq. 3) |
+| intrinsic χ_yxy | −0.02418, −0.006231, −0.001652 | −0.02427, −0.006240, −0.001653 (Atencia et al. 2023, Eq. 6) |
+
+Not matching: the extrinsic τ⁰ χ_yxy (Atencia et al. Eqs. 7, 9, 10). The exact Born rates of a tilted cone are
+anisotropic at O(tilt), while the closed forms use a constant τ.
+
+    python tutorials/47_microscopic_lifetimes/check_efield_second_order.py     # ~13 min, 12 cores
+
 ## Drag couplings: two flexural phonons, optical phonons, screening, magnons (`check_drag_couplings.py`)
 
 Two-flexural-phonon scattering of Dirac electrons (Mariani and von Oppen 2008; `engines.flexural_two_phonon`), the
@@ -220,8 +238,11 @@ deformation potential (Thomas–Fermi, 2D Lindhard, graphene RPA) and magnon dra
 | screened Herring drag slope; ratio to (20π²/7)(T/cq_TF)² | 4.99; 0.997 | T⁵ (Bhargavi, Kubakaddi & Ford) |
 | magnon drag Fe(10 K), Co(100 K) | 0.50, 2.27 µV/K | Watzman et al. 2016, Fig. 3 |
 
-Not matching: the two-ZA mobility coefficient γ = 1/(μT²) depends on the infrared cutoff and on n; it is 0.8–40×
-the estimate of Castro et al., and the high-T prefactor is 8× theirs, with ln(2k_F/q_c) instead of ln(T/ω_c).
+Castro et al. Eq. (5), evaluated numerically, equals our absorb-one/emit-one process to 1e-4; the double absorption
+and emission processes (Mariani–von Oppen Eq. (26)) double it at T ≫ T_BG. The leading logarithm of Eq. (5) is
+D²T² ln(2k_F/q_c)/(16π κ² v_F k_F), with no ln T; their Eq. (7) has half of it and ln(T/ω_c), and the two differences
+partly compensate (Eq. (5)/Eq. (7) = 0.86–1.15 at n = 1e12). The mobility coefficient γ = 1/(μT²) still depends on q_c
+and n.
 
     python tutorials/47_microscopic_lifetimes/check_drag_couplings.py     # ~45 s
 
@@ -320,9 +341,19 @@ then assembles the checks and the figure.
 ### Sigma-model limit (`check_afm_sigma_model.py`)
 
 At T ≪ J the on-shell vertex is the O(3) sigma-model amplitude (tests), and the Born rate is
-Γ = T^{d+1}/(c^{d−1}ρ_s²) f_d(ck/T), with f_d a closed-form integral computed here. In 3D at small x,
-f_3 = x²[0.0172 ln(1/x) + 0.0095]: the Born-regime counterpart of Harris et al. (1971). The square lattice gives f_2
-within 2% at ck/T = 0.1 and 0.8; at 0.2–0.4 the quadrature of the collinear region is not converged yet (open), and
-the 3D lattice rate converges slowly (0.75, 0.89 of f_3 for n_kp = 28, 40).
+Γ = T^{2d−1}/(c^{2d−4}ρ_s²) f_d(ck/T) (d = 2: T³/ρ_s²; d = 3: T⁵/(c²ρ_s²)), with f_d a closed-form integral computed
+here. In 3D at small x, f_3 → x²[ln(1/x)/(18π) + 0.00743], which is exactly regime B of Harris, Kumar, Halperin &
+Hohenberg (1971, Eq. 3.50, τ³ ≪ ε_k ≪ τ) in our units (c = ω_E/2, ρ_s = ω_E S/4, τ/k = T/ck; their Γ is the amplitude
+rate, ours the occupation rate 2Γ): the closed form reaches it to 3·10⁻⁴ at ck/T = 0.003 and 10⁻³ at 0.01. Their regime
+A (ε_k ≪ τ³, a = 16π²/9, a′ ≈ 16.1) has the logarithm cut off by the bcc band curvature and is not checked. The
+lattice rate is integrated on the energy shell itself (`engines.afm_born_shell`, polar/spherical q grids aligned with k
+and refined towards collinear kinematics). At T = 0.05 J the square lattice gives 1.001–1.002 of f_2 and the simple cubic
+lattice 1.003–1.005 of f_3 for ck/T = 0.1–0.8; at T = 0.1–0.15 J the lattice corrections grow as (T/J)² (up to 2%).
+The earlier triangle/tetrahedron integration interpolated |M|² off shell and was off by up to 2× near collinear
+kinematics. About 15 minutes on 12 cores.
+
+1-3 / 3-1 on the shell: empty for the nearest-neighbour square AFM at any gap; on the honeycomb AFM with DMI the shell
+is within −1 … +10 % of the triangle method for a zone-boundary magnon (use `method="triangle"` there). The rate grows
+as the gap closes, because a zone-boundary magnon decays more easily into soft magnons.
 
 ![sigma model](../../docs/images/tutorial_47_afm_sigma_model.png)

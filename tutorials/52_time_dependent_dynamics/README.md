@@ -89,6 +89,22 @@ magnons cool to the lattice temperature at fixed number, and μ grows. (e) Gilbe
 μ(t) decays at Γ_μ (gray). (f) Second-order currents in a pulse. The shift current flows only during the pulse (it also oscillates at 2ω). The
 injection current builds up and stays (it has no relaxation here).
 
+**Nonlinear thermalization** (`check_nonlinear.py`, about 1.5 minutes on 12 cores). In the antiferromagnet, 2–2
+scattering conserves N_α and N_β, so a pumped population reaches a Bose–Einstein state with two chemical potentials.
+The slower 1–3 processes leave only S^z, giving μ_β = −μ_α. For phonons, normal processes conserve crystal momentum, so
+the population first becomes a drifting Planck distribution; umklapp processes then remove the drift at the rate
+⟨q C_U q⟩/⟨q W q⟩ (Callaway 1959; Guyer–Krumhansl 1966; Cepellotti et al., Nat. Commun. 6, 6400 (2015)). Linearized,
+both equal the existing collision operators to 1e-15; the H theorem holds at every step.
+
+![nonlinear dynamics](../../docs/images/tutorial_52_nonlinear_dynamics.png)
+
+**Real ferromagnets** (`check_3tm_materials.py`). Koopmans' M3TM with literature parameters: Ni and Co demagnetize
+in ~0.1 ps and recover (type I); Gd falls in two steps, ~2 ps then ~20 ps (type II). Beaurepaire's 3TM is shown for Ni.
+Not reproduced with these inputs: the 2 ps minimum of Beaurepaire's experiment and the slow second step of Ni at 480 K
+(Roth et al., PRX 2, 021006 (2012)).
+
+![real ferromagnets](../../docs/images/tutorial_52_3tm_materials.png)
+
 ## Comparison (`check.py`)
 
 | quantity | Qinetic | reference |

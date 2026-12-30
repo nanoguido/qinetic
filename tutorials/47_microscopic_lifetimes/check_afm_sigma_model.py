@@ -14,32 +14,43 @@ of magnon_interactions, with its 1/2 for identical final magnons) is the Lorentz
     dPhi_2 = d theta* / (8 pi sqrt(s))  (d = 2),   d Omega* / (32 pi^2)  (d = 3)       (centre-of-mass angles),
 energies in units of c (E = |p|), the final momenta from the boost of the centre-of-mass ones (E3 = (E + P cos
 theta*)/2).  Scaling out T and F:
-    1/tau_k = T^{d+1} / (c^{d-1} rho_s^2) f_d(c k / T),
+    1/tau_k = T^{2d-1} / (c^{2d-4} rho_s^2) f_d(c k / T)       (d = 2: T^3/rho_s^2; d = 3: T^5/(c^2 rho_s^2)),
 f_d the dimensionless integral above at T = c = F = 1 (sigma_model_f, three- and four-dimensional quadrature).
 
-Checks: (i) the square-lattice Born rate of AntiferromagnetQuartic (Holstein-Primakoff vertex, S = 1/2) over
-T^3/rho_s^2 equals f_2(ck/T) at T = 0.1 ... 0.2 J (q quadrature refined towards q = 0, nested_square); (ii) the
-small-x laws of the closed form: f_3(x) = x^2 [a ln(1/x) + b], i.e. 1/tau_k ~ k^2 T^3 [a ln(T/ck) + b]/rho_s^2, the
-Born-regime counterpart of the quantum low-temperature result of Harris, Kumar, Halperin and Hohenberg, PRB 3, 961
-(1971), Gamma_k = 2 omega_E S^-2 eps_k^2 tau^3 (2pi)^-3 (a|ln tau| + a') (abstract; derived there for
-eps_k << tau^3, where the logarithm is cut off by the damping of the thermal magnons instead of by k; their
-constants a, a' were not accessible to us), and the 2D law of f_2.  The three-dimensional lattice rate
-(AntiferromagnetQuartic.cubic, linear tetrahedron method) shares the golden-rule code of (i); its vertex equals the
-sigma-model amplitude (tests/test_afm_quartic.py), and its Born rate approaches f_3 as the k3 grid is refined
-(0.75, 0.89 of f_3 at x = 0.4 for n_kp = 28, 40; cluster job 807921), too slowly for a check here.  The 2D
-prefactor of Tyc and Halperin, PRB 42, 2096 (1990) could not be accessed: the 2D reference is this closed form.
+Checks: (i) the Born rates of AntiferromagnetQuartic (Holstein-Primakoff vertex, S = 1/2) on the square and simple
+cubic lattices over the units above equal f_2(ck/T) and f_3(ck/T) at T = 0.05 J, with the on-shell quadrature of
+engines.afm_born_shell (the energy shell of k3 integrated exactly in generalized polar coordinates, the vertex
+evaluated on the shell; k2 on polar / spherical grids refined towards collinear kinematics).  The linear triangle
+(tetrahedron) method of relaxation_rate interpolates |M|^2 between off-shell grid corners and converges slowly and
+irregularly near collinear kinematics (s -> 0), where the shell is thinner than the k3 cells (2D: 0.98 ... 2.15 of
+f_2 at n_kp = 200; 3D: 0.75, 0.89 of f_3 at n_kp = 28, 40).  At T = 0.1 and 0.15 J the lattice corrections
+(order (T/J)^2) are visible at the percent level.  (ii) The small-x laws of the closed form: f_3(x) = x^2 [a ln(1/x)
++ b], i.e. 1/tau_k ~ k^2 T^3 [a ln(T/ck) + b]/rho_s^2, and (iii) their absolute value against regime B of Harris,
+Kumar, Halperin and Hohenberg, PRB 3, 961 (1971) [HKHH] (lowest Born approximation, Dyson-Maleev, bcc lattice,
+tau^3 << eps_k << tau), their Eq. (3.50): Gamma_k = (8 omega_E / 3 S^2)(2 pi)^-3 eps_k^2 tau^3 [b ln(tau/k) + b'],
+b = 4 zeta(2), b' = (16/3) zeta(2) - 5 zeta(3) (3.49).  Their units: H = 2J sum S_i.S_j, hbar omega_E = 2JzS,
+eps_k = E_k / hbar omega_E ~ k/2 (k in inverse sublattice spacings), tau = kT / JzS = 2kT / hbar omega_E, and Gamma_k
+= Sigma''/hbar (Eq. 2.38, golden rule with pi), the decay rate of the amplitude: our occupation rate is 2 Gamma_k.
+With c = omega_E/2, rho_s = omega_E S/4 (bcc, lattice spacing 1) and tau/k = T/ck = 1/x this is
+    f_3(x) -> x^2 [ln(1/x)/(18 pi) + 2 b'/(3 (2 pi)^3)] = x^2 [0.017684 ln(1/x) + 0.0074251],
+lattice independent (it is the sigma-model limit), which the closed form here must reach as x -> 0.  HKHH's regime A
+(eps_k << tau^3, abstract formula 2 omega_E S^-2 eps_k^2 tau^3 (2 pi)^-3 (a|ln tau| + a'), a = 16 pi^2/9, a' = 16.1,
+Eq. 3.31) has the collinear logarithm cut off by the lattice curvature of the bcc dispersion instead of by k:
+f_3 -> x^2 [ln(1/tau)/(9 pi) + a'/(2 (2 pi)^3)] (our units, x << tau^2); it depends on the lattice and is not
+checked here.  The 2D prefactor of Tyc and Halperin, PRB 42, 2096 (1990), was not accessible: the 2D reference is the
+closed form.
 Writes docs/images/tutorial_47_afm_sigma_model.png.
 """
 import os
 import sys
 import time
-import multiprocessing as mp
 
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from checks import Report, results_folder, save_figure, style  # noqa: E402
 
+from qinetic.engines import afm_born_shell as AB               # noqa: E402
 from qinetic.engines import magnon_interactions as MI          # noqa: E402
 
 out = results_folder("tutorial_47")
@@ -145,72 +156,65 @@ print(f"small x: f_2 ~ x^{slope2:.3f}; f_3/x^2 = {a3:.5f} ln(1/x) + {b3:.5f} (ma
 r.close("closed form: f_3(x)/x^2 linear in ln(1/x) for x = 0.01 ... 0.16 (max rel. residual)", res3, 0.0, atol=1e-2,
         source="HKHH structure eps_k^2 tau^3 (a ln + a'), Born regime")
 r.true("closed form: f_3 logarithm coefficient a > 0", a3 > 0, f"a = {a3:.4g}, b = {b3:.4g}", source="HKHH")
+# HKHH regime B, Eqs. (3.49)-(3.50), in our units (module text): f_3 -> x^2 [ln(1/x)/(18 pi) + 2 b'/(3 (2 pi)^3)]
+ZETA2, ZETA3 = np.pi ** 2 / 6, 1.2020569031595942
+A_HKHH, B_HKHH = 1 / (18 * np.pi), 2 * (16 / 3 * ZETA2 - 5 * ZETA3) / (3 * (2 * np.pi) ** 3)
+X_HK = np.array([0.003, 0.01])
+HK_TOL = 3e-3        # the leading-order HKHH law; the closed form approaches it with O(x) corrections (1.0002, 1.0005, 1.0010, 1.0024 at x = 0.002, 0.005, 0.01, 0.02)
+f3hk = np.array([sigma_model_f(x, 3, n_e=200, n_a=160, n_s=4096, n_phi=64) for x in X_HK])
+hk = X_HK ** 2 * (A_HKHH * np.log(1 / X_HK) + B_HKHH)
+print(f"HKHH regime B: f_3/x^2 -> {A_HKHH:.6f} ln(1/x) + {B_HKHH:.6f};  closed form / HKHH at x = {X_HK}: {f3hk / hk}")
+for x, a_, b_ in zip(X_HK, f3hk, hk):
+    r.close(f"closed form f_3 / HKHH regime B (3.50) x 2 at ck/T = {x}", float(a_ / b_), 1.0, rtol=HK_TOL,
+            source="Harris, Kumar, Halperin, Hohenberg, PRB 3, 961 (1971), Eqs. (3.49)-(3.50)")
 stamp("small-x laws")
 
-# ====================================================================== lattice Born rates
+# ====================================================================== lattice Born rates (on-shell quadrature)
 S = 0.5
 RHO = S ** 2                                                        # J S^2 (J = 1, a = 1)
 SQ = MI.AntiferromagnetQuartic.square(S=S)
-C2 = 2 * np.sqrt(2) * S
+CU = MI.AntiferromagnetQuartic.cubic(S=S)
 D2 = np.array([np.cos(0.3), np.sin(0.3)])
+D3 = np.array([0.6, 0.7, 0.3]) / np.linalg.norm([0.6, 0.7, 0.3])
+T_LOW = 0.05
 
 
-def nested_square(h, m, depth):
-    """Patches covering the square [-h, h]^2, refined geometrically towards q = 0: the 12 outer blocks (side h/2, m x m
-    cells) of a 4 x 4 split, then the same for the inner square [-h/2, h/2]^2, depth times; the innermost square
-    has 4m x 4m cells.  The soft region q <~ k (all four magnons soft, (1 + n3)(1 + n4) ~ T^2/E3 E4) needs a q
-    spacing below k: a uniform midpoint grid converges slowly there (n_q = 16, 32, 48, 64 at ck/T = 0.4 give
-    0.72, 0.85, 0.91, 0.99 of the closed form, cluster job 807921), the nested one does not."""
-    out = []
-    for _ in range(depth):
-        b = h / 2
-        for i in range(4):
-            for j in range(4):
-                if i in (1, 2) and j in (1, 2):
-                    continue
-                out.append(MI.Patch(np.array([-h + i * b, -h + j * b]), np.array([b, 0.0]), np.array([0.0, b]), m))
-        h = b
-    out.append(MI.Patch.square((0.0, 0.0), h, 4 * m))
-    return out
+def lattice_f(model, x, T, fine=False):
+    """Born 2-2 rate of mode (alpha, k), c k / T = x, over the unit of f_d (afm_born_shell.sigma_model_scale)."""
+    unit, c = AB.sigma_model_scale(model, T)
+    if model.dim == 2:
+        k = x * T / c * D2
+        g = AB.polar_q_grid(k, T, c, n_r=18 if fine else 12, n_chi=12 if fine else 8)
+        sr = AB.ShellRate(model, n_theta=128 if fine else 64)
+    else:
+        k = x * T / c * D3
+        g = AB.spherical_q_grid(k, T, c, n_r=8 if fine else 6, n_chi=6 if fine else 5, n_psi=4)
+        sr = AB.ShellRate(model, n_theta=24 if fine else 16, n_psi=12 if fine else 8)
+    return sr.rate(k, 0, T, g, workers=WORKERS) / unit
 
 
-def _job_patches(job):
-    x, T, m, depth, nkp = job
-    h = 10 * T / C2
-    k = x * T / C2 * D2
-    return k, nested_square(h, m, depth), MI.Patch.square((0, 0), h + 2 * np.linalg.norm(k), nkp)
-
-
-def _part(task):
-    j, i = task
-    x, T, m, depth, nkp = jobs[j]
-    k, qs, kP = _job_patches(jobs[j])
-    return j, SQ.relaxation_rate(k, 0, T, processes=("2-2",), q_patch=qs[i], kp_patch=kP)
-
-
-jobs = ([(x, 0.15, 8, 4, 200) for x in X_LAW] + [(0.4, T, 8, 4, 200) for T in (0.1, 0.2)]
-        + [(0.4, 0.15, 12, 6, 280)])                                 # last: finer quadrature
-tasks = [(j, i) for j in range(len(jobs)) for i in range(len(_job_patches(jobs[j])[1]))]
-rates = np.zeros(len(jobs))
-with mp.get_context("fork").Pool(WORKERS) as pool:
-    for n_done, (j, v) in enumerate(pool.imap_unordered(_part, tasks), 1):
-        rates[j] += v
-        if n_done % 24 == 0:
-            stamp(f"{n_done}/{len(tasks)} rate parts")
-stamp("lattice rates")
-g2 = rates[:4] / (0.15 ** 3 / RHO ** 2)
-g2T = rates[4:6] / (np.array([0.1, 0.2]) ** 3 / RHO ** 2)
-conv2 = rates[6] / rates[2]
-print("2D, T = 0.15: Gamma rho^2/T^3 =", g2, " f_2 =", f2, " ratio", g2 / f2)
-print("2D, x = 0.4, T = 0.1, 0.2:", g2T / f2[2], "; quadrature (m 12, depth 6, n_kp 280)/(8, 4, 200):", conv2)
-r.close("2D Born rate quadrature, nested q (m, depth, n_kp) = (12, 6, 280) / (8, 4, 200), x = 0.4", conv2, 1.0,
-        rtol=0.02, source="convergence")
+g2 = np.array([lattice_f(SQ, x, T_LOW) for x in X_LAW])
+g2T = np.array([lattice_f(SQ, 0.4, T) for T in (0.1, 0.15)])
+conv2 = lattice_f(SQ, 0.4, T_LOW, fine=True) / g2[2]
+stamp("2D lattice rates")
+print("2D, T = 0.05: Gamma rho^2/T^3 / f_2 =", g2 / f2, "; x = 0.4, T = 0.1, 0.15:", g2T / f2[2], "; fine/default", conv2)
+r.close("2D Born rate: finer on-shell quadrature / default (x = 0.4, T = 0.05)", conv2, 1.0, rtol=2e-3,
+        source="quadrature convergence")
 for x, a, b in zip(X_LAW, g2, f2):
-    r.close(f"square AFM S = 1/2, T = 0.15 J: Gamma rho_s^2/T^3 at ck/T = {x:g}", a, b, rtol=0.05,
+    r.close(f"square AFM S = 1/2, T = 0.05 J: Gamma rho_s^2/T^3 at ck/T = {x:g}", a, b, rtol=0.02,
             source="sigma model f_2 (closed form here)")
-for T, a in zip((0.1, 0.2), g2T):
-    r.close(f"square AFM, T = {T:g} J: Gamma rho_s^2/T^3 / f_2 at ck/T = 0.4", a / f2[2], 1.0, rtol=0.05,
-            source="sigma model (lattice corrections ~ (T/J)^2)")
+for T, a in zip((0.1, 0.15), g2T):
+    r.close(f"square AFM, T = {T:g} J: Gamma rho_s^2/T^3 / f_2 at ck/T = 0.4 (lattice corrections ~ (T/J)^2)",
+            a / f2[2], 1.0, rtol=0.03, source="sigma model")
+g3 = np.array([lattice_f(CU, x, T_LOW) for x in X_LAW])
+conv3 = lattice_f(CU, 0.4, T_LOW, fine=True) / g3[2]
+stamp("3D lattice rates")
+print("3D, T = 0.05: Gamma c^2 rho^2/T^5 / f_3 =", g3 / f3, "; fine/default", conv3)
+r.close("3D Born rate: finer on-shell quadrature / default (x = 0.4, T = 0.05)", conv3, 1.0, rtol=5e-3,
+        source="quadrature convergence")
+for x, a, b in zip(X_LAW, g3, f3):
+    r.close(f"simple cubic AFM S = 1/2, T = 0.05 J: Gamma c^2 rho_s^2/T^5 at ck/T = {x:g}", a, b, rtol=0.02,
+            source="sigma model f_3 (closed form here)")
 
 # ====================================================================== figure
 plt, COLOR, INK, MUTED = style()
@@ -220,13 +224,14 @@ f2c = [sigma_model_f(x, 2) for x in xc]
 f3c = [sigma_model_f(x, 3) for x in xc]
 a = ax[0]
 a.loglog(xc, f2c, color=MUTED, lw=1.2, label="σ model f₂ (closed form)")
-a.loglog(X_LAW, g2, "o", color=COLOR["heat"], ms=5, label="square lattice, T = 0.15J")
-a.loglog([0.4, 0.4], g2T, "s", color=COLOR["heat"], ms=4, mfc="none", label="T = 0.1, 0.2J")
+a.loglog(X_LAW, g2, "o", color=COLOR["heat"], ms=5, label="square lattice, T = 0.05J")
+a.loglog([0.4, 0.4], g2T, "s", color=COLOR["heat"], ms=4, mfc="none", label="T = 0.1, 0.15J")
 a.set_xlabel("ck/T"); a.set_ylabel("Γ ρ_s² / T³"); a.set_title("(a) 2D Néel AFM, Born rate")
 a.legend(fontsize=7, frameon=False)
 a = ax[1]
 a.loglog(xc, f3c, color=MUTED, lw=1.2, label="σ model f₃ (closed form)")
 a.loglog(xc, xc ** 2 * (a3 * np.log(1 / xc) + b3), color=INK, lw=0.8, ls=":", label="x²(a ln(1/x) + b)")
+a.loglog(X_LAW, g3, "o", color=COLOR["heat"], ms=5, label="simple cubic lattice, T = 0.05J")
 a.set_xlabel("ck/T"); a.set_ylabel("Γ c² ρ_s² / T⁵"); a.set_title("(b) 3D Néel AFM, Born rate")
 a.legend(fontsize=7, frameon=False)
 fig.tight_layout()

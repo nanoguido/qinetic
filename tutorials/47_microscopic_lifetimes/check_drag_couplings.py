@@ -71,6 +71,27 @@ print("gamma (V s / m^2 K^2) at 200 K: " + ", ".join(f"q_c = {k[0]:g}/A, n = {k[
                                                      for k, v in gams.items()))
 print(f"gamma / Castro estimate {gam_castro:g} (experiment 3.3e-6, 6.2e-6): "
       + ", ".join(f"{v / gam_castro:.2f}" for v in gams.values()))
+# Castro et al. Eq. (5) evaluated numerically: equal to our process (a) (absorb one, emit one); process (b) (absorb
+# or emit both, Mariani-von Oppen Eq. (26)) doubles it at T >> T_BG.  Eq. (7) is not the asymptote of Eq. (5).
+kF0 = np.sqrt(np.pi * n0 * 1e-16)
+for qc in (1e-3, 1e-4):
+    mb = membrane(n0, qc)
+    T = KB * 200
+    ra, rb = mb.scattering_rate(T, types=("a",), **KW), mb.scattering_rate(T, types=("b",), **KW)
+    r5 = mb.castro_eq5_rate(T)
+    r.close(f"two-ZA, q_c = {qc:g}/A, 200 K: process (a) / Castro Eq. (5)", ra / r5, 1.0, 2e-3,
+            source="Castro et al. 2010, Eq. (5)")
+    r.close(f"two-ZA, q_c = {qc:g}/A, 200 K: process (b) / process (a)", rb / ra, 1.0, 2e-3,
+            source="Mariani-von Oppen 2010, Eq. (26): all four processes")
+    r7 = F2.castro_rate(T, D2, P["kappa"], P["v_F"], kF0, mb.omega(qc))
+    print(f"q_c = {qc:g}/A: Eq. (5) / Eq. (7) = {r5 / r7:.3f} (the two slips of Eq. (7) partly compensate)")
+unit = D2 * (KB * 200) ** 2 / (np.pi * P["kappa"] ** 2 * P["v_F"] * kF0)
+e5 = {qc: membrane(n0, qc).castro_eq5_rate(KB * 200) for qc in (1e-4, 1e-5)}
+r.close("Castro Eq. (5): d(1/tau)/d ln(1/q_c) in D^2 T^2 / (pi kappa^2 v_F k_F)",
+        (e5[1e-5] - e5[1e-4]) / np.log(10) / unit, 1 / 16, 2e-3, source="asymptote of Eq. (5) (ours: 1/8)")
+mb = membrane(n0, 1e-4)
+r.close("Castro Eq. (5): [1/tau(300 K) / 1/tau(100 K)] / 9 (no ln T)",
+        mb.castro_eq5_rate(KB * 300) / mb.castro_eq5_rate(KB * 100) / 9, 1.0, 2e-3, source="Castro et al. 2010, Eq. (5)")
 # two-ZA Herring drag vs the LA drag at 300 K, L = 10 um (tau_p = L / v)
 Lb = 1e5                                                    # A
 mb = membrane(n0, 1e-3)

@@ -19,6 +19,18 @@ from .common import XY, POL, _log, _TK, tstr, tlist, parse_comp, _comp, _jsonabl
 
 
 def run_bulk(model, cfg, Ts, folder):
+    return write_bulk(compute_bulk(model, cfg, Ts), model, cfg, Ts, folder)
+
+
+def _bulk_options(model, cfg):
+    b = cfg["bulk"]
+    return dict(obs=b.get("observables", ["heat"] + list(model.species.charges)), orbital=bool(b.get("orbital", False)),
+                exact_taus=[float(t) for t in b.get("exact_tau", [])], decompose=bool(b.get("decompose", False)),
+                comp=parse_comp(b.get("component", "x;yy")))
+
+
+def compute_bulk(model, cfg, Ts):
+    """The rows of bulk.json (one per temperature); no files written."""
     b = cfg["bulk"]
     N = b.get("N", 150)
     N = tuple(int(x) for x in N) if isinstance(N, (list, tuple)) else int(N)          # [N1, N2]
@@ -94,6 +106,14 @@ def run_bulk(model, cfg, Ts, folder):
             _log(f"  T = {tstr(T)}  orbital L^z: Drude {_comp(*comp)} {o_['drude2'][comp]:+.4g}, branch polarization"
                  f" (per tau d_xT) {o_['polarization']['eta+'][0]:+.4g} / {o_['polarization']['eta-'][0]:+.4g}")
         res.append(row)
+    return res
+
+
+def write_bulk(res, model, cfg, Ts, folder):
+    """bulk.json, bulk_*.csv, physical*.csv and the figures from the rows of compute_bulk."""
+    b = cfg["bulk"]
+    opt = _bulk_options(model, cfg)
+    obs, orbital, exact_taus, decompose, comp = (opt[k] for k in ("obs", "orbital", "exact_taus", "decompose", "comp"))
     T_.write_json(res, os.path.join(folder, "bulk.json"), indent=1)
     T_.bulk_tables(res, folder, T_K=_TK["factor"])
     if orbital:
@@ -156,6 +176,10 @@ def run_units(res, cfg, folder, comp, area, observables=("heat",)):
 
 def run_torus(model, cfg, Ts, folder):
     """Closed ribbon (no edges) with T = T0 + (g/q) sin(q y): net current (zero) and local coefficient."""
+    return write_torus(compute_torus(model, cfg, Ts), model, cfg, Ts, folder)
+
+
+def compute_torus(model, cfg, Ts):
     r = cfg["torus"]
     Ny, Nkx = int(r.get("Ny", 120)), int(r.get("Nkx", 80))
     taus = [float(t) for t in r.get("tau", [0.0, 1.0])]
@@ -174,11 +198,19 @@ def run_torus(model, cfg, Ts, folder):
                 out.append(dict(T=T, tau=tau, observable=o, y=y, second_order_current=rows[2], **c))
                 _log(f"  T = {tstr(T)} tau = {tau:g} {o}: net current through a section {c['mean']:+.1e},"
                      f" local coefficient {c['local']:+.6g} ({time.time() - t0:.1f} s)")
+    return out
+
+
+def write_torus(out, model, cfg, Ts, folder):
     T_.write_json(out, os.path.join(folder, "torus.json"), indent=1)
     return out
 
 
 def run_ribbon(model, cfg, Ts, folder):
+    return write_ribbon(compute_ribbon(model, cfg, Ts), model, cfg, Ts, folder)
+
+
+def compute_ribbon(model, cfg, Ts):
     r = cfg["ribbon"]
     Ny, Nkx = int(r.get("Ny", 80)), int(r.get("Nkx", 160))
     taus = r.get("tau", [5.0]); taus = [float(t) for t in (taus if isinstance(taus, list) else [taus])]
@@ -235,6 +267,10 @@ def run_ribbon(model, cfg, Ts, folder):
                         _log("    note: linear transverse response present: the local profile also carries magnetization "
                              "currents (the slope, and a uniform curl of the gradient-induced magnetization), so the "
                              "centre value is not the bulk transport coefficient")
+    return out
+
+
+def write_ribbon(out, model, cfg, Ts, folder):
     T_.write_json(out, os.path.join(folder, "ribbon.json"), indent=1)
     if cfg.get("output", {}).get("plots", True):
         _log(f"  figure -> {P.ribbon_plot(out, folder)}")
@@ -242,6 +278,10 @@ def run_ribbon(model, cfg, Ts, folder):
 
 
 def run_flake(model, cfg, Ts, folder):
+    return write_flake(compute_flake(model, cfg, Ts), model, cfg, Ts, folder)
+
+
+def compute_flake(model, cfg, Ts):
     fcfg = cfg["flake"]
     Nx, Ny = int(fcfg.get("Nx", 20)), int(fcfg.get("Ny", 20))
     tau = float(fcfg.get("tau", 5.0)); axis = {"x": 0, "y": 1}[fcfg.get("gradient_axis", "y")]
@@ -260,6 +300,10 @@ def run_flake(model, cfg, Ts, folder):
         _log(f"  T = {tstr(T)}: continuity error {np.nanmax(st['cont_err'] + st['cont_err_energy']):.1e}; net current through"
              f" the central cut, orders 1 and 2: spin {rec['cut_spin_current'][1]:+.4g}, {rec['cut_spin_current'][2]:+.4g};"
              f" heat {rec['cut_heat_current'][1]:+.4g}, {rec['cut_heat_current'][2]:+.4g} ({time.time() - t0:.1f} s)")
+    return out
+
+
+def write_flake(out, model, cfg, Ts, folder):
     T_.write_json(out, os.path.join(folder, "flake.json"))
     if cfg.get("output", {}).get("plots", True):
         _log(f"  figure -> {P.flake_plot(out, folder)}")
@@ -300,6 +344,10 @@ def _reversed_config(cfg):
 def run_heater(model, cfg, Ts, folder):
     """Self-consistent heater on a lattice disk: g_ph L v - q[v] = p for both domains; the part odd in the order
     is the three-fold pattern (heater.heat_balance)."""
+    return write_heater(compute_heater(model, cfg, Ts), model, cfg, Ts, folder)
+
+
+def compute_heater(model, cfg, Ts):
     from ..geometries import heater as HT
     h = cfg["heater"]
     Rd = float(h.get("radius", 20.0)); sig = float(h.get("sigma", Rd / 6))
@@ -339,6 +387,10 @@ def run_heater(model, cfg, Ts, folder):
         out.append(rec)
         _log(f"  T = {tstr(T)}: max odd / max even = {np.abs(odd).max() / np.abs(rec['even']).max():.3e}, "
              f"residual {max(rec['residual']):.1e} ({time.time() - t0:.1f} s)")
+    return out
+
+
+def write_heater(out, model, cfg, Ts, folder):
     T_.write_json(out, os.path.join(folder, "heater.json"))
     if cfg.get("output", {}).get("plots", True):
         _log(f"  figure -> {P.heater_plot(out, folder)}")
@@ -346,6 +398,10 @@ def run_heater(model, cfg, Ts, folder):
 
 
 def run_light(model, cfg, Ts, folder):
+    return write_light(compute_light(model, cfg, Ts), model, cfg, Ts, folder)
+
+
+def compute_light(model, cfg, Ts):
     l = cfg["light"]
     w = l["omega"]
     omegas = list(np.linspace(w["start"], w["stop"], int(w["num"]))) if isinstance(w, dict) else \
@@ -383,8 +439,12 @@ def run_light(model, cfg, Ts, folder):
                     spec["absorption"].append(r["absorption"])
                 out.append(spec)
                 _log(f"  T = {tstr(T)} pol {pname} {o}: done")
+    return out
+
+
+def write_light(out, model, cfg, Ts, folder):
     T_.write_json(out, os.path.join(folder, "light.json"), indent=1)
-    if cfg.get("output", {}).get("plots", True) and len(omegas) > 1:
+    if cfg.get("output", {}).get("plots", True) and out and len(out[0]["omega"]) > 1:
         _log(f"  figure -> {P.light_plot(out, folder)}")
     return out
 

@@ -29,6 +29,12 @@ X(omega) = int X(t) e^{i omega t} dt (the e^{-i omega t} convention of ac_respon
         chi(omega) = o^T (C - i omega W)^{-1} b = sum_j (o.u_j)(u_j.b) / (lambda_j - i omega),
 which at omega -> 0 is the DC solution of the Boltzmann equation (Lifetimes.conductivity, coupled_response,
 phonon_scattering.thermal_conductivity) and, for a single rate C = W / tau, the Drude part of ac_response.linear_ac.
+Large operators (mode 'krylov', automatic from engines.linalg.SPARSE_MIN active modes): no eigenvectors are formed.
+With A = W^-1/2 C W^-1/2 (sparse) and y = W^1/2 phi, free relaxation is y(t) = e^{-A t} y(0) and the step response
+the first block of exp(-t [[A, -b~], [0, 0]]) (0, 1)^T, b~ = W^-1/2 b, both by the action of the matrix
+exponential (A. H. Al-Mohy and N. J. Higham, SIAM J. Sci. Comput. 33, 488 (2011)); chi(omega) is one sparse complex
+solve per frequency and the DC limit a preconditioned conjugate-gradient solve (engines.linalg).  The spectrum
+(rates, zero_modes, Gaussian drives) is then computed on demand by the dense eigen-decomposition.
 
 2. COHERENT LINEAR DYNAMICS OF THE DENSITY MATRIX (CoherentResponse)
 ---------------------------------------------------------------------
@@ -46,7 +52,19 @@ act as baths).  Terms:
         F = Gamma [ prod_in n prod_out (1 + s n) - prod_out n prod_in (1 + s n) ],   dn_in -= F, dn_out += F,
     built from interspecies.Interspecies (A + B -> A', and A + A <-> B for Bogoliubov carriers; Ziman Ch. 7,
     Allen PRB 17, 3725 (1978)) and from the four-magnon Born processes of a ferromagnet (channels.FourMagnonChannel,
-    {1, 2} <-> {3, 4}).  Linearized they give the operators of interspecies / channels.  Each term produces entropy
+    {1, 2} <-> {3, 4}).  Collinear antiferromagnets (afm_four_magnon_processes, AntiferromagnetQuartic): every
+    physical 2-2 ({1, 2} <-> {3, 4}) and 1-3 ({1} <-> {2, 3, 4}) process once, Gamma = 2 pi |M|^2 g_sigma(dE) /
+    (N^2 n_in! n_out!); the 2-2 processes conserve N_alpha and N_beta, the 1-3 processes only S^z = N_beta - N_alpha
+    (alpha <-> alpha alpha beta).  Phonons (three_phonon_processes, phonon_scattering.ThreePhononTriples): a <-> b + c
+    with Gamma = A_abc / 2 per ordered triple; normal processes conserve the crystal momentum sum n q exactly.
+    linearized_operator gives C = sum_p sqrt(A_p B_p) e_p e_p^T: at a stationary state (balance_T = T) it equals
+    AntiferromagnetQuartic.process_matrix and n0 (n0 + 1) ThreePhononTriples.matrix(T) (W dphi/dt = -C phi,
+    delta n = W phi, W = n (1 + s n)).  End states are generalized Gibbs states (gibbs_fit, gibbs_occupation)
+        n = 1 / (exp((E - sum_c mu_c Q_c) / T) - s)
+    with the conserved charges Q: (N_alpha, N_beta) after 2-2 scattering, S^z with 1-3 processes, the crystal momentum
+    after normal phonon processes (drifting Planck distribution, u the drift velocity; J. Callaway, Phys. Rev. 113, 1046
+    (1959); R. A. Guyer and J. A. Krumhansl, Phys. Rev. 148, 766 (1966)).  Linear invariants (numbers, S^z, momentum
+    of normal processes) are conserved by the ODE integrators to round-off.  Each term produces entropy
     sigma = sum_p F ln(A/B) >= 0 (Boltzmann's H theorem; the frozen bath modes included).
   * BathRelaxation: dn/dt = -r (n - n_eq(E, T_bath)), e.g. Gilbert damping r = 2 alpha E (lifetimes.GilbertDamping):
     it relaxes the particle number (magnon chemical potential).
@@ -99,8 +117,11 @@ gamma = 0).
 import numpy as np
 import scipy.linalg as sla
 import scipy.sparse as sp
+import scipy.sparse.linalg as spla
 from scipy.integrate import solve_ivp, trapezoid
 from scipy.special import erfc, erfcx
+
+from . import linalg as LA
 
 from .statistics import bose, fermi
 
@@ -174,25 +195,59 @@ class LinearBoltzmann:
     """W dphi/dt = -C phi + b F(t) (module text, section 1).
         C : symmetric positive semidefinite operator (P, P) (dense or sparse), W : (P,) the thermal measure.
     Modes with W <= w_floor * max(W) (no thermal weight) are pinned at phi = 0 (active mask).  Vectors given to the
-    methods have the full length P."""
+    methods have the full length P.
+    mode: 'eigen' (dense eigen-decomposition, the default for small operators), 'krylov' (sparse; module text) or
+    'auto' (krylov from linalg.SPARSE_MIN active modes on)."""
 
-    def __init__(self, C, W, tol=1e-9, w_floor=1e-14, name="linear Boltzmann"):
-        C = C.toarray() if sp.issparse(C) else np.asarray(C, float)
+    def __init__(self, C, W, tol=1e-9, w_floor=1e-14, name="linear Boltzmann", mode="auto"):
         W = np.asarray(W, float)
         self.P, self.name = len(W), name
         act = W > w_floor * max(float(np.max(W)), 1e-300)
         self.active = np.flatnonzero(act)
-        Ca = C[np.ix_(self.active, self.active)]
-        Ca = 0.5 * (Ca + Ca.T)
+        if mode not in ("auto", "eigen", "krylov"):
+            raise ValueError("mode must be 'auto', 'eigen' or 'krylov'")
+        self.mode = mode if mode != "auto" else ("krylov" if LA.want_sparse(len(self.active)) else "eigen")
         Wa = W[self.active]
-        sq = np.sqrt(Wa)
-        lam, U = np.linalg.eigh(Ca / sq[:, None] / sq[None, :])
-        scale = max(float(np.max(np.abs(lam))), 1e-300)
-        self.raw_rates = lam                                        # before clipping (PSD check: >= -tol scale)
-        self.rates = np.where(lam > tol * scale, lam, 0.0)
-        self.zero = self.rates == 0.0
-        self.V = U / sq[:, None]                                   # W-orthonormal: V^T W V = 1
-        self.C, self.W, self.tol = Ca, Wa, tol
+        self.W, self.tol = Wa, tol
+        self._sq = np.sqrt(Wa)
+        self._eig = None
+        if self.mode == "krylov":
+            Ca = LA.symmetrize(LA.submatrix(sp.csr_matrix(C), self.active))
+            self.C = Ca
+            self._A = LA.scale(Ca, 1.0 / self._sq, 1.0 / self._sq)
+            return
+        C = C.toarray() if sp.issparse(C) else np.asarray(C, float)
+        Ca = C[np.ix_(self.active, self.active)]
+        self.C = 0.5 * (Ca + Ca.T)
+        self._eigen()
+
+    def _eigen(self):
+        """Dense eigen-decomposition (the spectrum: rates, V, zero); on demand in mode 'krylov'."""
+        if self._eig is None:
+            sq = self._sq
+            Ca = self.C.toarray() if sp.issparse(self.C) else self.C
+            lam, U = np.linalg.eigh(Ca / sq[:, None] / sq[None, :])
+            scale = max(float(np.max(np.abs(lam))), 1e-300)
+            rates = np.where(lam > self.tol * scale, lam, 0.0)
+            self._eig = (lam, rates, rates == 0.0, U / sq[:, None])            # V: W-orthonormal, V^T W V = 1
+        return self._eig
+
+    @property
+    def raw_rates(self):
+        """Eigenvalues before clipping (PSD check: >= -tol scale)."""
+        return self._eigen()[0]
+
+    @property
+    def rates(self):
+        return self._eigen()[1]
+
+    @property
+    def zero(self):
+        return self._eigen()[2]
+
+    @property
+    def V(self):
+        return self._eigen()[3]
 
     # ---------------------------------------------------------------- construction from the package's operators
     @classmethod
@@ -200,6 +255,9 @@ class LinearBoltzmann:
         """psi variable of lifetimes.Lifetimes: W = m (-df0/dE) (m without T), C = W C_life."""
         st = life.states
         s = st.m if life.T is None else st.m * st.weights(life.T)
+        mode = kw.get("mode", "auto")
+        if mode == "krylov" or (mode == "auto" and LA.want_sparse(st.P)):
+            return cls(LA.scale(life.sparse_operator(), left=s), s, **kw)
         return cls(s[:, None] * np.asarray(life.operator(), float), s, **kw)
 
     @staticmethod
@@ -245,7 +303,9 @@ class LinearBoltzmann:
         """Phonons (phonon_scattering): W = m n0 (n0 + 1), C = collision_matrix(states, channels, T, method)."""
         from .phonon_scattering import collision_matrix
         w = states.m * T * _minus_dn(states.E, T)
-        return cls(collision_matrix(states, channels, T, method), w, **kw)
+        mode = kw.get("mode", "auto")
+        sparse = method != "callaway" and (mode == "krylov" or (mode == "auto" and LA.want_sparse(states.P)))
+        return cls(collision_matrix(states, channels, T, method, sparse=sparse), w, **kw)
 
     @staticmethod
     def phonon_heat_vectors(states, T):
@@ -277,7 +337,7 @@ class LinearBoltzmann:
         """|C x| <= rtol |C| |x| W-weighted: x (P,) is a collision invariant."""
         xa = self._a(x)
         r = self.C @ xa
-        return float(np.max(np.abs(r))) <= rtol * float(np.max(np.abs(self.C))) * float(np.max(np.abs(xa)))
+        return float(np.max(np.abs(r))) <= rtol * LA.abs_max(self.C) * float(np.max(np.abs(xa)))
 
     def relaxation_rate(self, x):
         """Rayleigh quotient <x, C x> / <x, W x>: the decay rate of the pattern x (exact for an eigenmode; first-order
@@ -293,18 +353,46 @@ class LinearBoltzmann:
         return np.sort(sla.eigh(Xa.T @ self.C @ Xa, Xa.T @ (self.W[:, None] * Xa), eigvals_only=True))
 
     # ---------------------------------------------------------------- time evolution
+    def _krylov_drive(self, b, t, drive, t0):
+        """y(t) = W^1/2 phi(t) of a delta or step drive by the action of the exponential (mode 'krylov')."""
+        t = np.asarray(t, float)
+        bt = self._a(b) / self._sq
+        out = np.zeros((len(t), len(bt)))
+        after = t >= t0
+        if not np.any(after):
+            return out
+        x = t[after] - t0
+        if drive == "delta":
+            out[after] = LA.expm_action(self._A, bt, x)
+        elif drive == "step":
+            n = len(bt)
+            aug = sp.bmat([[self._A, sp.csr_matrix(-bt[:, None])], [None, sp.csr_matrix((1, 1))]], format="csr")
+            e = np.zeros(n + 1)
+            e[-1] = 1.0
+            out[after] = LA.expm_action(aug, e, x)[:, :n]
+        else:
+            raise ValueError("drive must be 'delta' or 'step' in mode 'krylov' (gaussian: mode 'eigen')")
+        return out
+
     def propagate(self, phi0, t):
         """Free relaxation phi(t) (len(t), P) from phi(0) = phi0."""
+        if self.mode == "krylov":
+            y = LA.expm_action(self._A, self._sq * self._a(phi0), t)
+            return self._full(y / self._sq[None, :])
         c = self.V.T @ (self.W * self._a(phi0))
         return self._full(np.exp(-np.outer(np.asarray(t, float), self.rates)) * c[None, :] @ self.V.T)
 
     def response(self, b, t, drive="delta", t0=0.0, width=None):
         """phi(t) (len(t), P) driven by b F(t) from equilibrium, F of drive_kernel ('delta', 'step', 'gaussian')."""
+        if self.mode == "krylov" and drive in ("delta", "step"):
+            return self._full(self._krylov_drive(b, t, drive, t0) / self._sq[None, :])
         K = drive_kernel(self.rates, t, drive, t0, width)
         return self._full((K * (self.V.T @ self._a(b))[None, :]) @ self.V.T)
 
     def signal(self, o, b, t, drive="delta", t0=0.0, width=None):
         """Observable o.phi(t) of the driven response (impulse response for 'delta')."""
+        if self.mode == "krylov" and drive in ("delta", "step"):
+            return self._krylov_drive(b, t, drive, t0) @ (self._a(o) / self._sq)
         K = drive_kernel(self.rates, t, drive, t0, width)
         return K @ ((self.V.T @ self._a(o)) * (self.V.T @ self._a(b)))
 
@@ -312,7 +400,7 @@ class LinearBoltzmann:
         """Direct time integration of W dphi/dt = -C phi + b F(t) (no eigenmodes; an independent check):
         F callable F(t).  Returns phi (len(t), P)."""
         ba = self._a(b) / self.W
-        Cw = self.C / self.W[:, None]
+        Cw = LA.scale(self.C, left=1.0 / self.W)
         y0 = np.zeros(len(self.active)) if phi0 is None else self._a(phi0)
         sol = solve_ivp(lambda tt, y: -Cw @ y + ba * F(tt), (t[0], t[-1]), y0, t_eval=t, method=method,
                         rtol=rtol, atol=atol)
@@ -321,12 +409,26 @@ class LinearBoltzmann:
     def ac(self, o, b, omegas):
         """chi(omega) = o^T (C - i omega W)^{-1} b = sum_j (o.u_j)(u_j.b) / (lambda_j - i omega)."""
         om = np.atleast_1d(np.asarray(omegas, float))
+        if self.mode == "krylov":
+            oa, ba = self._a(o), self._a(b)
+            out = np.empty(len(om), complex)
+            for i, w in enumerate(om):
+                if w == 0.0:
+                    out[i] = self.dc(o, b)
+                    continue
+                M = sp.csc_matrix(self.C.astype(complex) - 1j * w * sp.diags(self.W))
+                out[i] = oa @ spla.splu(M).solve(ba.astype(complex))
+            return out
         po, pb = self.V.T @ self._a(o), self.V.T @ self._a(b)
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.sum((po * pb)[None, :] / (self.rates[None, :] - 1j * om[:, None]), axis=1)
 
     def dc(self, o, b, zero_tol=1e-10):
         """omega -> 0 limit; inf when b and o share a zero mode (a conserved current)."""
+        if self.mode == "krylov":
+            with np.errstate(invalid="ignore"):
+                y = LA.solve_psd(self.C, self._a(b))
+            return np.inf if not np.all(np.isfinite(y)) else float(self._a(o) @ y)
         po, pb = self.V.T @ self._a(o), self.V.T @ self._a(b)
         prod = po * pb
         nz = ~self.zero
@@ -339,6 +441,8 @@ class LinearBoltzmann:
         """phi^T C phi >= 0 for every row of phi (times 1/T for the phi of interspecies; the psi of Lifetimes is
         already scaled)."""
         pa = np.atleast_2d(self._a(phi))
+        if sp.issparse(self.C):
+            return np.sum((self.C @ pa.T).T * pa, axis=1)
         return np.einsum("ti,ij,tj->t", pa, self.C, pa)
 
     def entropy_deficit(self, phi):
@@ -683,6 +787,184 @@ def four_magnon_processes(fm, states, sigma=None, cutoff=5.0, scale=1.0, balance
     cat = {k: np.concatenate(v) if v else np.zeros(0) for k, v in rows.items()}
     return Processes([cat["l"], cat["2"]], [cat["3"], cat["4"]], cat["g"], update="first", name="four-magnon",
                      balance=None if balance_T is None else (st.E, balance_T))
+
+
+# ---------------------------------------------------------------------- generalized Gibbs states
+def gibbs_occupation(E, s, T, mu=(), Q=None):
+    """Equilibrium occupation 1/(exp((E - sum_c mu_c Q_c)/T) - s) with the conserved charges Q (P, n_c) and their
+    chemical potentials mu (n_c,) (s = +1 Bose, -1 Fermi): mu_alpha, mu_beta of the alpha / beta magnon numbers,
+    mu of S^z, the drift velocity u of the crystal momentum (Q = k: the drifting Planck distribution)."""
+    E = np.asarray(E, float)
+    x = E.copy()
+    if Q is not None and len(mu):
+        x = x - np.asarray(Q, float).reshape(len(E), -1) @ np.asarray(mu, float)
+    return occupation(s, x, T)
+
+
+def gibbs_fit(E, n, s, Q=None, m=None, guess=None, tol=1e-13, maxiter=200):
+    """(T, mu) of the generalized Gibbs state gibbs_occupation(E, s, T, mu, Q) with the same energy sum_l m_l E_l n_l
+    and charges sum_l m_l Q_lc n_l as the occupations n (m: measure per mode, default 1).  Newton on (beta, a = beta
+    mu), damped so that E - Q mu > 0 on every mode (Bose).  Examples: Q = indicator columns of the alpha and beta
+    bands (the end state of number-conserving four-magnon scattering), Q = S^z (with 1-3 processes), Q = k (normal
+    phonon processes: drifting Planck distribution), Q = ones (magnon number: thermal_fit)."""
+    E = np.asarray(E, float)
+    n = np.asarray(n, float)
+    m = np.ones_like(E) if m is None else np.asarray(m, float)
+    Q = np.zeros((len(E), 0)) if Q is None else np.asarray(Q, float).reshape(len(E), -1)
+    nc = Q.shape[1]
+    Et, Qt = float(np.sum(m * E * n)), Q.T @ (m * n)
+    if guess is None:
+        T0, _ = thermal_from_sums(E, float(np.sum(m * n) / np.mean(m)), Et / np.mean(m), s, conserve_number=False)
+        b, a = 1.0 / T0, np.zeros(nc)
+    else:
+        b = 1.0 / float(guess[0])
+        a = b * np.asarray(guess[1], float).reshape(nc)
+    X = np.c_[E, Q]
+    for _ in range(maxiter):
+        x = b * E - Q @ a
+        if s < 0:
+            f = 0.5 * (1 - np.tanh(0.5 * x))
+            d = f * (1 - f)
+        else:
+            with np.errstate(over="ignore", divide="ignore"):
+                f = 1.0 / np.expm1(x)
+            d = f * (1 + f)
+        R = np.r_[np.sum(m * E * f) - Et, Q.T @ (m * f) - Qt]
+        # d f / d beta = -E d,  d f / d a_c = Q_c d
+        Jm = (X * (m * d)[:, None]).T @ np.c_[-E, Q]
+        step = np.linalg.solve(Jm, -R)
+        lam = 1.0
+        while True:
+            bn, an = b + lam * step[0], a + lam * step[1:]
+            if bn > 0 and (s < 0 or np.all(bn * E - Q @ an > 0)):
+                break
+            lam *= 0.5
+            if lam < 1e-12:
+                raise RuntimeError("gibbs_fit: no admissible step (condensation?)")
+        b, a = bn, an
+        scale = np.r_[abs(Et), np.abs(Q).T @ (m * f)]
+        if np.all(np.abs(R) <= tol * np.maximum(scale, 1e-300)) and np.max(np.abs(lam * step)) < 1e-12 * max(b, 1.0):
+            break
+    return 1.0 / b, a / b
+
+
+def linearized_operator(processes, n, s):
+    """C = sum_p sqrt(A_p B_p) e_p e_p^T (sparse, P x P) of a list of Processes at the occupations n (e_p = +1 on the
+    incoming and -1 on the outgoing modes, with multiplicity): at a stationary n (A = B) the linearization of the
+    nonlinear dynamics, d(delta n)/dt = -C W^-1 delta n with W = n (1 + s n), i.e. W dphi/dt = -C phi for
+    delta n = W phi (the operator of LinearBoltzmann)."""
+    n = np.asarray(n, float)
+    P = len(n)
+    rows, cols, vals = [], [], []
+    for pr in processes:
+        A, B = pr._AB(n, s)
+        g = np.sqrt(np.maximum(A, 0.0) * np.maximum(B, 0.0))
+        slots = [(i, 1.0) for i in pr.ins] + [(o, -1.0) for o in pr.outs]
+        if pr.update == "first":
+            raise ValueError("linearized_operator: processes listed once each (update 'all')")
+        for i, si in slots:
+            for j, sj in slots:
+                rows.append(i); cols.append(j); vals.append(si * sj * g)
+    if not rows:
+        return sp.csr_matrix((P, P))
+    return sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(P, P))
+
+
+def afm_four_magnon_processes(model, states, sigma=None, cutoff=5.0, processes=("2-2", "1-3"), scale=1.0,
+                              balance_T=None, workers=None):
+    """Four-magnon Born processes of a collinear antiferromagnet (magnon_interactions.AntiferromagnetQuartic, alpha and
+    beta Bogoliubov magnons) on lifetimes.grid_states of model.quadratic_model() (shift 0 or 1/2; all four modes
+    among the states, the fourth fixed by crystal momentum on the grid), each physical process listed once
+    (update 'all'):
+        2-2  {1, 2} -> {3, 4}  (alpha alpha <-> alpha alpha, alpha beta <-> alpha beta, beta beta <-> beta beta):
+             conserve N_alpha, N_beta (hence S^z = N_beta - N_alpha) and the crystal momentum;
+        1-3  {1} -> {2, 3, 4} (alpha <-> alpha alpha beta, beta <-> beta beta alpha; their reverses are the 3-1
+             processes of magnon_interactions): conserve only S^z.
+    Rate Gamma = 2 pi |M|^2 / N^2 g_sigma(dE) / (n_in! n_out!) (golden rule, M the amplitude of model.amplitude,
+    g_sigma the Gaussian energy delta cut at cutoff sigma, n! the multiplicities of identical modes), so that the
+    linearization (linearized_operator) equals model.process_matrix(states, T, sigma, cutoff) with the processes
+    ('2-2'[, '1-3', '3-1']).  scale multiplies all rates, or {'2-2': s1, '1-3': s2} per kind (separates the time
+    scales of the two conservation stages).  balance_T as four_magnon_processes.  Returns a list of Processes, one
+    per kind present (name '2-2' or '1-3')."""
+    from .. import parallel
+    st = states
+    want = [p for p in ("2-2", "1-3") if p in processes or (p == "1-3" and "3-1" in processes)]
+    D = model._grid_setup(st, 1.0, tuple(want))
+    sig = float(sigma or st.sigma)
+    N1, N2 = D["N"]
+    Ntot = float(N1 * N2)
+    j, look, nb, E = D["j"], D["look"], D["nb"], st.E
+    byband = [np.flatnonzero(nb == b) for b in range(model.n)]
+    from .magnon_interactions import _PROCESSES
+    scales = scale if isinstance(scale, dict) else {p: float(scale) for p in want}
+
+    def rows(ls):
+        found = {p: [] for p in want}
+        for l in ls:
+            for proc in want:
+                s2, s3, outs, _ = _PROCESSES[proc]
+                off = int(round(D["shift"] * (s2 + s3)))
+                e = [-1.0 if o else 1.0 for o in outs]
+                for b2, b3, b4 in model.combos(proc, int(nb[l])):
+                    I2, I3 = byband[b2], byband[b3]
+                    if len(I2) == 0 or len(I3) == 0:
+                        continue
+                    j1 = (j[l, 0] + s2 * j[I2, 0][:, None] + s3 * j[I3, 0][None, :] + off) % N1
+                    j2 = (j[l, 1] + s2 * j[I2, 1][:, None] + s3 * j[I3, 1][None, :] + off) % N2
+                    f4 = look[b4, j1 * N2 + j2]
+                    ok = f4 >= 0
+                    fi = np.where(ok, f4, 0)
+                    dE = E[l] + e[0] * E[I2][:, None] + e[1] * E[I3][None, :] + e[2] * E[fi]
+                    ok &= np.abs(dE) < cutoff * sig
+                    a2, a3 = np.nonzero(ok)
+                    g2, g3, g4 = I2[a2], I3[a3], fi[a2, a3]
+                    if proc == "2-2":       # canonical: l <= 2, 3 <= 4, (l, 2) < (3, 4)
+                        keep = (l <= g2) & (g3 <= g4) & ((l < g3) | ((l == g3) & (g2 < g4)))
+                        mult = np.where(l == g2, 2.0, 1.0) * np.where(g3 == g4, 2.0, 1.0)
+                    else:                   # 1 -> {2, 3, 4} sorted
+                        keep = (g2 <= g3) & (g3 <= g4)
+                        mult = np.where((g2 == g3) & (g3 == g4), 6.0, np.where((g2 == g3) | (g3 == g4), 2.0, 1.0))
+                    if not np.any(keep):
+                        continue
+                    g2, g3, g4, mult, de = g2[keep], g3[keep], g4[keep], mult[keep], dE[a2, a3][keep]
+                    legs = [(D["Fin"][l], nb[l] < model.n_plus)]
+                    for idx, o, b in ((g2, outs[0], b2), (g3, outs[1], b3), (g4, outs[2], b4)):
+                        legs.append(((D["Fout"] if o else D["Fin"])[idx], (b < model.n_plus) != o))
+                    M2 = np.abs(model._amplitude(legs)) ** 2
+                    dl = np.exp(-0.5 * (de / sig) ** 2) / (np.sqrt(2 * np.pi) * sig)
+                    G = scales[proc] * 2 * np.pi * M2 * dl / (Ntot ** 2 * mult)
+                    found[proc].append((np.full(len(g2), l), g2, g3, g4, G))
+        return found
+    nw = parallel.workers(workers) if workers is None else int(workers)
+    nparts = 1 if nw <= 1 else min(st.P, 8 * nw)
+    parts = parallel.pmap(lambda sl: rows(range(sl.start, sl.stop)),
+                          [parallel.split(st.P, nparts, i) for i in range(nparts)], workers=nw)
+    out = []
+    bal = None if balance_T is None else (st.E, balance_T)
+    for proc in want:
+        lst = [x for part in parts for x in part[proc]]
+        cat = [np.concatenate([x[c] for x in lst]) if lst else np.zeros(0, int if c < 4 else float) for c in range(5)]
+        if proc == "2-2":
+            out.append(Processes([cat[0], cat[1]], [cat[2], cat[3]], cat[4], name="2-2", balance=bal))
+        else:
+            out.append(Processes([cat[0]], [cat[1], cat[2], cat[3]], cat[4], name="1-3", balance=bal))
+    return out
+
+
+def three_phonon_processes(triples, processes="all", scale=1.0, balance_T=None, name=None):
+    """Three-phonon processes a <-> b + c of a phonon_scattering.ThreePhononTriples ('normal', 'umklapp' or 'all'),
+    one Processes entry per ordered decay triple with rate A_abc / 2 (A the triple weight, (pi/4N)|Psi|^2/(w w' w'')
+    times the Gaussian delta; the two orderings of b, c share the golden-rule rate (pi/2N)|Psi|^2/(w w' w'')):
+        dn_a/dt = -F,  dn_b/dt = dn_c/dt = +F,   F = (A/2) [n_a (1 + n_b)(1 + n_c) - (1 + n_a) n_b n_c].
+    Normal processes conserve the crystal momentum sum_l n_l q_l (q folded into the first zone) exactly and the energy
+    up to the delta width; umklapp processes conserve only the energy.  With balance_T = T the linearization at the
+    Planck distribution of T equals the collision operator of the triples, Omega = W C (C = triples.matrix(T,
+    processes), W = n0 (n0 + 1); the geometric mean of the forward and backward fluxes is the 1/(8 sinh sinh sinh)
+    weight of Chaput, PRL 110, 265506 (2013))."""
+    sel = triples.select(processes)
+    a, b, c, A = triples.a[sel], triples.b[sel], triples.c[sel], triples.A[sel]
+    bal = None if balance_T is None else (triples.states.E, balance_T)
+    return Processes([a], [b, c], 0.5 * float(scale) * A, name=name or f"three-phonon ({processes})", balance=bal)
 
 
 # ====================================================================== 4. temperature models

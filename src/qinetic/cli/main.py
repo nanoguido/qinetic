@@ -245,8 +245,8 @@ def cmd_symmetry(cfg, folder):
     _log(f"[symmetry] -> {os.path.join(folder, 'symmetry.txt')}")
 
 
-def cmd_run(cfg, folder):
-    model = cmd_check(cfg)
+def run_temperatures(cfg):
+    """The temperatures of [calculation] in code units (kelvin converted with [units]); sets the log's kelvin factor."""
     Ts = C.temperatures(cfg.get("calculation", {}).get("temperatures", 1.0))
     u = cfg.get("units", {})
     if u.get("temperature", "code") not in ("code", "K"):
@@ -259,13 +259,26 @@ def cmd_run(cfg, folder):
         _TK["factor"] = float(u["energy_meV"]) * AN.MEV / AN.KB
     else:
         _TK["factor"] = float(u["energy_meV"]) * AN.MEV / AN.KB if "energy_meV" in u else None   # log and T_K column
+    return Ts
+
+
+def cmd_run(cfg, folder, precomputed=None):
+    """Every calculation table of the input.  precomputed: {table: records} joined from the parts of a split run
+    (qinetic.scan); those tables are written from the records with the writers of a plain run."""
+    model = cmd_check(cfg)
+    Ts = run_temperatures(cfg)
+    if precomputed:
+        from ..scan import _registry
+        writers = {k: v[1] for k, v in _registry().items()}
     done = False
     for name, fn in (("bulk", run_bulk), ("ribbon", run_ribbon), ("torus", run_torus), ("flake", run_flake),
                      ("heater", run_heater), ("light", run_light), ("pump", run_pump),
                      ("finite", run_finite), ("transport", run_transport), ("josephson", run_josephson),
                      ("hallbar", run_hallbar), ("meanfield", run_meanfield), ("viscosity", run_viscosity),
                      ("bec", run_bec), ("collisions", run_collisions), ("ac", run_ac)):
-        if name in cfg:
+        if name in cfg and precomputed and name in precomputed:
+            writers[name](precomputed[name], model, cfg, Ts, folder); done = True
+        elif name in cfg:
             fn(model, cfg, Ts, folder); done = True
     if "experiment" in cfg:                                   # virtual experiments ([[experiment]] tables)
         from ..experiments.runners import run_all
@@ -323,16 +336,38 @@ def main(argv=None):
                                  "quantum kinetic theory.  Commands: check (model summary), bands (band structure), "
                                  "run (every calculation table of the file), symmetry (point group, allowed tensors).")
     ap.add_argument("--version", action="version", version=f"qinetic {__version__}")
-    ap.add_argument("command", choices=["check", "bands", "run", "symmetry", "schema"],
-                    help="schema prints the reference of the input file (no input needed)")
-    ap.add_argument("input", nargs="?", help="TOML input file")
+    ap.add_argument("command", choices=["check", "bands", "run", "symmetry", "schema", "cache"],
+                    help="schema prints the reference of the input file (no input needed); cache ls | clear")
+    ap.add_argument("input", nargs="?", help="TOML input file (cache: ls or clear)")
     ap.add_argument("-o", "--output", help="output folder (default: [output] folder, or results/<input name>)")
     ap.add_argument("--debug", action="store_true", help="show the full Python traceback of an error")
+    g = ap.add_argument_group("several nodes (qkt run; see qinetic.scan)")
+    g.add_argument("--split", type=int, help="cut the run into N parts: a Slurm array plus an assembly job "
+                   "(temperatures, or the points of a [scan] table); without Slurm the parts run here in turn")
+    g.add_argument("--max-nodes", type=int, dest="max_nodes", help="array tasks running at the same time (default 4)")
+    g.add_argument("--partition", help="Slurm partition"); g.add_argument("--time", help="Slurm time limit per task")
+    g.add_argument("--mem", help="Slurm memory per task (default 20G)")
+    g.add_argument("--cpus-per-task", type=int, dest="cpus_per_task", help="cores per task (default 12)")
+    g.add_argument("--resume", action="store_true", help="submit only the parts whose results are not in the cache")
+    g.add_argument("--dry-run", action="store_true", dest="dry_run", help="print the batch scripts, submit nothing")
+    g.add_argument("--local", action="store_true", help="compute the parts here, one after the other (no Slurm)")
+    g.add_argument("--part", type=int, help=argparse.SUPPRESS)          # one array task (written in the scripts)
+    g.add_argument("--assemble", action="store_true", help=argparse.SUPPRESS)
+    g.add_argument("--cache-dir", dest="cache_dir", help="results cache (default results/cache or $QKT_CACHE_DIR)")
+    g.add_argument("--older-than", type=float, dest="older_than", help="cache clear: only entries older than DAYS")
+    g.add_argument("--entry", help="cache clear: only entries whose hash starts with this")
     a = ap.parse_args(argv)
     if a.command == "schema":
         from ..inputs.schema import reference_markdown
         print(reference_markdown())
         return 0
+    if a.command == "cache":
+        from .. import cache as CA
+        try:
+            return CA.cli(a.input or "ls", a.cache_dir, a.older_than, a.entry)
+        except ValueError as e:
+            print(f"input error: {e}", file=sys.stderr)
+            return 2
     if a.input is None:
         ap.error(f"{a.command} needs an input file")
     try:
@@ -347,8 +382,19 @@ def main(argv=None):
             print(f"warning: {msg}", file=sys.stderr)
         folder = a.output or cfg.get("output", {}).get("folder") or \
             os.path.join("results", os.path.splitext(os.path.basename(a.input))[0])
+        split_run = a.command == "run" and ("scan" in cfg or a.part is not None or a.assemble or a.resume or a.dry_run
+                                            or (a.split or cfg.get("parallel", {}).get("split", 1)) > 1)
         if a.command == "check":
             cmd_check(cfg)
+        elif split_run:
+            from .. import scan
+            if scan.computes_here(a, cfg):                    # local parts + assembly, or the assembly job
+                os.makedirs(folder, exist_ok=True)
+                meta = _provenance(a, cfg, folder)
+                scan.dispatch(a, cfg, raw, folder, log=_log)
+                _finish(meta, folder)
+            else:                                             # one array task (cache only) or the submission
+                scan.dispatch(a, cfg, raw, folder, log=_log)
         else:
             os.makedirs(folder, exist_ok=True)
             meta = _provenance(a, cfg, folder)

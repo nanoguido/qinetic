@@ -187,6 +187,9 @@ one spin species (multiply by 2 for spin-degenerate electrons).
 """
 import numpy as np
 import scipy.linalg as sla
+import scipy.sparse as sp
+
+from . import linalg as LA
 
 from .lifetimes import Channel, Lifetimes, States, _model_functions, shell
 from .statistics import bose, fermi
@@ -435,6 +438,30 @@ class ElectronPhononChannel(Channel):
         Wn = TWO_PI * g2 * nn * (self._delta(states, dE - om) + self._delta(states, dE + om))
         return np.sum(_fill_forward(Wn, om, states), axis=-1) * (ch[:, None] / ch[None, :])
 
+    def pair_rates_rows(self, states, idx):
+        """Rows idx of pair_rates without the (P, P, nb) couplings of all pairs (lifetimes sparse_operator: the
+        operator in CSR form, row block by row block).  The diagonal W_ll (the q = 0 extrapolation of _fill_forward)
+        is left out: it cancels in the operator."""
+        idx = np.asarray(idx, int)
+        if self._cache is not None and self._cache[0] is states:
+            om, g2 = self._cache[1][idx], self._cache[2][idx]
+        else:
+            om, g2 = self.coupling.couplings(states, idx)
+        T = self.T
+        if self.mode == "quasielastic":
+            Wn = 2 * TWO_PI * g2 * thermal_factor(om / T)
+            return np.sum(Wn, axis=-1) * states.kernel_rows(idx)
+        if states.mode != "grid":
+            raise ValueError("inelastic electron-phonon scattering needs states on an energy grid (shell_stack or "
+                             "lifetimes.grid_states)")
+        E = states.E
+        dE = (E[idx, None] - E[None, :])[..., None]
+        with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+            nn = np.where(om > 0, 1.0 / (2 * np.sinh(0.5 * om / T)), 0.0)
+            ch = np.cosh(np.clip(0.5 * E / T, -700, 700))
+        Wn = TWO_PI * g2 * nn * (self._delta(states, dE - om) + self._delta(states, dE + om))
+        return np.sum(Wn, axis=-1) * (ch[idx, None] / ch[None, :])
+
 
 def _fill_forward(Wn, om, states):
     """Shell states: the pair l' = l (q = 0, where an acoustic mode is absent) is a node of the angular quadrature at
@@ -502,14 +529,16 @@ class ThermalLifetimes(Lifetimes):
     (-df0/dE)_l (the inelastic electron-phonon operator; elastic channels are symmetric with it as well, up to the
     width of their energy kernel).  Shell states: identical to Lifetimes."""
 
-    def __init__(self, states, channels, T, eta=1e-9):
-        super().__init__(states, channels, eta)
+    def __init__(self, states, channels, T, eta=1e-9, sparse=None, solver="auto"):
+        super().__init__(states, channels, eta, sparse=sparse, solver=solver)
         self.T = float(T)
 
     def _s(self):
         return self.states.m * self.states.weights(self.T)
 
     def solve(self, B):
+        if self._use_sparse():                       # Lifetimes.solve with T: the same symmetric form, CSR
+            return super().solve(B)
         st = self.states
         s = self._s()
         if self._fac is None:
@@ -1014,9 +1043,14 @@ class PhononDrag2D:
         return self.T * quad / float(self.B[:self.n_e, 0] @ xi) ** 2
 
 
-def _scaled_solve(A, B):
+def _scaled_solve(A, B, solver="auto", rtol=1e-13):
     """Solve the symmetric positive system A x = B with Jacobi scaling (the thermal measures of the states span many
-    orders of magnitude: N(N + 1) ~ e^(-omega/T))."""
+    orders of magnitude: N(N + 1) ~ e^(-omega/T)).  Dense: LAPACK; CSR: engines.linalg.SymmetricSolver (conjugate
+    gradients on the scaled matrix, relative residual rtol)."""
+    if sp.issparse(A):
+        d = 1.0 / np.sqrt(A.diagonal())
+        y = LA.SymmetricSolver(LA.scale(A, d, d), solver, rtol=rtol).solve((np.asarray(B, float).T * d).T)
+        return (y.T * d).T
     d = 1.0 / np.sqrt(np.diag(A))
     y = sla.solve(A * np.outer(d, d), (B.T * d).T, assume_a="sym")
     return (y.T * d).T
@@ -1561,10 +1595,14 @@ class LatticeDrag2D:
               (exact for an isotropic phonon set with 1; a variational truncation otherwise: L only grows with it)
     degeneracy spin x valley flavours g (identical copies: carrier measures and processes x g)
     steps, window  carrier energies E_i = i h (h = T / steps), |E| <= window T (from the band bottom for bosons)
+    sparse    None (automatic: CSR from engines.linalg.SPARSE_MIN unknowns on when C is less than 30 % full; the
+              public operator() / full_operator() stay dense), True (CSR everywhere) or False (dense, as before);
+              the sparse solves use Jacobi-preconditioned conjugate gradients (solver, rtol 1e-13: the Onsager
+              matrix equals the dense one to ~1e-12)
     """
 
     def __init__(self, band, phonons, coupling, T, phonon_channels=None, gamma_e=0.0, harmonics=1, degeneracy=1,
-                 steps=4, window=30.0, method="full", normal=("normal",)):
+                 steps=4, window=30.0, method="full", normal=("normal",), sparse=None, solver="auto"):
         self.band, self.ph, self.coupling, self.T = band, phonons, coupling, float(T)
         self.stats = band.stats
         self.gamma_e, self.degeneracy = gamma_e, float(degeneracy)
@@ -1583,6 +1621,9 @@ class LatticeDrag2D:
         self.k = band.k(self.E)
         self.n_e, self.n_p = len(self.E), phonons.P
         self.ne = self.n_e * self.H                                          # carrier unknowns
+        self.sparse = LA.want_sparse(self.ne + self.n_p, sparse)
+        self._sparse_asked = sparse is True
+        self.solver = solver
         self._build()
 
     # ------------------------------------------------------------------ the operator
@@ -1657,7 +1698,10 @@ class LatticeDrag2D:
         vals = [Y1.ravel(), np.ones(npr), (-(1 - t)[:, None] * Y2).ravel(), (-t[:, None] * Y2).ravel()]
         n = self.ne + npn
         A = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(npr, n))
-        self.C = np.asarray((A.T @ sp.diags(Wt) @ A).todense())
+        Csp = (A.T @ sp.diags(Wt) @ A).tocsr()
+        if self.sparse and not self._sparse_asked and Csp.nnz > 0.3 * n * n:   # automatic: dense when it pays
+            self.sparse = False
+        self.C = Csp if self.sparse else np.asarray(Csp.todense())
         self.process = dict(i=I, p=J, j=jl, t=t, weight=Wt, theta=t1, theta2=t2)
         # measures: carriers sum_k w Y_h^2 -> g h dos w / 2;  phonons m n (n + 1)
         self.w_e = _thermal_weight(self.stats, E, T)
@@ -1675,18 +1719,29 @@ class LatticeDrag2D:
         self.B[self.ne:, 5] = self.mu_p * om * ph.v[:, 1]
         ge = self.gamma_e(E) if callable(self.gamma_e) else np.full(ne, float(self.gamma_e))
         self.D_e = np.repeat(self.mu_e * ge, H)
-        self.D_p = collision_matrix(ph, self.channels, T, self.method, self.normal) if self.channels else \
-            np.zeros((npn, npn))
+        self.D_p = collision_matrix(ph, self.channels, T, self.method, self.normal, sparse=self.sparse) \
+            if self.channels else (sp.csr_matrix((npn, npn)) if self.sparse else np.zeros((npn, npn)))
 
     def operator(self):
-        """The symmetric carrier-phonon operator C (x.C.x = sum P (phi_k + chi_q - phi_k')^2)."""
-        return self.C
+        """The symmetric carrier-phonon operator C (x.C.x = sum P (phi_k + chi_q - phi_k')^2); dense, CSR only with
+        LatticeDrag2D(..., sparse=True)."""
+        return self.C.toarray() if sp.issparse(self.C) and not self._sparse_asked else self.C
 
     def full_operator(self):
+        """C plus the carrier and phonon relaxation blocks (dense, CSR only with sparse=True)."""
+        A = self._full()
+        return A.toarray() if sp.issparse(A) and not self._sparse_asked else A
+
+    def _full(self):
+        if self.sparse:
+            return (self.C + sp.block_diag([sp.diags(self.D_e), sp.csr_matrix(self.D_p)])).tocsr()
         A = self.C.copy()
         A[:self.ne, :self.ne] += np.diag(self.D_e)
         A[self.ne:, self.ne:] += self.D_p
         return A
+
+    def _solve(self, A, B):
+        return _scaled_solve(A, B, self.solver)
 
     def drift(self, axis=0):
         """The drift along axis, x = (k(E) cos theta or sin theta, q_axis): C x = 0 (momentum conservation)."""
@@ -1697,12 +1752,12 @@ class LatticeDrag2D:
 
     def phonon_decay_rate(self):
         """Damping 1/tau_pe of every phonon state by the carriers (diagonal of C over the phonon measure)."""
-        d = np.diag(self.C)[self.ne:]
+        d = LA.diagonal(self.C)[self.ne:]
         return np.where(self.mu_p > 0, d / np.where(self.mu_p > 0, self.mu_p, 1.0), 0.0)
 
     def _active(self, clamped):
-        A = self.full_operator()
-        idx = np.arange(self.ne) if clamped else np.flatnonzero(np.diag(A) > 0)
+        A = self._full()
+        idx = np.arange(self.ne) if clamped else np.flatnonzero(LA.diagonal(A) > 0)
         return A, idx
 
     def transport(self, clamped=False):
@@ -1711,7 +1766,7 @@ class LatticeDrag2D:
         sigma_t (2 x 2), S_drag_t = sigma^-1 L_c,hp / T.  clamped: phonons held in equilibrium."""
         A, idx = self._active(clamped)
         B = self.B[idx]
-        X = _scaled_solve(A[np.ix_(idx, idx)], B)
+        X = self._solve(LA.submatrix(A, idx), B)
         L6 = B.T @ X / self.T
         L = L6[np.ix_([0, 2, 4], [0, 2, 4])]
         sig = L[0, 0]
@@ -1725,14 +1780,14 @@ class LatticeDrag2D:
     def peltier_drag(self):
         """Pi_drag = J_Q,ph / J under an electric field alone."""
         A, idx = self._active(False)
-        x = _scaled_solve(A[np.ix_(idx, idx)], self.B[idx, 0])
+        x = self._solve(LA.submatrix(A, idx), self.B[idx, 0])
         return float(self.B[idx, 4] @ x) / float(self.B[idx, 0] @ x)
 
     def seebeck_drag(self):
         """S_drag = J(phonon heat force) / (T sigma)."""
         A, idx = self._active(False)
-        x = _scaled_solve(A[np.ix_(idx, idx)], self.B[idx, 4])
-        y = _scaled_solve(A[np.ix_(idx, idx)], self.B[idx, 0])
+        x = self._solve(LA.submatrix(A, idx), self.B[idx, 4])
+        y = self._solve(LA.submatrix(A, idx), self.B[idx, 0])
         return float(self.B[idx, 0] @ x) / float(self.B[idx, 0] @ y) / self.T
 
     def herring(self):
@@ -1742,16 +1797,17 @@ class LatticeDrag2D:
         (C. Herring, Phys. Rev. 96, 1163 (1954); independent of a constant gamma_e; with diagonal phonon relaxation
         the sum (1/2n) sum_q C_q tau_p / tau_pe of PhononDrag2D.herring)."""
         ne = self.ne
-        A = self.full_operator()
-        App = A[ne:, ne:]
-        on = np.flatnonzero(np.diag(App) > 0)
+        A = self._full()
+        App = LA.submatrix(A, np.arange(ne, A.shape[0]))
+        on = np.flatnonzero(LA.diagonal(App) > 0)
         chi = np.zeros(self.n_p)
-        chi[on] = _scaled_solve(App[np.ix_(on, on)], self.B[ne:, 4][on])
+        chi[on] = self._solve(LA.submatrix(App, on), self.B[ne:, 4][on])
         De = self.D_e if np.any(self.D_e > 0) else np.repeat(self.mu_e, self.H)
         ok = De > 0
         Bc = self.B[:ne, 0]
         y = np.where(ok, Bc / np.where(ok, De, 1.0), 0.0)
-        return float(-y @ (self.C[:ne, ne:] @ chi)) / (self.T * float(y @ Bc))
+        Cep = LA.submatrix(self.C, np.arange(ne), np.arange(ne, self.C.shape[0]))
+        return float(-y @ (Cep @ chi)) / (self.T * float(y @ Bc))
 
 
 def drag_thermopower_low_T(T, band, D, density, c, tau_b, degeneracy=1):

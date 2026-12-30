@@ -62,3 +62,22 @@ def test_drag_thermopower_linear_in_tau_and_positive():
     s1 = m.drag_thermopower(1.0, 10.0, **KW)
     s2 = m.drag_thermopower(1.0, 20.0, **KW)
     assert s1 > 0 and np.isclose(s2, 2 * s1, rtol=1e-12)
+
+
+def test_castro_eq5_equals_process_a_and_b_doubles_it():
+    """Castro et al. 2010, Eq. (5) (absorb one ZA, emit the other) is our process (a); process (b) (absorb or emit
+    both; Mariani-von Oppen 2010, Eq. (26)) gives the same at T >> T_BG; Eq. (5) has the leading log
+    D^2 T^2 ln(2 k_F / q_c) / (16 pi kappa^2 v_F k_F) and is exactly ~ T^2 (no ln T)."""
+    kF, T = 0.05, 1.0
+    for g, g2 in ((1.0, 0.0), (0.0, 1.0)):
+        m = membrane(g, g2, 1e-3 * kF)
+        ra = m.scattering_rate(T, types=("a",), **KW)
+        rb = m.scattering_rate(T, types=("b",), **KW)
+        r5 = m.castro_eq5_rate(T)
+        assert np.isclose(ra, r5, rtol=3e-3), (g, g2, ra / r5)
+        assert np.isclose(rb, ra, rtol=3e-3), (g, g2, rb / ra)
+        assert np.isclose(m.castro_eq5_rate(2 * T) / r5, 4.0, rtol=3e-3)
+        e = {qc: membrane(g, g2, qc * kF).castro_eq5_rate(T) for qc in (1e-3, 1e-4)}
+        D2 = g ** 2 / 2 + g2 ** 2
+        slope = (e[1e-4] - e[1e-3]) / np.log(10.0)
+        assert np.isclose(slope, D2 * T ** 2 / (16 * np.pi * 500.0 * kF), rtol=3e-2), (g, g2)

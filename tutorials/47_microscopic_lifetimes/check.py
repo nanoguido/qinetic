@@ -289,8 +289,10 @@ for script, what in (("check_electron_phonon.py", "electron-phonon section"), ("
                      ("check_extrinsic_q0.py", "extrinsic tau^0 second-order section"),
                      ("check_extrinsic_beyond_born.py", "extrinsic beyond Born section"),
                      ("check_afm_four_magnon.py", "four-magnon AFM section"),
+                     ("check_afm_sigma_model.py", "four-magnon AFM: sigma-model and Harris et al. limits"),
                      ("check_lattice_drag.py", "phonon drag with lattice phonons"),
                      ("check_efield_nonlinear.py", "electric field, field-corrected collision integral"),
+                     ("check_efield_second_order.py", "second-order electric response of a tilted cone"),
                      ("check_drag_couplings.py", "flexural, optical, screened and magnon drag couplings"),
                      ("check_flexural.py", "flexural section")):
     path = os.path.join(HERE, script)

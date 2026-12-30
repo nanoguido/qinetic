@@ -18,6 +18,7 @@ import time
 from math import pi
 
 import numpy as np
+from qinetic import parallel
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from checks import Report, results_folder, save_figure, style  # noqa: E402
@@ -82,11 +83,8 @@ r.close("band term with the Q = 0 envelope: flux / 2 pi", flux / (2 * pi), -1.0,
 
 # ------------------------------------------------------------------ 5. Omega_X(Q), E(Q) and the Hall coefficient
 Qs = np.r_[np.linspace(0.0, 0.2, 11), np.linspace(0.25, 1.2, 20)]
-OmQ, EQ, BtQ = [], [], []
-for Q in Qs:
-    o, e = Fp.berry_curvature([Q, 0.0])
-    OmQ.append(o); EQ.append(e); BtQ.append(Fp.band_term([Q, 0.0]))
-OmQ, EQ, BtQ = map(np.array, (OmQ, EQ, BtQ))
+OmQ, EQ = map(np.asarray, Fp.berry_curvatures(np.c_[Qs, np.zeros_like(Qs)]))
+BtQ = np.array(parallel.pmap(lambda Q: Fp.band_term([Q, 0.0]), list(Qs)))
 say("Omega_X(Q):", np.round(OmQ, 4))
 say("band term :", np.round(BtQ, 4))
 M_X = 1.0 / np.polyfit(Qs[:6] ** 2, EQ[:6] - EQ[0], 1)[0] / 2

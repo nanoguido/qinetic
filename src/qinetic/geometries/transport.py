@@ -69,7 +69,11 @@ def principal_layer(H):
 
 # ------------------------------------------------------------------ Green functions
 def surface_green(z, H00, t, tol=1e-12, maxiter=200):
-    """Surface Green function of a semi-infinite chain of layers H00 coupled by t (surface -> bulk), decimation."""
+    """Surface Green function of a semi-infinite chain of layers H00 coupled by t (surface -> bulk), decimation.
+    z a number: (M, M); z an array of energies: (len(z), M, M), all energies decimated at once (stacked LAPACK and
+    BLAS calls, each energy stopped at its own convergence: the same iterations and numbers as one by one)."""
+    if np.ndim(z) > 0:
+        return _surface_green_stack(np.asarray(z, complex).ravel(), H00, t, tol, maxiter)
     es, e, a, b = H00.copy(), H00.copy(), t.copy(), t.conj().T.copy()
     I = np.eye(len(H00))
     for _ in range(maxiter):
@@ -82,46 +86,82 @@ def surface_green(z, H00, t, tol=1e-12, maxiter=200):
     return np.linalg.inv(z * I - es)
 
 
-def transmission(model, Ny, E, Nx=1, disorder=0.0, seed=0, eta=1e-8, charge=None):
+def _surface_green_stack(z, H00, t, tol, maxiter):
+    n, M = len(z), len(H00)
+    H00, t = np.asarray(H00, complex), np.asarray(t, complex)
+    es = np.broadcast_to(H00, (n, M, M)).copy(); e = es.copy()
+    a = np.broadcast_to(t, (n, M, M)).copy(); b = np.broadcast_to(t.conj().T, (n, M, M)).copy()
+    I = np.eye(M)
+    zz = z[:, None, None]
+    act = np.arange(n)
+    for _ in range(maxiter):
+        if len(act) == 0:
+            break
+        aa, bb, ee = a[act], b[act], e[act]
+        g = np.linalg.inv(zz[act] * I - ee)
+        agb, bga = aa @ g @ bb, bb @ g @ aa
+        es[act], e[act] = es[act] + agb, ee + agb + bga
+        a_new, b_new = aa @ g @ aa, bb @ g @ bb
+        a[act], b[act] = a_new, b_new
+        conv = np.abs(a_new).max(axis=(1, 2)) + np.abs(b_new).max(axis=(1, 2)) < tol
+        act = act[~conv]
+    return np.linalg.inv(zz * I - es)
+
+
+def _transmission_stack(E, H00, H01, dis, Nx, eta, q, vals):
+    """T(E) (and T by charge) of a stack of energies: the recursion of transmission() on stacked matrices."""
+    n, M = len(E), len(H00)
+    z = (E + 1j * eta)[:, None, None]
+    I = np.eye(M)
+    H10 = H01.conj().T
+    gL = _surface_green_stack(E + 1j * eta, H00, H10, 1e-12, 200)           # left lead: towards -x
+    gR = _surface_green_stack(E + 1j * eta, H00, H01, 1e-12, 200)           # right lead: towards +x
+    SL = H10 @ gL @ H01
+    SR = H01 @ gR @ H10
+    GL, GR = 1j * (SL - np.conj(np.swapaxes(SL, 1, 2))), 1j * (SR - np.conj(np.swapaxes(SR, 1, 2)))
+    G = np.linalg.inv(z * I - H00 - np.diag(dis[0]) - SL - (SR if Nx == 1 else 0))
+    G1n = G
+    for k in range(1, Nx):
+        Sig = H10 @ G @ H01
+        G = np.linalg.inv(z * I - H00 - np.diag(dis[k]) - Sig - (SR if k == Nx - 1 else 0))
+        G1n = G1n @ H01 @ G
+    A = GL @ G1n
+    G1nH = np.conj(np.swapaxes(G1n, 1, 2))
+    T = np.real(np.trace(A @ GR @ G1nH, axis1=1, axis2=2))
+    Tq = {}
+    for v in (vals if q is not None else []):
+        P = np.diag((np.abs(q - v) < 1e-9).astype(float))
+        Tq[float(v)] = np.real(np.trace(A @ (P @ GR @ P) @ G1nH, axis1=1, axis2=2))
+    return T, Tq
+
+
+def transmission(model, Ny, E, Nx=1, disorder=0.0, seed=0, eta=1e-8, charge=None, workers=None):
     """
     Transmission T(E) between the two leads through Nx clean (disorder = 0) or disordered principal layers.
     disorder = W: on-site energies uniform in [-W/2, W/2] on every orbital of the device (Anderson).
     charge: a diagonal charge of the model ("sz"): returns also T resolved by the charge arriving in the right lead.
+    The energies are independent: they are processed in stacks (decimation and recursion on stacked matrices) and the
+    stacks on parallel.pmap (workers; None: parallel.workers()), the same numbers as one energy at a time.
     Returns dict(E, T [, T_by_charge {value: T}]) ."""
+    from .. import parallel
     H00, H01 = principal_layer(slices(model, Ny))
     n = len(H00)
     E = np.atleast_1d(np.asarray(E, float))
     rng = np.random.default_rng(seed)
     dis = [rng.uniform(-disorder / 2, disorder / 2, n) if disorder else np.zeros(n) for _ in range(Nx)]
-    q = None
+    q = vals = None
     if charge is not None:
         from .finite import _charge_diag
         q = _charge_diag(model, charge, n // np.asarray(model.species.metric).shape[0])
         vals = np.unique(np.round(q, 9))
-    I = np.eye(n)
-    T = np.zeros(len(E)); Tq = {float(v): np.zeros(len(E)) for v in (vals if q is not None else [])}
-    for i, e in enumerate(E):
-        z = e + 1j * eta
-        gL = surface_green(z, H00, H01.conj().T)           # left lead: from its surface towards -x
-        gR = surface_green(z, H00, H01)                    # right lead: towards +x
-        SL = H01.conj().T @ gL @ H01                        # self-energies on the first and last device layer
-        SR = H01 @ gR @ H01.conj().T
-        GL, GR = 1j * (SL - SL.conj().T), 1j * (SR - SR.conj().T)
-        # recursive Green function: G_nn of layers 1..n (left part only) and G_1n
-        G = np.linalg.inv(z * I - H00 - np.diag(dis[0]) - SL - (SR if Nx == 1 else 0))
-        G1n = G
-        for k in range(1, Nx):
-            Sig = H01.conj().T @ G @ H01
-            G = np.linalg.inv(z * I - H00 - np.diag(dis[k]) - Sig - (SR if k == Nx - 1 else 0))
-            G1n = G1n @ H01 @ G
-        A = GL @ G1n
-        T[i] = np.real(np.trace(A @ GR @ G1n.conj().T))
-        for v in Tq:
-            P = np.diag((np.abs(q - v) < 1e-9).astype(float))
-            Tq[v][i] = np.real(np.trace(A @ (P @ GR @ P) @ G1n.conj().T))
+    stack = max(1, min(len(E), 400_000 // max(n * n, 1)))
+    nparts = max(1, -(-len(E) // stack))
+    parts = parallel.pmap(lambda sl: _transmission_stack(E[sl], H00, H01, dis, Nx, eta, q, vals),
+                          [parallel.split(len(E), nparts, i) for i in range(nparts)], workers=workers)
+    T = np.concatenate([p[0] for p in parts])
     out = dict(E=E, T=T)
     if q is not None:
-        out["T_by_charge"] = Tq
+        out["T_by_charge"] = {float(v): np.concatenate([p[1][float(v)] for p in parts]) for v in vals}
     return out
 
 

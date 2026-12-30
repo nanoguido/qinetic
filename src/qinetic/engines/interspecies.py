@@ -118,6 +118,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from . import linalg as LA
 from .statistics import bose, fermi
 from .diagonalize import colpa_grid
 
@@ -413,6 +414,8 @@ class Interspecies:
     window  : None or (E_lo, E_hi): only carrier modes with energies in the window (prefilter, see above)
     boson_max : None or the largest boson energy kept
     pairs   : include the pair processes of Bogoliubov carriers (default True; no effect for other carriers)
+    workers : processes of the enumeration (None: parallel.workers()); the chunks of momentum pairs are independent
+              and their processes are concatenated in the serial order (identical results)
 
     Stored per scattering process p: carrier modes ia (initial), fa (final), boson mode mb, the weight
     W = 2 pi |g|^2 delta / N, the mismatch dE = E_f - E_i - w and whether it is a normal process.
@@ -420,7 +423,7 @@ class Interspecies:
     """
 
     def __init__(self, A, B, vertex, sigma, cutoff=5.0, normal_only=False, adaptive=None, chunk=400000,
-                 window=None, boson_max=None, pairs=True):
+                 window=None, boson_max=None, pairs=True, workers=None):
         if B.stats != "bose":
             raise ValueError("interspecies: the exchanged species B must be bosons")
         if (A.N1, A.N2) != (B.N1, B.N2) or abs(B.shift) > 0:
@@ -443,7 +446,9 @@ class Interspecies:
         self.in_window = inA
         bog = A.bogoliubov
         rows = {k: [] for k in ("ik", "ni", "iq", "m", "kf", "nf", "W", "dE", "normal")}
-        for ik, iq, kf in self._momentum_pairs(chunk, "scatter"):
+
+        def scatter(spec):
+            ik, iq, kf = self._pair_chunk(spec, "scatter")
             dE = A.E[kf][:, :, None, None] - A.E[ik][:, None, None, :] - B.E[iq][:, None, :, None]
             grad = A.v[kf][:, :, None, None, :] - B.v[iq][:, None, :, None, :]       # d(dE)/dq at fixed k
             sg = np.broadcast_to(smearing(grad, A, sigma, adaptive), dE.shape)
@@ -451,7 +456,7 @@ class Interspecies:
             ok &= inA[kf][:, :, None, None] & inA[ik][:, None, None, :]
             sel = np.any(ok, axis=(1, 2, 3))
             if not np.any(sel):
-                continue
+                return None
             ik, iq, kf, dE, ok, sg = ik[sel], iq[sel], kf[sel], dE[sel], ok[sel], sg[sel]
             if bog:
                 g = _scatter_amplitude(vertex, A.k[ik], A.k[kf], B.k[iq], B.amp[iq], A.u[ik], A.w[ik], A.u[kf],
@@ -461,33 +466,40 @@ class Interspecies:
             W = 2 * np.pi * np.abs(g) ** 2 * gaussian(dE, sg) / Nk
             p, nf, m, ni = np.nonzero(ok & (W > 0))
             normal = np.all(np.abs(A.uc[ik[p]] + B.uc[iq[p]] - A.uc[kf[p]]) < 1e-9, axis=1)
-            for key, val in (("ik", ik[p]), ("ni", ni), ("iq", iq[p]), ("m", m), ("kf", kf[p]), ("nf", nf),
-                             ("W", W[p, nf, m, ni]), ("dE", dE[p, nf, m, ni]), ("normal", normal)):
+            return (("ik", ik[p]), ("ni", ni), ("iq", iq[p]), ("m", m), ("kf", kf[p]), ("nf", nf),
+                    ("W", W[p, nf, m, ni]), ("dE", dE[p, nf, m, ni]), ("normal", normal))
+
+        for res in LA.pmap(scatter, self._pair_specs(chunk, "scatter"), workers=workers):
+            for key, val in res or ():
                 rows[key].append(val)
         for key, val in rows.items():
             setattr(self, key, np.concatenate(val) if val else np.zeros(0))
         # ---------------------------------------------------------- pair processes Y + Z <-> B (Bogoliubov carriers)
         prow = {k: [] for k in ("pa", "pz", "pm", "pW", "pdE", "pnormal")}
+        def pair(spec):
+            iy, iz, iq = self._pair_chunk(spec, "pair")
+            dE = B.E[iq][:, None, :, None] - A.E[iy][:, :, None, None] - A.E[iz][:, None, None, :]
+            grad = A.v[iy][:, :, None, None, :] - B.v[iq][:, None, :, None, :]    # d(dE)/dq at fixed Z
+            sg = np.broadcast_to(smearing(grad, A, sigma, adaptive), dE.shape)
+            ok = (np.abs(dE) < cutoff * sg) & inB[iq][:, None, :, None]
+            ok &= inA[iy][:, :, None, None] & inA[iz][:, None, None, :]
+            sel = np.any(ok, axis=(1, 2, 3))
+            if not np.any(sel):
+                return None
+            iy, iz, iq, dE, ok, sg = iy[sel], iz[sel], iq[sel], dE[sel], ok[sel], sg[sel]
+            g = _pair_amplitude(vertex, A.k[iy], A.k[iz], B.k[iq], B.amp[iq], A.u[iy], A.w[iy], A.u[iz],
+                                A.w[iz])
+            W = 2 * np.pi * np.abs(g) ** 2 * gaussian(dE, sg) / Nk
+            p, y, m, z = np.nonzero(ok & (W > 0))
+            same = (iy[p] == iz[p]) & (y == z)
+            Wp = W[p, y, m, z] * np.where(same, 0.25, 0.5)          # ordered pairs; Y = Z counted once
+            normal = np.all(np.abs(A.uc[iy[p]] + A.uc[iz[p]] - B.uc[iq[p]]) < 1e-9, axis=1)
+            return (("pa", iy[p] * A.nb + y), ("pz", iz[p] * A.nb + z), ("pm", iq[p] * B.nb + m),
+                    ("pW", Wp), ("pdE", dE[p, y, m, z]), ("pnormal", normal))
+
         if bog and pairs and np.any(inA) and np.any(inB) and self._pairs_possible(inA, inB):
-            for iy, iz, iq in self._momentum_pairs(chunk, "pair"):
-                dE = B.E[iq][:, None, :, None] - A.E[iy][:, :, None, None] - A.E[iz][:, None, None, :]
-                grad = A.v[iy][:, :, None, None, :] - B.v[iq][:, None, :, None, :]    # d(dE)/dq at fixed Z
-                sg = np.broadcast_to(smearing(grad, A, sigma, adaptive), dE.shape)
-                ok = (np.abs(dE) < cutoff * sg) & inB[iq][:, None, :, None]
-                ok &= inA[iy][:, :, None, None] & inA[iz][:, None, None, :]
-                sel = np.any(ok, axis=(1, 2, 3))
-                if not np.any(sel):
-                    continue
-                iy, iz, iq, dE, ok, sg = iy[sel], iz[sel], iq[sel], dE[sel], ok[sel], sg[sel]
-                g = _pair_amplitude(vertex, A.k[iy], A.k[iz], B.k[iq], B.amp[iq], A.u[iy], A.w[iy], A.u[iz],
-                                    A.w[iz])
-                W = 2 * np.pi * np.abs(g) ** 2 * gaussian(dE, sg) / Nk
-                p, y, m, z = np.nonzero(ok & (W > 0))
-                same = (iy[p] == iz[p]) & (y == z)
-                Wp = W[p, y, m, z] * np.where(same, 0.25, 0.5)          # ordered pairs; Y = Z counted once
-                normal = np.all(np.abs(A.uc[iy[p]] + A.uc[iz[p]] - B.uc[iq[p]]) < 1e-9, axis=1)
-                for key, val in (("pa", iy[p] * A.nb + y), ("pz", iz[p] * A.nb + z), ("pm", iq[p] * B.nb + m),
-                                 ("pW", Wp), ("pdE", dE[p, y, m, z]), ("pnormal", normal)):
+            for res in LA.pmap(pair, self._pair_specs(chunk, "pair"), workers=workers):
+                for key, val in res or ():
                     prow[key].append(val)
         for key, val in prow.items():
             setattr(self, key, np.concatenate(val) if val else np.zeros(0, int if key in ("pa", "pz", "pm")
@@ -507,32 +519,41 @@ class Interspecies:
         self.n_processes = len(self.W)
         self.n_pairs = len(self.pW)
 
-    def _momentum_pairs(self, chunk, kind):
-        """Chunks of momentum triples.  scatter: (k_i, q, k_f = k_i + q); pair: (k_Y, k_Z, q = k_Y + k_Z).
+    def _pair_specs(self, chunk, kind):
+        """The chunks of momentum triples as (first, stop) ranges of the outer momentum (see _pair_chunk)."""
+        A = self.A
+        if kind == "scatter" and self.window is None:
+            n = A.Nk
+        else:
+            n = int(np.count_nonzero(np.any(self.in_window, axis=1)))
+        if n == 0:
+            return []
+        per = max(1, chunk // n)
+        return [(s0, min(s0 + per, n)) for s0 in range(0, n, per)]
+
+    def _pair_chunk(self, spec, kind):
+        """Momentum triples of one chunk.  scatter: (k_i, q, k_f = k_i + q); pair: (k_Y, k_Z, q = k_Y + k_Z).
         Without a window (and for scattering) every (k, q) of the grid, as in the original enumeration; with a
         window only the momenta that hold a carrier mode in the window."""
         A = self.A
         Nk = A.Nk
+        s0, s1 = spec
         if kind == "scatter" and self.window is None:
-            per = max(1, chunk // Nk)
-            iq_all = np.arange(Nk)
-            for s0 in range(0, Nk, per):
-                ik = np.repeat(np.arange(s0, min(s0 + per, Nk)), Nk)
-                iq = np.tile(iq_all, len(ik) // Nk)
-                yield ik, iq, A.plus(ik, iq)
-            return
+            ik = np.repeat(np.arange(s0, s1), Nk)
+            iq = np.tile(np.arange(Nk), len(ik) // Nk)
+            return ik, iq, A.plus(ik, iq)
         ks = np.nonzero(np.any(self.in_window, axis=1))[0]
         n = len(ks)
-        if n == 0:
-            return
-        per = max(1, chunk // n)
-        for s0 in range(0, n, per):
-            k1 = np.repeat(ks[s0:s0 + per], n)
-            k2 = np.tile(ks, len(k1) // n)
-            if kind == "scatter":
-                yield k1, A.difference(k2, k1), k2
-            else:
-                yield k1, k2, A.total(k1, k2)
+        k1 = np.repeat(ks[s0:s1], n)
+        k2 = np.tile(ks, len(k1) // n)
+        if kind == "scatter":
+            return k1, A.difference(k2, k1), k2
+        return k1, k2, A.total(k1, k2)
+
+    def _momentum_pairs(self, chunk, kind):
+        """Generator over the chunks of momentum triples (_pair_chunk), in order."""
+        for spec in self._pair_specs(chunk, kind):
+            yield self._pair_chunk(spec, kind)
 
     def _pairs_possible(self, inA, inB):
         """False when no boson can reach the energy of two carriers (a cheap test before the pair enumeration)."""
@@ -729,7 +750,7 @@ def _bogoliubov_rate_at(A_model, k, band, B, vertex, T, sigma, resolve=None, cut
 
 
 # ====================================================================== coupled linear response (drag)
-def coupled_response(coll, T, tau_A, tau_B, charges, use_coupling=True, solver="direct", tol=1e-11):
+def coupled_response(coll, T, tau_A, tau_B, charges, use_coupling=True, solver="auto", tol=1e-11):
     """
     Onsager matrix of the coupled two-species Boltzmann equation,
         C_tot = C (interspecies) + diag(w_A / tau_A, w_B / tau_B),
@@ -740,8 +761,11 @@ def coupled_response(coll, T, tau_A, tau_B, charges, use_coupling=True, solver="
     tau_A, tau_B : intrinsic relaxation times (scalars or per-mode arrays); tau_B = 0 keeps B in equilibrium
               (phi_B = 0), tau = np.inf means no intrinsic relaxation.
     use_coupling=False drops C (uncoupled species).
-    solver  : 'direct' (sparse LU) or 'cg' (conjugate gradients with a Jacobi preconditioner, relative residual tol;
-              C_tot is symmetric positive definite once the modes without weight are pinned): for large grids.
+    solver  : 'direct' (sparse LU, minimum-degree ordering of the symmetric pattern) or 'cg' (conjugate gradients
+              with a Jacobi preconditioner, relative residual tol; C_tot is symmetric positive definite once the modes
+              without weight are pinned): for large grids, 'cg' with tol = 1e-13 equals 'direct' to ~1e-12;
+              'auto' (default): 'direct' below engines.linalg.SPARSE_MIN modes, 'cg' with tol min(tol, 1e-13) above
+              (N = 80 electron-magnon grid: 3 s instead of 430 s).
     Returns (names, L) with L of shape (n_charges, 2, n_charges, 2):  J^alpha_a = sum L[alpha, a, beta, b] X^beta_b.
     """
     A, B = coll.A, coll.B
@@ -765,8 +789,11 @@ def coupled_response(coll, T, tau_A, tau_B, charges, use_coupling=True, solver="
     names = list(charges)
     Bm = np.array([[w[act] * np.asarray(charges[n], float)[act] * v[:, a] for a in (0, 1)] for n in names])
     rhs = Bm.reshape(-1, len(act)).T
-    if solver == "direct":
-        sol = spla.spsolve(Ct, rhs)
+    if solver == "auto":
+        solver = "cg" if LA.want_sparse(len(act)) else "direct"
+        tol = min(tol, 1e-13)
+    if solver == "direct":                     # sparse LU, one factorization, fill-reducing order of A + A^T
+        sol = spla.splu(Ct, permc_spec="MMD_AT_PLUS_A").solve(np.ascontiguousarray(rhs))
         sol = sol.reshape(len(act), -1) if sol.ndim == 1 else sol
     elif solver == "cg":
         Ct = Ct.tocsr()

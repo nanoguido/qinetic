@@ -42,6 +42,8 @@ linear-response engine. Then use spin and orbital Hall angles to read an orbital
 qkt check tutorials/51_torques_and_orbitronics/input.toml
 qkt bands tutorials/51_torques_and_orbitronics/input.toml -o results/tutorial_51
 python tutorials/51_torques_and_orbitronics/check.py results/tutorial_51          # about 2 minutes
+python tutorials/51_torques_and_orbitronics/check_orbital_torque.py results/tutorial_51   # about 2 minutes
+python tutorials/51_torques_and_orbitronics/check_magnon_torque.py results/tutorial_51    # about 8 minutes
 ```
 
 ## Input
@@ -99,6 +101,40 @@ sim = OP.simulate(OP.Stack(nb, ni, h_op=5.0, I_nl=1e-3), phis); OP.separate(sim)
   0.06–0.19; we use the geometric mean, 0.11. This is well below bulk intrinsic estimates of O(1), which points to
   limited orbital transparency of the interface.
 * The Ni-thickness curve is a prediction. It depends on λ_LF, and Keller et al. do not report it.
+
+### 4 · Orbital torque through L·S  (`check_orbital_torque.py`, `qinetic.engines.orbital_torque`)
+A p-orbital ferromagnet, H = ε(k) + α(L×k)_z + Δσ·m + λL·σ. The field drives an orbital accumulation, L·S turns it into
+spin, and the exchange turns the spin into a torque.
+* λ = 0: no torque at all. Small λ: torque = λ × the spin polarization of the orbital accumulation (closed form from
+  the spinless orbital model). In the continuum it cancels, so the torque starts at λ².
+* Large λ: the j = 1/2 doublet is the spin Rashba ferromagnet with α' = 2α/3, Δ' = −Δ/3 (the SOT closed forms).
+  The orbital-to-spin conversion tends to the Landé ratio (−1/4 for j = 1/2, +1/2 for j = 3/2), with the sign of ⟨L·S⟩
+  (Lee et al., Nat. Commun. 12, 6710 (2021)).
+* Bilayer: σ_net = σ_SH f_s + C_FM σ_OH f_L. With the Go et al. source (SHC/OHC = −0.28) the sign flips at C* = 0.37.
+![Orbital torque vs λ; conversion and its Landé limits; doublet → Rashba FM; bilayer sign change](../../docs/images/tutorial_51_orbital_torque.png)
+* **d shell.** The same model with L = 2 (real d orbitals, cubic 10Dq) has the Landé limits −1/6 (j = 3/2) and
+  +1/4 (j = 5/2). In the Fe/Co/Ni-like fillings at λ = 70 meV the damping-like torques have one sign and grow
+  Fe < Co < Ni (Ni/Fe ≈ 4), as Lee et al. (2021) find for the orbital torque. This is a minimal model, not a fit.
+* **First order in λ, damping-like part.** Perturbation theory of the interband formula, evaluated on the
+  spinless orbital model (`first_order_intrinsic`). It matches the full numerics to 1e-6 and vanishes in the continuum.
+![d-shell ferromagnets: damping-like torque and conversion vs λ](../../docs/images/tutorial_51_orbital_torque_d.png)
+
+### 5 · Magnon spin-transfer torque  (`check_magnon_torque.py`, `qinetic.experiments.magnon_torque`)
+A spin Hall source injects spin through an insulating magnet (NiO) into NiFe, as in Wang et al., Science 366, 1125 (2019).
+* Transmission: closed-form diffusive two-port with interface conductances. It equals the drift-diffusion of
+  `engines.accumulation`, tends to the spin-orbit torque when the spacer vanishes, and decays as e^{−d/λ_m}.
+* An FM spacer passes only p·m₁, so the torque goes as sin∠(m₁, m). An AFM spacer filters the transverse spin with λ_⊥.
+* Switching: the LLG-Slonczewski macrospin. In plane, j_c0 is the onset of precession and reversal comes a little
+  later. Perpendicular: Lee et al.'s formula is the saddle-node of the fixed point.
+* Material numbers are inputs. A torque through 25 nm NiO comparable to the direct one needs λ_m ≳ 30 nm.
+![Torque vs NiO thickness; FM/FM angular law; NiFe macrospin; critical current vs NiO thickness](../../docs/images/tutorial_51_magnon_torque.png)
+* **Field-like torque.** β = −Im g/Re g (an input, |β| ≲ 0.1). In plane: α(B_K + B_d/2)/(1 − αβ), or a saddle at
+  |β|B_J ≈ B_K when β < 0. Perpendicular: β lowers the threshold, evenly in its sign. β = 0 gives the results above.
+* **NiO thickness.** Tunneling electron torque + magnon torque through a film whose Néel order follows finite-size
+  scaling: a minimum near the ordering thickness, then a rise and the magnon decay. This is the qualitative picture
+  of Wang et al. (decrease to about 10 nm, rise to 25 nm). The inputs are listed in `check_magnon_torque.py`; the
+  model's rise is steeper than the measured one.
+![Torque vs NiO thickness; field-like torque and switching thresholds](../../docs/images/tutorial_51_magnon_torque_thickness.png)
 
 **Try next:** tilt m in `spin_orbit_torque` to see angular corrections beyond the two lowest-order torques; import
 first-principles Hall conductivities with `load_hall_table`; give `NormalMetal` a Ru layer (weak SHE, strong OHE).

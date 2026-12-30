@@ -32,7 +32,9 @@ methods on the same states.
     Lifetimes(states, {"impurities": ch1, "gilbert": GilbertDamping(1e-3)})
         .rates()          {name: 1/tau_l}            single-mode (quasiparticle) rates of every channel
         .total_rate()     Matthiessen sum  1/tau_l = sum_c 1/tau_l^c
-        .operator()       full operator    C = sum_c C^c
+        .operator()       full operator    C = sum_c C^c   (dense; Lifetimes(..., sparse=True): CSR)
+        .sparse_operator()  the same in scipy.sparse CSR form, built row block by row block (energy cutoff of the
+                          Gaussian delta: only pairs within cutoff * sigma are stored)
         .transport_times(full=True)   tau^tr_l = psi_l.v_l / |v_l|^2 with C psi = v (full=False: the Matthiessen
                           quasiparticle time, the relaxation-time approximation)
         .conductivity(T, observable)  Boltzmann tensor L_ab (J_a = L_ab F_b)
@@ -92,10 +94,26 @@ gilbert_rates the Gilbert rates.  responses.linear(..., tau=...) and responses.s
 same tau (or a Lifetimes object built on the grid) and return the coefficients with tau_n(k) included; tau_grid
 converts any of these forms.
 
+LARGE GRIDS (engines.linalg)
+--------------------------
+From P >= linalg.SPARSE_MIN states (or with Lifetimes(..., sparse=True)) the full solve never forms a dense matrix:
+the channels give their operators in CSR form (sparse_operator), the conservation blocks are the connected
+components of the sparse coupling graph, and the symmetric form s C is solved with Jacobi-preconditioned conjugate
+gradients (relative residual solver_rtol = 1e-13; sparse LU for a non-symmetric operator).  The results equal the
+dense LU path to ~1e-12 (tests/test_sparse_collisions.py).  sparse=False keeps the dense path at any size.
+When even the CSR operator does not fit (more than QKT_MATRIX_FREE_GB = 6 GB of pairs inside the energy window, or
+Lifetimes(..., matrix_free=True)), the solve is matrix-free (engines.matrix_free): C x is recomputed block by block
+over the energy-sorted states from O(P) data per state (the factors of the impurity and Tamura rates, the rank-2
+projector of NormalProcesses, the diagonal channels), on parallel.pmap, and the same symmetric form is solved by
+block Jacobi-CG; equal to the sparse path to ~1e-12 (tests/test_matrix_free.py).
+
 Units: hbar = k_B = 1; energies in the model unit, lengths in the lattice unit; coefficients per unit area.
 """
 import numpy as np
 import scipy.linalg as sla
+import scipy.sparse as sp
+
+from . import linalg as LA
 
 from .statistics import bose, fermi
 
@@ -183,6 +201,17 @@ class States:
                 self._K = np.where(np.abs(x) < self.cutoff * s,
                                    np.exp(-0.5 * (x / s) ** 2) / (np.sqrt(2 * np.pi) * s), 0.0)
         return self._K
+
+    def kernel_rows(self, idx):
+        """Rows idx of the kernel (len(idx), P), computed without the full matrix (sparse builders)."""
+        idx = np.asarray(idx, int)
+        if self._K is not None:
+            return self._K[idx]
+        if self.mode == "shell":
+            return np.ones((len(idx), self.P))
+        x = self.E[idx, None] - self.E[None, :]
+        s = self.sigma
+        return np.where(np.abs(x) < self.cutoff * s, np.exp(-0.5 * (x / s) ** 2) / (np.sqrt(2 * np.pi) * s), 0.0)
 
     def weights(self, T=None):
         """Thermal weight -df0/dE of every state (shell: 1, the kernel is energy resolved)."""
@@ -426,18 +455,54 @@ def collision_operator(states, W):
     return np.diag(out) - W * states.m[None, :]
 
 
+def collision_operator_sparse(states, W):
+    """collision_operator of sparse symmetric pair rates W (CSR): diag(W m) - W diag(m)."""
+    W = sp.csr_matrix(W)
+    return (sp.diags(W @ states.m) - W @ sp.diags(states.m)).tocsr()
+
+
+def sparse_rows(rows_func, P, chunk=1024, workers=None):
+    """CSR matrix (P, P) from a function rows_func(idx) -> dense rows (len(idx), P), evaluated on contiguous row
+    blocks of `chunk` rows (in parallel with engines.linalg.pmap); only the nonzero entries of every block are kept,
+    so the memory is that of the result plus one block."""
+    chunk = max(1, min(int(chunk), 4_000_000 // max(P, 1)))            # at most ~32 MB per dense block
+    blocks = [np.arange(i0, min(i0 + chunk, P)) for i0 in range(0, P, chunk)]
+    parts = LA.pmap(lambda idx: sp.csr_matrix(rows_func(idx)), blocks, workers=workers)
+    return sp.vstack(parts, format="csr") if parts else sp.csr_matrix((P, P))
+
+
 class Channel:
-    """Base class of a scattering channel: rates(states) and operator(states) (see the module text)."""
+    """Base class of a scattering channel: rates(states) and operator(states) (see the module text).
+    A channel may also give pair_rates_rows(states, idx) (rows idx of the pair rates W, (len(idx), P)): then
+    sparse_operator builds C block by block without the dense matrix."""
     name = "channel"
+    chunk_rows = 1024
 
     def pair_rates(self, states):
         raise NotImplementedError
 
     def rates(self, states):
+        # row blocks (no P x P matrix) only for channels whose pair_rates_rows are the full rows, diagonal included
+        # (impurities, Tamura); others (electron-phonon) leave the diagonal out of their rows
+        if getattr(self, "rows_with_diagonal", False) and LA.want_sparse(states.P):
+            out = np.empty(states.P)
+            chunk = max(1, min(int(self.chunk_rows), 4_000_000 // max(states.P, 1)))
+            for i0 in range(0, states.P, chunk):
+                idx = np.arange(i0, min(i0 + chunk, states.P))
+                out[idx] = self.pair_rates_rows(states, idx) @ states.m
+            return out
         return self.pair_rates(states) @ states.m
 
     def operator(self, states):
         return collision_operator(states, self.pair_rates(states))
+
+    def sparse_operator(self, states, workers=None):
+        """The operator in CSR form (module text, LARGE GRIDS): from pair_rates_rows when the channel has it, else
+        the dense operator converted."""
+        if hasattr(self, "pair_rates_rows"):
+            W = sparse_rows(lambda idx: self.pair_rates_rows(states, idx), states.P, self.chunk_rows, workers)
+            return collision_operator_sparse(states, W)
+        return sp.csr_matrix(self.operator(states))
 
 
 class ConstantRate(Channel):
@@ -455,6 +520,9 @@ class ConstantRate(Channel):
 
     def operator(self, states):
         return np.diag(self.rates(states))
+
+    def sparse_operator(self, states, workers=None):
+        return sp.diags(self.rates(states), format="csr")
 
 
 def _gilbert_weight(col, alpha):
@@ -481,6 +549,9 @@ class GilbertDamping(Channel):
 
     def operator(self, states):
         return np.diag(self.rates(states))
+
+    def sparse_operator(self, states, workers=None):
+        return sp.diags(self.rates(states), format="csr")
 
 
 def gilbert_rates(g, alpha):
@@ -523,16 +594,26 @@ class NormalProcesses(Channel):
 class Lifetimes:
     """Channels on a common set of states: single-mode rates, Matthiessen sum, full operator, transport times."""
 
-    def __init__(self, states, channels, eta=1e-9, T=None):
+    def __init__(self, states, channels, eta=1e-9, T=None, sparse=None, solver="auto", solver_rtol=1e-13,
+                 workers=None, matrix_free=None, block_entries=None):
         """T (optional): the temperature of the linearized operator.  Without it the operator is symmetrized with the
         measure m (exact for elastic channels, whose energy kernel makes -df0/dE equal on both sides); with it, with
         the thermal measure s = m (-df0/dE), which inelastic channels (three-phonon, inelastic electron-phonon) and
-        NormalProcesses need.  Grid states only make a difference (shell states have weight 1)."""
+        NormalProcesses need.  Grid states only make a difference (shell states have weight 1).
+        sparse: None (automatic: the sparse solve from linalg.SPARSE_MIN states on), True or False (module text,
+        LARGE GRIDS); operator() is dense unless sparse=True.  solver: 'auto' (dense LU; sparse: conjugate gradients
+        with a Jacobi preconditioner, sparse LU for a non-symmetric operator), or one of linalg.SymmetricSolver /
+        GeneralSolver.  workers: processes of the sparse operator build (None: parallel.workers()).
+        matrix_free: None (automatic: when the sparse path is taken and its CSR operator would exceed
+        matrix_free.MATRIX_FREE_BYTES), True or False (module text, LARGE GRIDS); block_entries: kernel entries per row
+        block of the matrix-free products (memory per worker)."""
         if not isinstance(channels, dict):
             channels = {getattr(c, "name", f"channel{i}"): c for i, c in enumerate(channels)}
         self.states, self.channels, self.eta = states, dict(channels), float(eta)
         self.T = None if T is None else float(T)
-        self._C = self._fac = None
+        self.sparse, self.solver, self.solver_rtol, self.workers = sparse, solver, float(solver_rtol), workers
+        self.matrix_free, self.block_entries = matrix_free, block_entries
+        self._C = self._fac = self._Csp = None
 
     def _s(self):
         """Measure of the symmetric form s C: m, or m (-df0/dE) at the temperature T of the Lifetimes."""
@@ -548,10 +629,50 @@ class Lifetimes:
         return sum(self.rates().values())
 
     def operator(self):
-        """Full linearized collision operator C = sum over channels."""
+        """Full linearized collision operator C = sum over channels (CSR with Lifetimes(..., sparse=True))."""
+        if self.sparse is True:
+            return self.sparse_operator()
         if self._C is None:
             self._C = sum(ch.operator(self.states) for ch in self.channels.values())
         return self._C
+
+    def sparse_operator(self):
+        """C in CSR form, every channel through its sparse_operator (module text, LARGE GRIDS)."""
+        if self._Csp is None:
+            out = sp.csr_matrix((self.states.P, self.states.P))
+            for ch in self.channels.values():
+                op = ch.sparse_operator(self.states, workers=self.workers) if hasattr(ch, "sparse_operator") \
+                    else sp.csr_matrix(ch.operator(self.states))
+                out = out + op
+            self._Csp = out.tocsr()
+        return self._Csp
+
+    def _use_sparse(self):
+        return LA.want_sparse(self.states.P, self.sparse)
+
+    def _use_matrix_free(self):
+        """Matrix-free solve: matrix_free when given, else when the sparse path would store more than
+        matrix_free.MATRIX_FREE_BYTES of pairs (grid states)."""
+        if self.matrix_free is not None:
+            return bool(self.matrix_free)
+        if not self._use_sparse() or self.states.mode != "grid":
+            return False
+        from . import matrix_free as MF
+        return MF.estimate_csr_bytes(self.states) > MF.MATRIX_FREE_BYTES
+
+    def _factorize_sparse(self):
+        """The sparse counterpart of the factorization in solve: same blocks, same regularization."""
+        s = self._s()
+        S = LA.scale(self.sparse_operator(), left=s)
+        symmetric = self.T is not None or all(getattr(ch, "symmetric", True) for ch in self.channels.values())
+        if symmetric:
+            S = LA.symmetrize(S)
+        diag = np.abs(S.diagonal())
+        self._blocks = LA.number_conserving_blocks(S)
+        S = (S + sp.diags(self.eta * max(float(np.mean(diag)), 1e-300) * s / max(float(np.mean(s)), 1e-300))).tocsr()
+        if symmetric:
+            return LA.SymmetricSolver(S, self.solver, rtol=self.solver_rtol)
+        return LA.GeneralSolver(S, self.solver, rtol=self.solver_rtol)
 
     def solve(self, B):
         """psi with C psi = B (B (P,) or (P, n)).  The symmetric form m C is factorized once.  An elastic channel that
@@ -567,6 +688,12 @@ class Lifetimes:
         if self._fac is None:
             if self.T is None and any(getattr(ch, "inelastic", False) for ch in self.channels.values()):
                 raise ValueError("Lifetimes: inelastic channels need the temperature, Lifetimes(states, channels, T=T)")
+        if self._fac is None and self._use_matrix_free():
+            from . import matrix_free as MF
+            self._fac = MF.lifetimes_solver(self)
+        if self._fac is None and self._use_sparse():
+            self._fac = self._factorize_sparse()
+        if self._fac is None:
             s = self._s()
             S = s[:, None] * self.operator()
             if self.T is not None or all(getattr(ch, "symmetric", True) for ch in self.channels.values()):
@@ -591,6 +718,8 @@ class Lifetimes:
             mb = s[idx]
             rhs[idx] -= np.multiply.outer(mb, rhs[idx].sum(axis=0) / mb.sum()) if rhs.ndim == 2 else \
                 mb * rhs[idx].sum() / mb.sum()
+        if hasattr(self._fac, "solve"):                       # sparse or matrix-free solver objects
+            return self._gauge(self._fac.solve(rhs))
         return self._gauge(sla.lu_solve(self._fac, rhs))
 
     def _gauge(self, psi):

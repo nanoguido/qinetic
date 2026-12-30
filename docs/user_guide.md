@@ -24,6 +24,13 @@ Heat is drawn in orange, spin in blue and light in green.
 Misspelled tables or keys are reported (`warning: [field]: unknown key 'bz' (did you mean 'Bz'?)`), and errors are
 one line; `--debug` shows the full traceback, `qkt --version` the version.
 
+### Many temperatures or parameter values on several nodes
+
+`qkt run input.toml --split 4` cuts the run into 4 parts (the temperatures, or the values of a `[scan]` table),
+submits them as a Slurm array and joins them into the usual files when all are done. `--dry-run` shows the batch
+scripts, `--resume` reruns only what is missing, `--local` runs the parts here. Results are cached in
+`results/cache/<hash>/` (`qkt cache ls | clear`). Details: [developer guide](developer.md).
+
 ## The input file
 
 Plain text in [TOML](https://toml.io) format; `#` starts a comment. A complete example:

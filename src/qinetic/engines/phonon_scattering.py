@@ -93,12 +93,25 @@ engines.electron_phonon.LatticeDrag2D (electron-phonon and magnon-phonon drag wi
 
 Note: lifetimes.Lifetimes.solve symmetrizes m C, which holds for elastic channels only; for the inelastic
 three-phonon channel use thermal_conductivity (Lifetimes .rates(), .total_rate() and RTA conductivities are fine).
+
+LARGE GRIDS (engines.linalg)
+----------------------------
+A three-phonon operator couples a mode only to the modes its triples reach inside the Gaussian window (10-25 % of the
+pairs on the test grids), so from linalg.SPARSE_MIN modes on symmetric_operator and thermal_conductivity work with
+CSR matrices assembled in blocks of triples (ThreePhononTriples.matrix(..., sparse=True)), and the full solve is a
+Jacobi-preconditioned conjugate-gradient solve (relative residual 1e-13; a stall, e.g. the zero modes of normal
+processes alone, falls back to the dense eigen-decomposition).  collision_matrix stays dense unless sparse=True or
+None is asked (LatticeDrag2D does).  The enumeration of the triples runs over the initial momenta in parallel
+(workers; identical triples in the same order).
 """
 import warnings
 
 import numpy as np
 import scipy.linalg as sla
+import scipy.sparse as sp
 from scipy.special import zeta
+
+from . import linalg as LA
 
 from .lifetimes import Channel, States, minus_df0, shell as _lt_shell
 
@@ -266,6 +279,27 @@ class TamuraChannel(Channel):
     def pair_rates(self, states):
         return self._rows(states, np.arange(states.P))
 
+    rows_with_diagonal = True               # pair_rates_rows are exact rows (lifetimes.Channel.rates)
+
+    def pair_rates_rows(self, states, idx):
+        """Rows idx of the pair rates (lifetimes.Channel.sparse_operator builds the CSR operator from them)."""
+        return self._rows(states, np.asarray(idx))
+
+    def factors(self, states):
+        """Real factors (L, R) of the pair rates, W_ll' = K_ll' sum_q L_lq R_l'q (engines.matrix_free): one group
+        (pi/2) A_c g_b E_l E_l' |e_b(l)^* . e_b(l')|^2 per site b."""
+        from .matrix_free import hermitian_factors
+        Ls, Rs = [], []
+        for b, gb in enumerate(self.g):
+            if gb:
+                sl = slice(b * self.nd, (b + 1) * self.nd)
+                L, R = hermitian_factors(np.conj(states.u[:, sl]), states.u[:, sl])
+                Ls.append(0.5 * np.pi * self.cell_area * gb * states.E[:, None] * L)
+                Rs.append(states.E[:, None] * R)
+        if not Ls:
+            return np.zeros((states.P, 0)), np.zeros((states.P, 0))
+        return np.concatenate(Ls, axis=1), np.concatenate(Rs, axis=1)
+
     def rates(self, states):
         out = np.empty(states.P)
         for i0 in range(0, states.P, self.chunk):
@@ -294,6 +328,9 @@ class BoundaryScattering(Channel):
 
     def operator(self, states):
         return np.diag(self.rates(states))
+
+    def sparse_operator(self, states, workers=None):
+        return sp.diags(self.rates(states), format="csr")
 
 
 def casimir_kappa_2d(T, L, velocities, specularity=0.0):
@@ -413,7 +450,9 @@ class ThreePhononTriples:
     """Every ordered decay triple (a -> b + c) of grid_states with k_a = k_b + k_c (+ G) inside the Gaussian energy
     window, its weight A_abc (module text; frequency units) and its umklapp label.  T independent: build once."""
 
-    def __init__(self, states, dyn, bonds, sigma=None, cutoff=None, flexural=None):
+    def __init__(self, states, dyn, bonds, sigma=None, cutoff=None, flexural=None, workers=None):
+        """workers: processes of the enumeration over the initial momenta (None: parallel.workers(); the triples are
+        identical to the serial ones, in the same order)."""
         if not hasattr(states, "N"):
             raise ValueError("three-phonon scattering needs grid_states (a Gamma-centred grid closed under k + k')")
         self.states, self.dyn, self.bonds = states, dyn, list(bonds)
@@ -434,9 +473,11 @@ class ThreePhononTriples:
         kf = dyn.fold(k)
         i1, i2 = np.divmod(np.arange(Nq), N)
         tol = 1e-8 * np.linalg.norm(dyn.lattice.b1)
-        L_a, L_b, L_c, W, U = [], [], [], [], []
         pref = np.pi / (4 * Nq)
-        for a in range(Nq):
+        it = np.int32 if states.P < 2 ** 31 - 1 else np.int64
+
+        def one(a):
+            """Triples (a, b, c) of the initial momentum a (all branches): (L_a, L_b, L_c, A, umklapp) or None."""
             c = ((i1[a] - i1) % N) * N + (i2[a] - i2) % N                  # k_c = k_a - k_b
             psi = np.einsum("b,bs,bpt,bpu->pstu", lam, F[:, a, :], np.conj(F), np.conj(F[:, c, :]))
             if self.flexural:
@@ -449,16 +490,24 @@ class ThreePhononTriples:
             mask = (np.abs(delta) < cutoff * sigma) & (index[a][None, :, None, None] >= 0) \
                 & (index[:, None, :, None] >= 0) & (index[c][:, None, None, :] >= 0)
             if not mask.any():
-                continue
+                return None
             p, s, t, u = np.nonzero(mask)
             g = np.exp(-0.5 * (delta[p, s, t, u] / sigma) ** 2) / (np.sqrt(2 * np.pi) * sigma)
             A = pref * np.abs(psi[p, s, t, u]) ** 2 / (om[a, s] * om[p, t] * om[c[p], u]) * g
             G = kf[a] - kf[p] - kf[c[p]]
-            L_a.append(index[a, s]); L_b.append(index[p, t]); L_c.append(index[c[p], u]); W.append(A)
-            U.append(np.linalg.norm(G, axis=1) > tol)
-        cat = lambda x, dt: np.concatenate(x).astype(dt) if x else np.zeros(0, dt)
-        self.a, self.b, self.c = cat(L_a, int), cat(L_b, int), cat(L_c, int)
-        self.A, self.umklapp = cat(W, float), cat(U, bool)
+            return (index[a, s].astype(it), index[p, t].astype(it), index[c[p], u].astype(it), A,
+                    np.linalg.norm(G, axis=1) > tol)
+
+        def block(sl):
+            return [r for r in (one(a) for a in range(sl.start, sl.stop)) if r is not None]
+        nw = LA.workers(None) if workers is None else max(1, int(workers))
+        nparts = 1 if nw <= 1 else min(Nq, 8 * nw)
+        from ..parallel import split
+        found = [r for part in LA.pmap(block, [split(Nq, nparts, i) for i in range(nparts)], workers=nw)
+                 for r in part]
+        cat = lambda j, dt: np.concatenate([r[j] for r in found]).astype(dt, copy=False) if found else np.zeros(0, dt)
+        self.a, self.b, self.c = cat(0, it), cat(1, it), cat(2, it)
+        self.A, self.umklapp = cat(3, float), cat(4, bool)
 
     def select(self, processes):
         if processes == "all":
@@ -469,24 +518,34 @@ class ThreePhononTriples:
             return self.umklapp.copy()
         raise ValueError("processes must be 'all', 'normal' or 'umklapp'")
 
-    def _entries(self, T, processes, symmetric):
-        """Rows, columns and values of C (symmetric=False) or Omega~ = S C S^-1 (symmetric=True)."""
-        sel = self.select(processes)
-        a, b, c, A = self.a[sel], self.b[sel], self.c[sel], self.A[sel]
+    def _entries(self, T, processes, symmetric, chunk=None):
+        """Rows, columns and values of C (symmetric=False) or Omega~ = S C S^-1 (symmetric=True); with chunk, a
+        generator over blocks of `chunk` triples (bounded memory: six entries of 20 bytes per triple)."""
+        sel = np.flatnonzero(self.select(processes))
         ls = _log2sinh(self.states.E / T)
-        base = -(ls[a] + ls[b] + ls[c])
-        rows, cols, vals = [], [], []
-        # (row, column, coefficient): decay seen from a, coalescence b + c -> a seen from b
-        for r, cc, coef in ((a, a, 0.5), (a, b, -0.5), (a, c, -0.5), (b, b, 1.0), (b, c, 1.0), (b, a, -1.0)):
-            ex = base + (ls[r] + ls[cc] if symmetric else 2 * ls[r])
-            rows.append(r); cols.append(cc); vals.append(coef * A * np.exp(ex))
-        return np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
 
-    def matrix(self, T, processes="all", symmetric=False):
+        def part(sl):
+            a, b, c, A = self.a[sl], self.b[sl], self.c[sl], self.A[sl]
+            base = -(ls[a] + ls[b] + ls[c])
+            rows, cols, vals = [], [], []
+            # (row, column, coefficient): decay seen from a, coalescence b + c -> a seen from b
+            for r, cc, coef in ((a, a, 0.5), (a, b, -0.5), (a, c, -0.5), (b, b, 1.0), (b, c, 1.0), (b, a, -1.0)):
+                ex = base + (ls[r] + ls[cc] if symmetric else 2 * ls[r])
+                rows.append(r); cols.append(cc); vals.append(coef * A * np.exp(ex))
+            return np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
+        if chunk is None:
+            return part(sel)
+        return (part(sel[i:i + chunk]) for i in range(0, len(sel), chunk))
+
+    def matrix(self, T, processes="all", symmetric=False, sparse=False, chunk=2_000_000):
+        """C (symmetric=False) or Omega~ (symmetric=True) at T: dense (sparse=False, the default), CSR (True), or
+        automatic (None: CSR from linalg.SPARSE_MIN states).  Assembled in blocks of `chunk` triples."""
         P = self.states.P
-        r, c, v = self._entries(T, processes, symmetric)
+        if LA.want_sparse(P, sparse):
+            return LA.accumulate(self._entries(T, processes, symmetric, chunk), P, True)
         M = np.zeros((P, P))
-        np.add.at(M, (r, c), v)
+        for r, c, v in self._entries(T, processes, symmetric, chunk):
+            np.add.at(M, (r, c), v)
         return M
 
     def rates(self, T, processes="all"):
@@ -527,9 +586,13 @@ class ThreePhononChannel(Channel):
         self._check(states)
         return self.scale * self.triples.matrix(self.T, self.processes, symmetric=False)
 
-    def symmetric_operator(self, states, T=None):
+    def sparse_operator(self, states, workers=None):
         self._check(states)
-        return self.scale * self.triples.matrix(self.T, self.processes, symmetric=True)
+        return self.scale * self.triples.matrix(self.T, self.processes, symmetric=False, sparse=True)
+
+    def symmetric_operator(self, states, T=None, sparse=False):
+        self._check(states)
+        return self.scale * self.triples.matrix(self.T, self.processes, symmetric=True, sparse=sparse)
 
 
 def three_phonon_channels(states, dyn, bonds, T=None, sigma=None, flexural=None):
@@ -551,41 +614,35 @@ def _similarity(states, T):
     return np.sqrt(states.m / np.mean(states.m)) * np.exp(-_log2sinh(states.E / T))
 
 
-def symmetric_operator(states, channels, T):
+def symmetric_operator(states, channels, T, sparse=None):
     """Omega~ = S (sum_c C^c) S^-1 of all channels at temperature T (exactly symmetric for the three-phonon channel,
-    symmetrized for the others)."""
+    symmetrized for the others).  sparse: None (CSR from linalg.SPARSE_MIN states on), True (CSR) or False (dense)."""
     chs = _at(channels, T)
     S = _similarity(states, T)
-    out = np.zeros((states.P, states.P))
+    if not LA.want_sparse(states.P, sparse):
+        out = np.zeros((states.P, states.P))
+        for ch in chs.values():
+            if hasattr(ch, "symmetric_operator"):
+                out += ch.symmetric_operator(states)
+            else:
+                C = np.asarray(ch.operator(states), float)
+                M = S[:, None] * C / S[None, :]
+                out += 0.5 * (M + M.T)
+        return out
+    out = sp.csr_matrix((states.P, states.P))
     for ch in chs.values():
         if hasattr(ch, "symmetric_operator"):
-            out += ch.symmetric_operator(states)
+            out = out + ch.symmetric_operator(states, sparse=True)
         else:
-            C = np.asarray(ch.operator(states), float)
-            M = S[:, None] * C / S[None, :]
-            out += 0.5 * (M + M.T)
-    return out
+            C = ch.sparse_operator(states) if hasattr(ch, "sparse_operator") else sp.csr_matrix(ch.operator(states))
+            out = out + LA.symmetrize(LA.scale(C, left=S, right=1.0 / S))
+    return out.tocsr()
 
 
 def _solve_symmetric(Om, B, rtol=1e-12):
-    """y with Om y = B for a symmetric positive semi-definite Om; inf columns when B overlaps an exact zero mode."""
-    try:
-        fac = sla.cho_factor(Om)
-        piv = np.diag(fac[0]) ** 2
-        if piv.min() > 1e-9 * max(float(np.max(np.diag(Om))), 1e-300):     # no (numerically) exact zero mode
-            return sla.cho_solve(fac, B)
-    except np.linalg.LinAlgError:
-        pass
-    lam, V = np.linalg.eigh(Om)
-    lmax = max(float(np.max(np.abs(lam))), 1e-300)
-    keep = lam > rtol * lmax
-    proj = V.T @ B
-    y = V[:, keep] @ (proj[keep] / lam[keep, None])
-    zero = np.linalg.norm(proj[~keep], axis=0) > 1e-8 * np.maximum(np.linalg.norm(B, axis=0), 1e-300)
-    if np.any(zero):
-        warnings.warn("collision operator with conserved currents (e.g. normal processes only): kappa is infinite")
-        y[:, zero] = np.inf
-    return y
+    """y with Om y = B for a symmetric positive semi-definite Om (dense or CSR); inf columns when B overlaps an exact
+    zero mode (engines.linalg.solve_psd)."""
+    return LA.solve_psd(Om, B, rtol)
 
 
 def _rates(states, chs):
@@ -600,10 +657,14 @@ def _rta_psi(X, v, rate):
         return np.where(v2[:, None] > 0, (X / rate)[:, None] * v, 0.0)
 
 
-def thermal_conductivity(states, channels, T, method="full", normal=("normal",)):
+def thermal_conductivity(states, channels, T, method="full", normal=("normal",), sparse=None, matrix_free=False,
+                         workers=None):
     """Lattice thermal conductivity tensor kappa_ab (per unit area) at temperature T.
     channels: {name: channel} (channels with .at(T) are taken at T).  method 'rta', 'full' or 'callaway'
-    (normal: the names of the momentum-conserving channels)."""
+    (normal: the names of the momentum-conserving channels).  sparse: the operator format of 'full' (None:
+    automatic, engines.linalg).  matrix_free=True: 'full' without storing Omega~ (engines.matrix_free: the
+    three-phonon entries recomputed from the triples at every product, Tamura from its factors; needs momentum-
+    relaxing processes, a conserved current raises RuntimeError)."""
     chs = _at(channels, T)
     st = states
     w = minus_df0("bose", st.E, T)
@@ -612,7 +673,11 @@ def thermal_conductivity(states, channels, T, method="full", normal=("normal",))
         psi = _rta_psi(X, st.v, sum(_rates(st, chs).values()))
     elif method == "full":
         S = _similarity(st, T)
-        y = _solve_symmetric(symmetric_operator(st, chs, T), S[:, None] * X[:, None] * st.v)
+        if matrix_free:
+            from .matrix_free import phonon_symmetric_solve
+            y = phonon_symmetric_solve(st, chs, T, S[:, None] * X[:, None] * st.v, workers=workers)
+        else:
+            y = _solve_symmetric(symmetric_operator(st, chs, T, sparse), S[:, None] * X[:, None] * st.v)
         psi = y / S[:, None]
     elif method == "callaway":
         psi = _callaway_psi(st, _rates(st, chs), T, normal)
@@ -679,7 +744,7 @@ def heat_capacity(states, T):
 
 
 # ====================================================================== the phonon block of a coupled (drag) problem
-def collision_matrix(states, channels, T, method="full", normal=("normal",)):
+def collision_matrix(states, channels, T, method="full", normal=("normal",), sparse=False):
     """The phonon collision operator in the symmetric form of a coupled linearized Boltzmann problem,
         Sigma = diag(m n0 (n0 + 1)) C,     phi.Sigma.phi = sum_l m_l n0_l (n0_l + 1) phi_l (C phi)_l,
     (n = n0 + n0 (n0 + 1) phi; the measure of engines.electron_phonon.LatticeDrag2D and engines.interspecies), with
@@ -692,19 +757,25 @@ def collision_matrix(states, channels, T, method="full", normal=("normal",)):
                   semi-definite, and Sigma q = diag(m w Gamma_R) q (normal processes conserve crystal momentum);
                   the rates of the channels named in `normal` are Gamma_N, the others Gamma_R;
       'rta'       diag(m w sum of the rates).
-    states: phonon States (stats 'bose'; their crystal momentum states.q, else states.k)."""
+    states: phonon States (stats 'bose'; their crystal momentum states.q, else states.k).
+    sparse: False (dense, the default), True (CSR) or None (CSR from linalg.SPARSE_MIN states); 'callaway' is dense
+    in any case (its momentum-restoring term has rank 2 but fills the matrix)."""
     chs = _at(channels, T)
     st = states
     w = T * minus_df0("bose", st.E, T)                          # n0 (n0 + 1)
     mw = st.m * w
+    use = LA.want_sparse(st.P, sparse)
     if method == "full":
         if not chs:
-            return np.zeros((st.P, st.P))
+            return sp.csr_matrix((st.P, st.P)) if use else np.zeros((st.P, st.P))
         S = _similarity(st, T)
-        return float(np.mean(st.m)) * S[:, None] * symmetric_operator(st, chs, T) * S[None, :]
+        Om = symmetric_operator(st, chs, T, use)
+        if use:
+            return LA.scale(Om, left=float(np.mean(st.m)) * S, right=S)
+        return float(np.mean(st.m)) * S[:, None] * Om * S[None, :]
     rates = _rates(st, chs)
     if method == "rta":
-        return np.diag(mw * sum(rates.values(), np.zeros(st.P)))
+        return LA.diag_matrix(mw * sum(rates.values(), np.zeros(st.P)), use)
     if method != "callaway":
         raise ValueError("method must be 'full', 'callaway' or 'rta'")
     GN = sum((r for n, r in rates.items() if n in normal), np.zeros(st.P))

@@ -61,6 +61,8 @@ import itertools
 
 import numpy as np
 
+from .. import parallel
+
 
 # ------------------------------------------------------------------ Bloch Hamiltonians in d = 1, 2, 3
 class BlochTable:
@@ -301,9 +303,19 @@ def _chunks(k, wk, chunk):
         yield k[s:s + chunk], (wk if np.ndim(wk) == 0 else wk[s:s + chunk])
 
 
+def _chunk_sum(func, k, wk, chunk, workers):
+    """sum over the k chunks of func(kk, wk) (tuples of arrays), the chunks on parallel.pmap (workers; None: from
+    the environment), added in chunk order as the serial loop does."""
+    parts = parallel.pmap(lambda c: func(*c), list(_chunks(k, wk, chunk)), workers=workers)
+    acc = None
+    for part in parts:
+        acc = list(part) if acc is None else [a + b for a, b in zip(acc, part)]
+    return acc
+
+
 # ------------------------------------------------------------------ shift current
 def shift_current(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broadening=0.02, kind="gaussian",
-                  components=None, chunk=1000, k=None, weights=None):
+                  components=None, chunk=1000, k=None, weights=None, workers=None):
     """
     Shift conductivity sigma^{abc}(w) (module docstring), symmetric in (b, c); per unit length^d (d = dimension).
     omegas : frequencies (> 0);  mu, T : chemical potential and temperature of the bands (T = 0: step);
@@ -316,9 +328,8 @@ def shift_current(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broa
         k, weights = table.grid(N, shift, box)
     comps = _components(components, table.dim, 3)
     q3 = table.charge ** 3
-    sig = {c: np.zeros(len(omegas)) for c in comps}
-    tot = {c: 0.0 for c in comps}
-    for kk, wk in _chunks(np.asarray(k, float).reshape(-1, table.dim), weights, chunk):
+
+    def part(kk, wk):
         bq = band_quantities(table, kk)
         rd = covariant_r(bq)
         f = _occupations(bq["e"], mu, T)
@@ -326,14 +337,20 @@ def shift_current(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broa
         pos = bq["wnm"] > 0
         wkk = np.broadcast_to(np.asarray(wk, float), (len(kk),))
         Dl = _delta(bq["wnm"][None] - omegas[:, None, None, None], broadening, kind)   # (n_w, k, n, n)
-        for c in comps:
+        sg, tt = np.zeros((len(comps), len(omegas))), np.zeros(len(comps))
+        for i, c in enumerate(comps):
             a, b, cc = c
             r_mn_b = np.swapaxes(bq["r"][b], -1, -2)
             r_mn_c = np.swapaxes(bq["r"][cc], -1, -2)
             I = 0.5 * np.pi * q3 * fnm * np.imag(r_mn_b * rd[a, cc] + r_mn_c * rd[a, b])
             I = np.where(pos & bq["off"], I, 0.0) * wkk[:, None, None]    # w > 0 selects w_nm > 0
-            sig[c] += np.tensordot(Dl, I, axes=3)
-            tot[c] += np.sum(I)
+            sg[i] = np.tensordot(Dl, I, axes=3)
+            tt[i] = np.sum(I)
+        return sg, tt
+
+    sg, tt = _chunk_sum(part, np.asarray(k, float).reshape(-1, table.dim), weights, chunk, workers)
+    sig = {c: sg[i] for i, c in enumerate(comps)}
+    tot = {c: float(tt[i]) for i, c in enumerate(comps)}
     return dict(omega=omegas, sigma={_key(c): v for c, v in sig.items()},
                 integrated={_key(c): v for c, v in tot.items()})
 
@@ -346,7 +363,7 @@ def _eps3():
 
 
 def shift_tensor(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broadening=0.02, kind="gaussian",
-                 chunk=1000, k=None, weights=None, tol=1e-8):
+                 chunk=1000, k=None, weights=None, tol=1e-8, workers=None):
     """
     Full shift-current tensor chi^{abc}(w) (complex, J^a = chi^{abc} E^b E^{c*}; module docstring) for linear and
     circular light, with the non-Abelian covariant derivative for degenerate bands (tol: degeneracy threshold).
@@ -359,9 +376,10 @@ def shift_tensor(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broad
         k, weights = table.grid(N, shift, box)
     d = table.dim
     q3 = table.charge ** 3
-    chi = np.zeros((len(omegas), d, d, d), complex)
-    tot = np.zeros((d, d, d), complex)
-    for kk, wk in _chunks(np.asarray(k, float).reshape(-1, d), weights, chunk):
+
+    def part(kk, wk):
+        chi = np.zeros((len(omegas), d, d, d), complex)
+        tot = np.zeros((d, d, d), complex)
         bq = band_quantities(table, kk, tol)
         rd = covariant_r(bq)
         f = _occupations(bq["e"], mu, T)
@@ -377,6 +395,9 @@ def shift_tensor(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broad
                     X = base * (rT[b] * rd[a, c] - np.conj(rT[c] * rd[a, b]))
                     tot[a, b, c] += np.sum(X)
                     chi[:, a, b, c] += np.tensordot(Dl, X, axes=3)
+        return chi, tot
+
+    chi, tot = _chunk_sum(part, np.asarray(k, float).reshape(-1, d), weights, chunk, workers)
     out = dict(omega=omegas, chi=chi, integrated=tot,
                sigma=np.real(chi + np.swapaxes(chi, -1, -2)) / 4)
     if d == 3:
@@ -439,7 +460,7 @@ def honeycomb_neel_table(t=(1.0, 1.2, 0.85), lam=0.08, J=0.6, neel=(0.0, 0.0, 1.
 
 # ------------------------------------------------------------------ injection current
 def injection_current(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, broadening=0.02, kind="gaussian",
-                      chunk=1000, k=None, weights=None):
+                      chunk=1000, k=None, weights=None, workers=None):
     """
     Injection coefficient eta^{abc}(w) (complex, all components; module docstring) and the circular photogalvanic
     tensor beta_ij = (1/2) eps_jbc eta^{ibc} (d = 3) or beta_iz = (1/2)(eta^{ixy} - eta^{iyx}) (d = 2).
@@ -450,9 +471,10 @@ def injection_current(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, 
         k, weights = table.grid(N, shift, box)
     d = table.dim
     q3 = table.charge ** 3
-    eta = np.zeros((len(omegas), d, d, d), complex)
-    tot = np.zeros((d, d, d), complex)
-    for kk, wk in _chunks(np.asarray(k, float).reshape(-1, d), weights, chunk):
+
+    def part(kk, wk):
+        eta = np.zeros((len(omegas), d, d, d), complex)
+        tot = np.zeros((d, d, d), complex)
         bq = band_quantities(table, kk)
         f = _occupations(bq["e"], mu, T)
         fnm = f[..., :, None] - f[..., None, :]
@@ -469,6 +491,9 @@ def injection_current(table, omegas, mu=0.0, T=0.0, N=120, shift=0.0, box=None, 
                     X = base * Dmn[a] * np.swapaxes(r[b], -1, -2) * r[c]   # r^b_mn r^c_nm
                     tot[a, b, c] += np.sum(X)
                     eta[:, a, b, c] += np.tensordot(Dl, X, axes=3)
+        return eta, tot
+
+    eta, tot = _chunk_sum(part, np.asarray(k, float).reshape(-1, d), weights, chunk, workers)
     out = dict(omega=omegas, eta=eta, integrated=tot)
     if d == 3:
         out["beta"] = 0.5 * np.einsum("jbc,wibc->wij", _eps3(), eta)
