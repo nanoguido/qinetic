@@ -19,7 +19,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import extrinsic_nonlinear as EX            # noqa: E402
 from qinetic.engines import impurity as IM                        # noqa: E402
@@ -33,7 +33,7 @@ cfg = inputs(HERE)
 t0 = time.time()
 r = Report("Tutorial 47, section: extrinsic tau^0 heat current beyond Gaussian point disorder")
 
-N, SIG = 24, 0.3
+N, SIG = pick(24, 8), 0.3
 NI, V = 0.02, 0.4                    # impurities per cell (each kind), strength (J); V1 = V: one fixed strength
 TEMPS = [0.4, 0.55, 0.7, 0.85, 1.0, 1.2]
 D2S = [0.1, 0.2, 0.3, 0.4]
@@ -81,7 +81,7 @@ class Window:
 
 H, dH = IM.dirac_hamiltonian(1.0, Delta)
 span = 4 * WS + 6 * SD
-kd, wd = EX.polar_grid(np.sqrt((E0 - span) ** 2 - Delta ** 2), np.sqrt((E0 + span) ** 2 - Delta ** 2), 40, 24)
+kd, wd = EX.polar_grid(np.sqrt((E0 - span) ** 2 - Delta ** 2), np.sqrt((E0 + span) ** 2 - Delta ** 2), pick(40, 12), pick(24, 8))
 nV2, V1d = 0.05, 0.2
 exd = EX.ExtrinsicNonlinear(EX.Bands.continuum(H, dH, kd, wd, stats=Window()),
                             [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(nV2), V1d)], SD, third=True)
@@ -89,7 +89,7 @@ lp = {}
 for s in (1.0, -1.0):
     exd.set_third_scale(s)
     lp[s] = exd.linear_parts(1.0, "number")
-Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, 2001)
+Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, pick(2001, 201))
 wt = np.exp(-0.5 * ((Es - E0) / WS) ** 2) / (np.sqrt(2 * np.pi) * WS) * (Es[1] - Es[0])
 cf = {k_: float(np.sum(wt * v_)) for k_, v_ in IM.dirac_closed_forms(Es, Delta, 1.0, nV2, V1d ** 3).items()}
 sk3 = 0.5 * (hall(lp[1.0]["drude"]) - hall(lp[-1.0]["drude"]))
@@ -120,8 +120,9 @@ def fm():
 mf = fm()
 Uf = np.array([[4.0, -1, -1, -1], [-1, 1, 0, 0], [-1, 0, 1, 0], [-1, 0, 0, 1]])
 chf = [IM.cluster_impurity(mf, Uf, [(0, 0), (0, 0), (1, 1), (0, 1)], 0.02, 0.5, 0.5, "star", orbitals=[0, 1, 1, 1])]
-exf = EX.ExtrinsicNonlinear(EX.Bands.from_grid(QKTGrid(mf, N=12, shift=0.5)), chf, SIG, n_cauchy=10, third=True)
-scf = IM.ImpurityTransport(LT.grid_states(mf, 12, (0.0, np.inf), SIG, shift=0.5, cutoff=8.0), chf).tensors(T0, "heat")
+N_F = pick(12, 6)                     # one grid for the kinetic and the semiclassical side
+exf = EX.ExtrinsicNonlinear(EX.Bands.from_grid(QKTGrid(mf, N=N_F, shift=0.5)), chf, SIG, n_cauchy=10, third=True)
+scf = IM.ImpurityTransport(LT.grid_states(mf, N_F, (0.0, np.inf), SIG, shift=0.5, cutoff=8.0), chf).tensors(T0, "heat")
 EPS = 0.01                            # the part linear in V1^3 (the V1^9 remainder is 1e-4 smaller)
 rf = {}
 for s in (EPS, -EPS):
@@ -232,7 +233,7 @@ ax.set_xlabel(r"$D_2$ (J)")
 ax.set_title(rf"(b) versus $D_2$, $k_BT$ = {T0:g} J", fontsize=9)
 ax.legend(fontsize=7)
 ax = axs[2]
-nis = np.geomspace(1e-3, 0.1, 50)
+nis = np.geomspace(1e-3, 0.1, pick(50, 5))
 for T_, ls in ((0.4, "--"), (0.7, "-"), (1.0, ":")):
     ax.loglog(nis, np.abs(res["star"][T_]["k1_v3"]) * NI / nis / abs(res["star"][T_]["rta0"]), ls,
               color=COLOR["heat"], label=rf"$k_BT$ = {T_:g} J")

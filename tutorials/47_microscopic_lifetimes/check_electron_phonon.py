@@ -17,7 +17,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import electron_phonon as EP              # noqa: E402
 from qinetic.engines import lifetimes as LT                    # noqa: E402
@@ -42,12 +42,12 @@ def parabola(EF=EF):
 
 
 H, dH = parabola()
-st = LT.shell(H, 0.0, 0, n_phi=2048, dH=dH, k_max=3 * KF)
+st = LT.shell(H, 0.0, 0, n_phi=pick(2048, 256), dH=dH, k_max=3 * KF)
 ph = EP.ContinuumPhonons(C_L, None, RHO)
 ch = EP.ElectronPhononChannel(EP.DeformationPotential(ph, DPOT), TBG)
 ch.spectral(st)
 
-ts = np.geomspace(0.01, 30, 28)
+ts = np.geomspace(0.01, 30, pick(28, 5))
 rho_full, rho_rta = [], []
 for t in ts:
     life = LT.Lifetimes(st, {"electron-phonon": ch.at(t * TBG)})
@@ -78,11 +78,11 @@ r.close("RTA / full at 30 T_BG (isotropic, high T)", rho_rta[-1] / rho_full[-1],
 EF4 = 4.0
 kF4 = np.sqrt(2 * MASS * EF4)
 H4, dH4 = parabola(EF4)
-fs4 = LT.shell(H4, 0.0, 0, n_phi=64, dH=dH4, k_max=3 * kF4)
+fs4 = LT.shell(H4, 0.0, 0, n_phi=pick(64, 16), dH=dH4, k_max=3 * kF4)
 inel = []
 for t in (1.0, 3.0):
     T = t * 2 * C_L * kF4
-    stk = EP.shell_stack(H4, np.linspace(-8 * T, 8 * T, 65), 0, n_phi=64, dH=dH4, k_max=3 * kF4)
+    stk = EP.shell_stack(H4, np.linspace(-8 * T, 8 * T, pick(65, 17)), 0, n_phi=pick(64, 16), dH=dH4, k_max=3 * kF4)
     chi = EP.ElectronPhononChannel(EP.DeformationPotential(ph, DPOT), T, mode="inelastic")
     life = EP.ThermalLifetimes(stk, {"electron-phonon": chi}, T)
     rv, rf = EP.variational_resistivity(life, T), 1 / life.conductivity(T)[0, 0]
@@ -99,10 +99,10 @@ elm = build_quadratic(lat, hoppings=[(0, 0, 1, 0, -1.0), (0, 0, 0, 1, -1.0)], st
 phm = C.model_from_config({"model": {"hamiltonian": "phonons"}, "lattice": {"type": "square"},
                            "phonons": {"masses": [2500.0], "directions": "xy"},
                            "force": [{"shell": 1, "longitudinal": 1.0, "transverse": 0.5}]})
-sq = LT.model_shell(elm, 0.0, 0, n_phi=768, k_max=1.5)
+sq = LT.model_shell(elm, 0.0, 0, n_phi=pick(768, 96), k_max=1.5)
 chs = EP.ElectronPhononChannel(EP.BondStretching(elm, EP.LatticePhonons(phm), beta=2.0), 1e-3)
 chs.spectral(sq)
-Tl = np.geomspace(2.5e-4, 0.5, 22)
+Tl = np.geomspace(2.5e-4, 0.5, pick(22, 5))
 rho_sq = np.array([1 / LT.Lifetimes(sq, {"ep": chs.at(T)}).conductivity()[0, 0] for T in Tl])
 els = EP.eliashberg(sq, chs)
 sl = np.log(rho_sq[2] / rho_sq[1]) / np.log(Tl[2] / Tl[1])
@@ -130,7 +130,8 @@ ax.text(3, 30, r"$2\pi\lambda_{tr}T$", fontsize=8)
 ax.set_xlabel(r"$T/T_{BG}$"); ax.set_ylabel(r"$\rho/\rho(T_{BG})$")
 ax.set_title("(a) 2D metal, deformation potential", fontsize=9); ax.legend(fontsize=7)
 ax = axs[1]
-w = (np.arange(300) + 0.5) * (2.2 * C_L * KF / 300)
+NW = pick(300, 60)
+w = (np.arange(NW) + 0.5) * (2.2 * C_L * KF / NW)
 a2 = EP.eliashberg(st, ch, omega=w)
 ax.plot(w / (C_L * KF), a2["a2F"], "-", color=COLOR["heat"], label=r"$\alpha^2F$")
 ax.plot(w / (C_L * KF), a2["a2F_tr"], "-", color=COLOR["spin"], label=r"$\alpha^2_{tr}F$")

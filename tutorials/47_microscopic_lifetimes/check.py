@@ -25,7 +25,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, run_subscripts, save_figure, style  # noqa: E402
 
 from qinetic.engines import impurity as IM                    # noqa: E402
 from qinetic.engines import lifetimes as LT                   # noqa: E402
@@ -294,12 +294,14 @@ for script, what in (("check_electron_phonon.py", "electron-phonon section"), ("
                      ("check_efield_nonlinear.py", "electric field, field-corrected collision integral"),
                      ("check_efield_second_order.py", "second-order electric response of a tilted cone"),
                      ("check_drag_couplings.py", "flexural, optical, screened and magnon drag couplings"),
-                     ("check_flexural.py", "flexural section")):
+                     ("check_efield_constant_tau.py", "tilted Dirac cone: Born versus relaxation-time collisions"),
+                     ("check_flexural.py", "flexural section")) if run_subscripts() else ():
     path = os.path.join(HERE, script)
     if not os.path.exists(path):
         continue
     print(f"\n==================== {script}")
     sys.stdout.flush()
     rc = subprocess.call([sys.executable, path] + sys.argv[1:2])
-    r.true(f"{what} ({script})", rc == 0, detail="all checks pass" if rc == 0 else f"exit code {rc}")
+    r.true(f"{what} ({script})", rc == 0, detail="all checks pass" if rc == 0 else f"exit code {rc}",
+           golden=False)                    # the sub-scripts store their own golden rows
 r.finish()

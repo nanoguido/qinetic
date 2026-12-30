@@ -122,8 +122,9 @@ first order in Phi of the Born term with the fluctuating density matrix propagat
 impurity (field_correction_equilibrium); its intraband part is the anomalous distribution of the side-jump theory
 (equal to the side jump for massive Dirac fermions, Sinitsyn et al. 2007, Eq. (58): "J_E doubles the side jump",
 R. B. Atencia, Q. Niu and D. Culcer, PRR 4, 013001 (2022)), its interband part is the virtual screening cloud of the
-filled bands, a Fermi-sea term that the Born-Markov equation would relax as a real population (in an insulator it
-cancels the intrinsic Hall current); it is left out (fermi_surface=True; Atencia et al. remove the Fermi-sea terms
+filled bands, a Fermi-sea term that the Born-Markov equation would relax as a real population (in a band insulator
+it does not cancel the intrinsic coherence fed back by J_0: the two add and leave a spurious current,
+tests/test_extrinsic_electric.py::test_insulator_fermi_sea_terms_cancel, strict xfail); it is left out (fermi_surface=True; Atencia et al. remove the Fermi-sea terms
 with J_E2).  Second order: (i[K,.] - z J) rho2 = -F.D_k rho1 + z J_E[rho1], Laurent coefficients as for the thermal
 drive (run_electric); J_E2[N0] (second order in F) is not included.
 
@@ -505,8 +506,8 @@ class BornCollisions:
         the sigma -> 0 limit of _g0 evaluated exactly (divided differences: no broadening of the Fermi function).
         fermi_surface=True keeps the intraband pairs (n = m) only: the interband part, (f_v - f_c) / (L_c - L_v), is
         the virtual (Fermi-sea) screening cloud of the filled bands; inserted in J_E it would be relaxed by J_0 as if
-        it were a real population of the empty states, and in an insulator it cancels the intrinsic Hall current
-        state by state (tests).  Atencia et al. remove such Fermi-sea terms with the second-order correction J_E2
+        it were a real population of the empty states; in a band insulator it does not cancel the intrinsic
+        coherence fed back by J_0 (tests: test_insulator_fermi_sea_terms_cancel, strict xfail).  Atencia et al. remove such Fermi-sea terms with the second-order correction J_E2
         ("in the same way as in linear response"); here they are left out from the start.
         eB: the eigen-data of the second momentum (default e; row/column slices), scale: the energy scale of the
         degeneracy tests (default max(1, max |L|) of e and eB; pass the full grid's for slices)."""
@@ -1074,8 +1075,9 @@ class ExtrinsicNonlinear:
         (second order in F, a Fermi-sea correction in Atencia et al.) is not included.  sea=False removes the
         interband part of the first-order drift source (the intrinsic Fermi-sea coherence, which on a k window, e.g.
         a polar annulus around the Fermi surface, is truncated): every remaining term is then a Fermi-surface term,
-        except the J_E[N0] populations away from the Fermi level (which cancel against the intrinsic coherence fed
-        back by J_0, tests).  Needs Bands.deriv at second order.  Returns {variant: dict(first={m: (2, 2)} current
+        except the J_E[N0] populations away from the Fermi level.  On a single Dirac cone near the Fermi surface they
+        nearly cancel the intrinsic Hall current, but not in general: in a band insulator they and the intrinsic
+        coherence fed back by J_0 add (test_insulator_fermi_sea_terms_cancel, strict xfail).  Needs Bands.deriv at second order.  Returns {variant: dict(first={m: (2, 2)} current
         along c per unit F_b, second={m: (2, 2, 2)} with j_c = sum_ab X[c, a, b] F_a F_b, symmetric in a, b)},
         m = -2, -1, 0; currents of the observable's charge (number: the particle current, multiply by q).
         Every solve is orthogonal to the energy distributions of the conserving sets (energy_modes(); energy_modes=0:

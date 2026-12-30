@@ -22,7 +22,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import impurity as IM                    # noqa: E402
 from qinetic.engines import lifetimes as LT                   # noqa: E402
@@ -37,7 +37,7 @@ t0 = time.time()
 r = Report("Tutorial 47, section: extrinsic Hall of Bogoliubov magnons (side jump, anomalous distribution, skew)")
 
 # disorder of this section: density per cell, V0 = V1 (J); grid and delta width
-N, SIG, T = 18, 0.3, 0.7
+N, SIG, T = pick(18, 8), 0.3, 0.7
 NI, V = 0.02, 0.4
 WINDOW = (0.0, np.inf)
 

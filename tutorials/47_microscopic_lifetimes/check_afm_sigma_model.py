@@ -48,13 +48,13 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import afm_born_shell as AB               # noqa: E402
 from qinetic.engines import magnon_interactions as MI          # noqa: E402
 
 out = results_folder("tutorial_47")
-WORKERS = int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count() or 1))
+WORKERS = int(os.environ.get("QKT_WORKERS") or os.environ.get("SLURM_CPUS_PER_TASK") or os.cpu_count() or 1)
 t0 = time.time()
 r = Report("Tutorial 47 (four-magnon): low-temperature Born rate of the Heisenberg AFM vs the sigma model")
 
@@ -73,7 +73,7 @@ def _gl(n, a, b):
     return 0.5 * (b - a) * x + 0.5 * (b + a), 0.5 * (b - a) * w
 
 
-def sigma_model_f(x, d, n_e=120, n_a=96, n_s=1024, n_phi=48, e_max=45.0):
+def sigma_model_f(x, d, n_e=pick(120, 30), n_a=pick(96, 24), n_s=pick(1024, 128), n_phi=pick(48, 12), e_max=45.0):
     """f_d(x) (module text) at T = c = F = 1: E1 = x along the first axis; E2 by Gauss-Legendre on [0, e_max] in
     two pieces, the angle of p2 (d = 2: uniform, periodic; d = 3: Gauss-Legendre in cos, azimuth 2 pi), the
     centre-of-mass angle(s) of the final pair (d = 2: uniform theta*, periodic, n_s points; d = 3: Gauss-Legendre
@@ -134,9 +134,9 @@ def sigma_model_f(x, d, n_e=120, n_a=96, n_s=1024, n_phi=48, e_max=45.0):
 
 X_LAW = np.array([0.1, 0.2, 0.4, 0.8])                            # c k / T
 f2 = np.array([sigma_model_f(x, 2) for x in X_LAW])
-f2f = np.array([sigma_model_f(x, 2, n_e=180, n_a=144, n_s=2048) for x in X_LAW[[0, 2]]])
+f2f = np.array([sigma_model_f(x, 2, n_e=pick(180, 45), n_a=pick(144, 36), n_s=pick(2048, 256)) for x in X_LAW[[0, 2]]])
 f3 = np.array([sigma_model_f(x, 3) for x in X_LAW])
-f3f = np.array([sigma_model_f(x, 3, n_e=160, n_a=128, n_s=2048, n_phi=64) for x in X_LAW[[0, 2]]])
+f3f = np.array([sigma_model_f(x, 3, n_e=pick(160, 40), n_a=pick(128, 32), n_s=pick(2048, 256), n_phi=pick(64, 16)) for x in X_LAW[[0, 2]]])
 print("f_2:", f2, " finer:", f2f)
 print("f_3:", f3, " finer:", f3f)
 r.close("closed form f_2: finer quadrature / default (x = 0.1, 0.4), max dev", float(np.max(np.abs(f2f / f2[[0, 2]] - 1))),
@@ -161,7 +161,7 @@ ZETA2, ZETA3 = np.pi ** 2 / 6, 1.2020569031595942
 A_HKHH, B_HKHH = 1 / (18 * np.pi), 2 * (16 / 3 * ZETA2 - 5 * ZETA3) / (3 * (2 * np.pi) ** 3)
 X_HK = np.array([0.003, 0.01])
 HK_TOL = 3e-3        # the leading-order HKHH law; the closed form approaches it with O(x) corrections (1.0002, 1.0005, 1.0010, 1.0024 at x = 0.002, 0.005, 0.01, 0.02)
-f3hk = np.array([sigma_model_f(x, 3, n_e=200, n_a=160, n_s=4096, n_phi=64) for x in X_HK])
+f3hk = np.array([sigma_model_f(x, 3, n_e=pick(200, 50), n_a=pick(160, 40), n_s=pick(4096, 512), n_phi=pick(64, 16)) for x in X_HK])
 hk = X_HK ** 2 * (A_HKHH * np.log(1 / X_HK) + B_HKHH)
 print(f"HKHH regime B: f_3/x^2 -> {A_HKHH:.6f} ln(1/x) + {B_HKHH:.6f};  closed form / HKHH at x = {X_HK}: {f3hk / hk}")
 for x, a_, b_ in zip(X_HK, f3hk, hk):
@@ -180,58 +180,66 @@ T_LOW = 0.05
 
 
 def lattice_f(model, x, T, fine=False):
-    """Born 2-2 rate of mode (alpha, k), c k / T = x, over the unit of f_d (afm_born_shell.sigma_model_scale)."""
+    """Born 2-2 rate of mode (alpha, k), c k / T = x, over the unit of f_d (afm_born_shell.sigma_model_scale).
+    Quick mode: one node per panel (the on-shell root finding costs ~0.2 s per k2 node)."""
     unit, c = AB.sigma_model_scale(model, T)
     if model.dim == 2:
         k = x * T / c * D2
-        g = AB.polar_q_grid(k, T, c, n_r=18 if fine else 12, n_chi=12 if fine else 8)
-        sr = AB.ShellRate(model, n_theta=128 if fine else 64)
+        g = AB.polar_q_grid(k, T, c, n_r=pick(18, 1) if fine else pick(12, 1), n_chi=pick(12, 1) if fine else pick(8, 1))
+        sr = AB.ShellRate(model, n_theta=pick(128, 16) if fine else pick(64, 12))
     else:
         k = x * T / c * D3
-        g = AB.spherical_q_grid(k, T, c, n_r=8 if fine else 6, n_chi=6 if fine else 5, n_psi=4)
-        sr = AB.ShellRate(model, n_theta=24 if fine else 16, n_psi=12 if fine else 8)
+        g = AB.spherical_q_grid(k, T, c, n_r=pick(8, 1) if fine else pick(6, 1), n_chi=pick(6, 1) if fine else pick(5, 1),
+                                n_psi=pick(4, 1))
+        sr = AB.ShellRate(model, n_theta=pick(24, 8) if fine else pick(16, 6), n_psi=pick(12, 4) if fine else pick(8, 4))
     return sr.rate(k, 0, T, g, workers=WORKERS) / unit
 
 
-g2 = np.array([lattice_f(SQ, x, T_LOW) for x in X_LAW])
-g2T = np.array([lattice_f(SQ, 0.4, T) for T in (0.1, 0.15)])
-conv2 = lattice_f(SQ, 0.4, T_LOW, fine=True) / g2[2]
+# lattice rates at these c k / T (quick mode: x = 0.4 only) and, at x = 0.4, these higher temperatures
+X_LAT = pick(X_LAW, X_LAW[2:3])
+I04 = int(np.flatnonzero(X_LAT == 0.4)[0])
+F_LAT = [int(np.flatnonzero(X_LAW == x)[0]) for x in X_LAT]                # their places in X_LAW (f2, f3)
+T_HI = pick((0.1, 0.15), (0.1,))
+g2 = np.array([lattice_f(SQ, x, T_LOW) for x in X_LAT])
+g2T = np.array([lattice_f(SQ, 0.4, T) for T in T_HI])
+conv2 = lattice_f(SQ, 0.4, T_LOW, fine=True) / g2[I04]
 stamp("2D lattice rates")
-print("2D, T = 0.05: Gamma rho^2/T^3 / f_2 =", g2 / f2, "; x = 0.4, T = 0.1, 0.15:", g2T / f2[2], "; fine/default", conv2)
+print("2D, T = 0.05: Gamma rho^2/T^3 / f_2 =", g2 / f2[F_LAT], f"; x = 0.4, T = {T_HI}:", g2T / f2[2],
+      "; fine/default", conv2)
 r.close("2D Born rate: finer on-shell quadrature / default (x = 0.4, T = 0.05)", conv2, 1.0, rtol=2e-3,
         source="quadrature convergence")
-for x, a, b in zip(X_LAW, g2, f2):
+for x, a, b in zip(X_LAT, g2, f2[F_LAT]):
     r.close(f"square AFM S = 1/2, T = 0.05 J: Gamma rho_s^2/T^3 at ck/T = {x:g}", a, b, rtol=0.02,
             source="sigma model f_2 (closed form here)")
-for T, a in zip((0.1, 0.15), g2T):
+for T, a in zip(T_HI, g2T):
     r.close(f"square AFM, T = {T:g} J: Gamma rho_s^2/T^3 / f_2 at ck/T = 0.4 (lattice corrections ~ (T/J)^2)",
             a / f2[2], 1.0, rtol=0.03, source="sigma model")
-g3 = np.array([lattice_f(CU, x, T_LOW) for x in X_LAW])
-conv3 = lattice_f(CU, 0.4, T_LOW, fine=True) / g3[2]
+g3 = np.array([lattice_f(CU, x, T_LOW) for x in X_LAT])
+conv3 = lattice_f(CU, 0.4, T_LOW, fine=True) / g3[I04]
 stamp("3D lattice rates")
-print("3D, T = 0.05: Gamma c^2 rho^2/T^5 / f_3 =", g3 / f3, "; fine/default", conv3)
+print("3D, T = 0.05: Gamma c^2 rho^2/T^5 / f_3 =", g3 / f3[F_LAT], "; fine/default", conv3)
 r.close("3D Born rate: finer on-shell quadrature / default (x = 0.4, T = 0.05)", conv3, 1.0, rtol=5e-3,
         source="quadrature convergence")
-for x, a, b in zip(X_LAW, g3, f3):
+for x, a, b in zip(X_LAT, g3, f3[F_LAT]):
     r.close(f"simple cubic AFM S = 1/2, T = 0.05 J: Gamma c^2 rho_s^2/T^5 at ck/T = {x:g}", a, b, rtol=0.02,
             source="sigma model f_3 (closed form here)")
 
 # ====================================================================== figure
 plt, COLOR, INK, MUTED = style()
 fig, ax = plt.subplots(1, 2, figsize=(9, 3.6))
-xc = np.geomspace(0.05, 1.0, 14)
+xc = np.geomspace(0.05, 1.0, pick(14, 3))
 f2c = [sigma_model_f(x, 2) for x in xc]
 f3c = [sigma_model_f(x, 3) for x in xc]
 a = ax[0]
 a.loglog(xc, f2c, color=MUTED, lw=1.2, label="σ model f₂ (closed form)")
-a.loglog(X_LAW, g2, "o", color=COLOR["heat"], ms=5, label="square lattice, T = 0.05J")
-a.loglog([0.4, 0.4], g2T, "s", color=COLOR["heat"], ms=4, mfc="none", label="T = 0.1, 0.15J")
+a.loglog(X_LAT, g2, "o", color=COLOR["heat"], ms=5, label="square lattice, T = 0.05J")
+a.loglog([0.4] * len(g2T), g2T, "s", color=COLOR["heat"], ms=4, mfc="none", label="T = 0.1, 0.15J")
 a.set_xlabel("ck/T"); a.set_ylabel("Γ ρ_s² / T³"); a.set_title("(a) 2D Néel AFM, Born rate")
 a.legend(fontsize=7, frameon=False)
 a = ax[1]
 a.loglog(xc, f3c, color=MUTED, lw=1.2, label="σ model f₃ (closed form)")
 a.loglog(xc, xc ** 2 * (a3 * np.log(1 / xc) + b3), color=INK, lw=0.8, ls=":", label="x²(a ln(1/x) + b)")
-a.loglog(X_LAW, g3, "o", color=COLOR["heat"], ms=5, label="simple cubic lattice, T = 0.05J")
+a.loglog(X_LAT, g3, "o", color=COLOR["heat"], ms=5, label="simple cubic lattice, T = 0.05J")
 a.set_xlabel("ck/T"); a.set_ylabel("Γ c² ρ_s² / T⁵"); a.set_title("(b) 3D Néel AFM, Born rate")
 a.legend(fontsize=7, frameon=False)
 fig.tight_layout()

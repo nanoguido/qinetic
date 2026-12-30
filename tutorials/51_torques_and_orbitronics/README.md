@@ -147,3 +147,13 @@ A spin Hall source injects spin through an insulating magnet (NiO) into NiFe, as
 
 **Try next:** tilt m in `spin_orbit_torque` to see angular corrections beyond the two lowest-order torques; import
 first-principles Hall conductivities with `load_hall_table`; give `NormalMetal` a Ru layer (weak SHE, strong OHE).
+
+## Known limitations
+
+* **Magnon torque through NiO (Wang et al. 2019).** The thickness dependence is qualitative: a minimum near the
+  ordering thickness, then a rise and the magnon decay. The NiO and interface parameters are inputs, not a fit, and
+  the measured curve is not reproduced point by point.
+* **Slater–Koster d bands.** Only bcc Fe and fcc Ni (Shi & Papaconstantopoulos 2004); Co is not included. The
+  Fe < Co < Ni ordering of the d-shell model comes from the minimal model, not from Co bands.
+* **Orbital torque models.** Minimal models (p and d shells, two-band bilayer); they give signs, trends and Landé
+  limits, not material values.

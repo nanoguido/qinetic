@@ -20,7 +20,7 @@ import numpy as np
 from scipy.special import zeta
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import electron_phonon as EP              # noqa: E402
 from qinetic.engines import lifetimes as LT                    # noqa: E402
@@ -44,7 +44,7 @@ bulk = EP.FrohlichBulk(W3, eps_inf=2.0, eps_0=5.0)
 A3 = bulk.alpha(M3)
 
 
-def golden_rule_3d(E, absorb, n_u=4001):
+def golden_rule_3d(E, absorb, n_u=pick(4001, 401)):
     """2 pi occ int d^3k'/(2 pi)^3 (2 pi e2_p omega / |k - k'|^2) delta(E' - E -+ omega) [1, 1 - k.k'/k^2]."""
     k = np.sqrt(2 * M3 * E)
     kp2 = k ** 2 + (2 if absorb else -2) * M3 * W3
@@ -58,7 +58,7 @@ def golden_rule_3d(E, absorb, n_u=4001):
     return pref * np.sum(wu * g2), pref * np.sum(wu * g2 * (1 - kp * u / k))
 
 
-ys = np.geomspace(0.02, 6, 60)
+ys = np.geomspace(0.02, 6, pick(60, 8))
 cf = bulk.rates(ys * W3, T3, M3)
 for y in (0.5, 2.0):
     c = bulk.rates(y * W3, T3, M3)
@@ -78,9 +78,10 @@ r.close("3D RTA mobility: (mu/mu_low - 1) / (T/omega), T = omega/400", (mu_r[0][
         0.03, source="1/tau_m = (2/3) alpha omega n (1 - 3E/10 omega)")
 
 # ------------------------------------------------------------------ 2. 2D electrons through the engine
-m2, w2, T2, nphi = 0.5, 0.1, 0.05, 192
+m2, w2, T2, nphi = 0.5, 0.1, 0.05, pick(192, 32)
+NSH, NML, NML_IN = pick((24, 20, 14), (10, 8, 4))     # shells: quantum well, monolayer, monolayer compared
 h2 = w2 / 4
-eb = (np.arange(24) + 0.5) * h2                                     # band energies of the shells
+eb = (np.arange(NSH) + 0.5) * h2                                     # band energies of the shells
 
 
 def stack(mu, n):
@@ -91,10 +92,10 @@ def stack(mu, n):
 qw = EP.FrohlichQuantumWell(w2, eps_inf=1.0, eps_0=2.0)
 qw_eng, qw_ref = {}, {}
 for mu in (-0.5, 0.25):
-    st = stack(mu, 24)
-    rate = EP.ElectronPhononChannel(qw, T2, mode="inelastic").rates(st).reshape(24, nphi)[:, 0]
+    st = stack(mu, NSH)
+    rate = EP.ElectronPhononChannel(qw, T2, mode="inelastic").rates(st).reshape(NSH, nphi)[:, 0]
     ref = EP.polar_optical_rates_qw(eb, w2, qw.alpha(m2), m2, T2, mu=mu)
-    inside = np.arange(24) + 4 < 24
+    inside = np.arange(NSH) + 4 < NSH
     dev = np.max(np.abs(rate[inside] / ref["total"][inside] - 1))
     r.close(f"quantum well (mu = {mu:g}): max |engine / closed form - 1|", dev, 0.0, atol=1e-6,
             source="elliptic K, Das Sarma-Mason 1985")
@@ -102,9 +103,9 @@ for mu in (-0.5, 0.25):
 r.close("quantum well, band bottom: 1/tau_abs / (pi alpha omega n)",
         EP.polar_optical_rates_qw(1e-12, w2, 0.7, m2, T2)["abs"][0] / (np.pi * 0.7 * w2 * bose(w2, T2)), 1.0, 1e-5)
 ml = EP.FrohlichMonolayer(w2, Z=1.2, mass=3.0, cell_area=5.0, kappa=2.5, r_eff=4.0, sigma=1.5)
-st = stack(0.3, 20)
-rate = EP.ElectronPhononChannel(ml, 0.03, mode="inelastic").rates(st).reshape(20, nphi)[:14, 0]
-ref = EP.polar_optical_rates_2d(eb[:14], w2, ml.g2, m2, 0.03, mu=0.3)["total"]
+st = stack(0.3, NML)
+rate = EP.ElectronPhononChannel(ml, 0.03, mode="inelastic").rates(st).reshape(NML, nphi)[:NML_IN, 0]
+ref = EP.polar_optical_rates_2d(eb[:NML_IN], w2, ml.g2, m2, 0.03, mu=0.3)["total"]
 r.close("screened monolayer (r_eff, sigma): max |engine / quadrature - 1|", np.max(np.abs(rate / ref - 1)), 0.0,
         atol=1e-7, source="Sohier et al. 2016 vertex")
 
@@ -112,7 +113,7 @@ r.close("screened monolayer (r_eff, sigma): max |engine / quadrature - 1|", np.m
 mC, muC, wC, GC = 0.5, 1.0, 0.1, 0.01
 fr0 = EP.FrohlichMonolayer(wC, G0=GC)
 HC, dHC = parabola(mC, muC)
-xs = np.array([3, 4, 5, 6, 8, 10, 12])
+xs = np.array(pick([3, 4, 5, 6, 8, 10, 12], [4, 10, 12]))         # omega_LO / T (4, 12 and the last two used below)
 rho_eng = []
 for x in xs:
     T = wC / x
@@ -123,7 +124,7 @@ for x in xs:
     life = LT.Lifetimes(stC, {"frohlich": EP.ElectronPhononChannel(fr0, T, mode="inelastic")}, T=T)
     rho_eng.append(1 / life.conductivity(T)[0, 0])
 rho_eng = np.array(rho_eng)
-xd = np.linspace(2.5, 13, 80)
+xd = np.linspace(2.5, 13, pick(80, 8))
 rho_int = np.array([1 / EP.frohlich_monolayer_conductivity(wC / x, muC, mC, wC, GC)[0] for x in xd])
 rho_low = 12 * np.pi * mC * GC * np.exp(-xd) / muC
 for x, rh in zip(xs, rho_eng):
@@ -172,7 +173,8 @@ r.close("Mott: S_diff (fast electrons) / (pi^2 T / 3 mu)", drag(T0, GE_FAST, GB)
         (np.pi ** 2 * T0 / (3 * MU)), 1.0, 1e-5, source="constant tau, 2D")
 pv = drag(T0, 0.0, 0.0)
 rv = pv.variational_resistivity(clamped=True)
-r.close("clamped rho_var / Bloch-Gruneisen (quasi-elastic)", rv / EP.bloch_gruneisen_2d(T0, KF, VF, DP, RHO, C)["rho"][0],
+r.close("clamped rho_var / Bloch-Gruneisen (quasi-elastic)", rv / EP.bloch_gruneisen_2d(T0, KF, VF, DP, RHO, C,
+                                                                                   n=pick(4001, 401))["rho"][0],
         1.0, 1e-2, source="Hwang-Das Sarma 2008; inelastic O(mc/k_F)")
 rho_cl = pv.transport(clamped=True)["rho"]
 pg = drag(T0, 1e-11, 1e-11)
@@ -180,16 +182,16 @@ r.close("no momentum sinks (gamma = 1e-11): rho / rho_clamped", pg.transport()["
         source="Peierls: rho -> 0")
 
 # curves for the figure
-Ts = np.geomspace(0.01, 0.3, 10) * TBG
+Ts = np.geomspace(0.01, 0.3, pick(10, 4)) * TBG
 S_fast, S_slow, S_her, S_diff = [], [], [], []
 for T in Ts:
     pf = drag(T, GE_FAST, GB)
     tf = pf.transport()
     S_fast.append(tf["S_drag"]); S_her.append(pf.herring()); S_diff.append(tf["S_diff"])
     S_slow.append(drag(T, 1e-6, GB).transport()["S_drag"])
-Td = np.geomspace(0.01, 0.3, 60) * TBG
+Td = np.geomspace(0.01, 0.3, pick(60, 8)) * TBG
 S_t3 = np.pi ** 2 * M * DP ** 2 * Td ** 3 / (30 * NE * RHO * VF * C ** 3 * GB)
-gbs = np.geomspace(1e-8, 1e-1, 15)
+gbs = np.geomspace(1e-8, 1e-1, pick(15, 4))
 gpe_T = M * DP ** 2 * (4 * T0 / C) / (2 * np.pi * RHO * VF)          # Landau damping at q = 4 T / c
 S_gb, H_gb, R_gb, Rv_gb = [], [], [], []
 rv_cl = drag(T0, 0.0, 1.0).variational_resistivity(clamped=True)
@@ -215,7 +217,7 @@ ax.plot(ys_pts, [golden_rule_3d(y * W3, False)[0] / (A3 * W3) for y in ys_pts], 
         label="3D golden rule (em)")
 aq = qw.alpha(m2)
 ax.plot(eb / w2, qw_ref[-0.5]["total"] / (aq * w2), "--", color=MUTED, lw=1.1, label="2D well, closed form")
-ok = np.arange(24) + 4 < 24
+ok = np.arange(NSH) + 4 < NSH
 ax.plot((eb / w2)[ok], qw_eng[-0.5][ok] / (aq * w2), "o", color=COLOR["spin"], ms=3, label="2D well, Qinetic")
 ax.axvline(1, color=MUTED, lw=0.6, ls=":")
 ax.set_xlabel(r"$E/\omega_{LO}$"); ax.set_ylabel(r"$1/\tau\ /\ \alpha\omega_{LO}$")

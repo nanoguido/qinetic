@@ -1,0 +1,10 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller sizes
+[calculation]
+temperatures = [0.4, 0.7, 1.2]
+
+[lifetimes]
+N = 16
+sigma = 0.5
+
+[lifetimes.callaway]
+gamma_N = [0.0, 0.01, 0.3, 3.0]

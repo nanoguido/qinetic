@@ -23,7 +23,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import electron_phonon as EP              # noqa: E402
 from qinetic.engines import phonon_scattering as PS            # noqa: E402
@@ -81,7 +81,7 @@ TBGl = 2 * cL * kF
 rho_l = 1.0 / lat.cell_area
 
 
-def lattice_drag(T, gamma_e=1e2, n_q=100, n_phi=12):
+def lattice_drag(T, gamma_e=1e2, n_q=pick(100, 24), n_phi=pick(12, 6)):
     qmax = min(25 * T / cL, 1.15 * 2 * kF)
     st = EP.polar_phonon_states(tri, qmax / n_q, n_q, n_phi=n_phi)
     return EP.LatticeDrag2D(band, st, EP.LatticeDeformationPotential(tri, Dl), T,
@@ -113,7 +113,7 @@ sq = preset("square")
 blocks = [(i, j, a, b, spring_block(d, kL=2.0)) for (i, j, a, b, d) in sq.shell(1)] + \
          [(i, j, a, b, spring_block(d, kL=1.0)) for (i, j, a, b, d) in sq.shell(2)]
 dsq = PS.Dynamics(build_phonons(sq, [1.0], blocks, directions="xy"))
-NG, SIG = 21, 0.2
+NG, SIG = pick(21, 9), 0.2
 gst = PS.grid_states(dsq, NG, sigma=SIG)
 tri3 = PS.ThreePhononTriples(gst, dsq, PS.cubic_bonds(sq, {1: 6.0, 2: 3.0}))
 ch3 = {"normal": PS.ThreePhononChannel(tri3, processes="normal", name="normal"),
@@ -184,7 +184,7 @@ kFg = np.sqrt(np.pi * ng)                                      # g = 4
 cont_g = EP.ContinuumPhonons(cg, density=rhog)
 
 
-def graphene(T_K, n=ng, D=Dg, L=Lg, gamma_e=None, n_q=150):
+def graphene(T_K, n=ng, D=Dg, L=Lg, gamma_e=None, n_q=pick(150, 30)):
     T = T_K * K_MEV
     kf = np.sqrt(np.pi * n)
     bandg = EP.DiracBand(vFg, vFg * kf)
@@ -223,7 +223,8 @@ EF, Lk, Dk, rhok, ck = 200.0, 2e3, 16e3, 6.5e-7 / U_RHO, 2e4 / U_V
 kfk = EF / vFg
 bandk = EP.DiracBand(vFg, EF)
 Tk = 300 * K_MEV
-stk = EP.polar_phonon_states(EP.ContinuumPhonons(ck, density=rhok), 1.05 * 2 * kfk / 150, 150, n_phi=8)
+NQK = pick(150, 30)
+stk = EP.polar_phonon_states(EP.ContinuumPhonons(ck, density=rhok), 1.05 * 2 * kfk / NQK, NQK, n_phi=8)
 ldk = EP.LatticeDrag2D(bandk, stk, EP.LatticeDeformationPotential(EP.ContinuumPhonons(ck, density=rhok), Dk / 100),
                        Tk, phonon_channels={"b": ConstantRate(ck / Lk)}, gamma_e=1.0, degeneracy=4)
 S_eq = ldk.herring() * 1e4

@@ -367,3 +367,24 @@ reciprocal cell, and every shell crossing along each ray is counted. The result 
 gap closes, because a zone-boundary magnon decays more easily into soft magnons.
 
 ![sigma model](../../docs/images/tutorial_47_afm_sigma_model.png)
+
+## Known limitations
+
+* **Extrinsic τ⁰ of the tilted Dirac cone (Atencia et al. 2023).** Not reproduced. Their Eq. 7 follows from their
+  s-wave tilt moment A0 of the anomalous distribution; ours, with the anomalous distribution checked against
+  Sinitsyn Eq. 58, has the opposite sign and 1.0–1.6× the magnitude. Their supplement, which would settle it, is not
+  public. The τ⁰ value also depends on the collision model at O(tilt) (up to ×7, one sign change): quote exact Born
+  values together with the collision model used. The thermal (statistical) drive has no J_E, so this does not apply to it.
+* **τ¹ nonlinear Hall with constant τ.** Total within 8–11 % of Du et al. (2019) + Xiao, Du & Niu (2019); the residual
+  sits in the skew-scattering block, which contains only the Born-ladder (Gaussian) part of the skew diagrams.
+  Crossed (X, Ψ) diagrams (König et al. 2019; Ado et al. 2015) are absent here, as in the non-crossing literature.
+* **Fermi-sea terms.** In a band insulator (Fermi level in the gap) the Fermi-sea terms of the Born kinetic equation
+  do not cancel: the sea J_E[N0] populations and the intrinsic coherence fed back by J_0 add rather than cancel,
+  which leaves a spurious τ¹ second-order current that J_E2 (a τ⁰ term) cannot remove
+  (`tests/test_extrinsic_electric.py::test_insulator_fermi_sea_terms_cancel`, strict xfail). The Fermi-sea parts of
+  J_E and J_E2 are therefore left out, and the τ⁰ J_E2[N0] part of χ_yxy (which depends on the energy window) is
+  excluded. The clean filled-band current does vanish (`test_insulator_clean_second_order_vanishes`).
+* **Four-magnon AFM rate in 2D.** The 2D prefactor of Tyc & Halperin (1990) was not accessible; the comparison uses
+  the sigma-model closed form and the Harris et al. (1971) regime-B limit.
+* **1-3 shells.** For a resolved shell at low T, the all-crossings ray scan and the one-root quadrature differ by
+  0.4 % on a coarse outer grid (`test_component_search_merges_one_component`, tolerance 5e-3).

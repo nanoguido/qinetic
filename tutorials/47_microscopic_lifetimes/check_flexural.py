@@ -17,7 +17,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import phonon_scattering as PS            # noqa: E402
 from qinetic.engines.lifetimes import minus_df0               # noqa: E402
@@ -30,7 +30,7 @@ r = Report("Tutorial 47 (flexural phonons): ZA branch, reflection selection rule
 say = lambda *a: print(f"[{time.time() - t0:6.0f} s]", *a, flush=True)
 
 K1, K2, KAPPA, LAM = 2.0, 1.0, 0.1, 6.0         # in-plane springs (shells 1, 2), bending stiffness, cubic stretching
-N_GRID, SIGMA, L_B = 35, 0.08, 200.0                # the 1/sinh weights need SIGMA < T/3: T >= 0.25 below
+N_GRID, SIGMA, L_B = pick(35, 9), 0.08, 200.0               # the 1/sinh weights need SIGMA < T/3: T >= 0.25 below
 lat = preset("square")
 blocks = [(i, j, a, b, spring_block(d, kL=K1)) for (i, j, a, b, d) in lat.shell(1)] + \
          [(i, j, a, b, spring_block(d, kL=K2)) for (i, j, a, b, d) in lat.shell(2)] + PS.flexural_blocks(lat, KAPPA)

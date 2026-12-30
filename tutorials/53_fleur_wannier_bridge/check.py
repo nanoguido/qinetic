@@ -8,7 +8,8 @@
     operator), with A = 0, and with A(R) Hermitized as postw90 does.
 The FLEUR files are NOT in the repository (WF1_hr.dat is 71 MB, WF1_r.dat 140 MB): give the folder as
     python check.py [results folder] [FLEUR folder]      or      QKT_FLEUR_DIR=<folder> python check.py
-(default: input.toml, ~/runs/febcc_ahc).  Without the files the check says so and exits 0.
+(default: input.toml, ~/runs/febcc_ahc).  Without the files the check says so and exits 0.  Quick mode (QKT_QUICK=1):
+the small synthetic folder data/spinor (quick.toml), a regression test of the code path only.
 Writes docs/images/tutorial_53_fe_ahc.png."""
 import json
 import os
@@ -19,7 +20,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic import parallel                                   # noqa: E402
 from qinetic.engines import wannier_berry as WB               # noqa: E402
@@ -27,14 +28,11 @@ from qinetic.inputs import fleur as FL                        # noqa: E402
 from qinetic.inputs import wannier90 as W90                   # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib
-with open(os.path.join(HERE, "input.toml"), "rb") as f:
-    CFG = tomllib.load(f)["fleur"]
+CFG = inputs(HERE)["fleur"]                 # quick mode: quick.toml, the small synthetic folder data/spinor
 out = results_folder("tutorial_53")
-folder = os.path.expanduser(sys.argv[2] if len(sys.argv) > 2 else os.environ.get("QKT_FLEUR_DIR", CFG["folder"]))
+DEFAULT = os.path.join(HERE, os.path.expanduser(CFG["folder"]))     # a relative folder: next to this file
+folder = os.path.expanduser(sys.argv[2] if len(sys.argv) > 2
+                            else pick(os.environ.get("QKT_FLEUR_DIR", DEFAULT), DEFAULT))   # quick: always the fixture
 need = ["WF1_hr.dat", "WF1_r.dat"]
 if not all(W90.exists(os.path.join(folder, x)) for x in need):
     print(f"Tutorial 53: the FLEUR files {need} are not in {folder}.\n"

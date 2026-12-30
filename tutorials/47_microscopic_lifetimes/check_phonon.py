@@ -21,7 +21,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import phonon_scattering as PS            # noqa: E402
 from qinetic.models.lattice import preset                      # noqa: E402
@@ -34,7 +34,7 @@ r = Report("Tutorial 47 (phonons): Tamura, Casimir and three-phonon lifetimes, k
 # ------------------------------------------------------------------ model and parameters
 K1, K2, LAM1, LAM2 = 2.0, 1.0, 6.0, 3.0
 G_ISO, L_B = 0.02, 200.0                 # mass variance (Tamura g) and sample size (lattice constants)
-N_GRID, SIGMA = 45, 0.1                  # three-phonon grid (odd: no k point on the zone boundary), delta width
+N_GRID, SIGMA = pick(45, 9), 0.1                 # three-phonon grid (odd: no k point on the zone boundary), delta width
 CL, CT = np.sqrt(K1 + K2), np.sqrt(K2)
 lat = preset("square")
 blocks = [(i, j, a, b, spring_block(d, kL=K1)) for (i, j, a, b, d) in lat.shell(1)] + \
@@ -44,10 +44,10 @@ wmax = dyn.omega_max()
 
 # ------------------------------------------------------------------ 1. Tamura: exact shells
 tam = PS.TamuraChannel(dyn, G_ISO)
-w_shell = np.geomspace(0.01, 1.2, 14)
+w_shell = np.geomspace(0.01, 1.2, pick(14, 7))          # (indices 0, 6, -1 and :4 used below)
 tau_shell = []
 for w in w_shell:
-    st = PS.shell_states(dyn, w, [0, 1], n_phi=128)
+    st = PS.shell_states(dyn, w, [0, 1], n_phi=pick(128, 24))
     rt = tam.rates(st)
     dos = st.cell_area * st.m.sum()
     tau_shell.append([rt[st.band == 0].mean(), rt[st.band == 1].mean()])
@@ -65,11 +65,11 @@ r.close("Tamura: d ln(1/tau) / d ln w at low w", slope, 3.0, rtol=2e-3, source="
 bnd = PS.BoundaryScattering(L_B)
 T_box = [0.005, 0.01, 0.02]
 for T in T_box:
-    st = PS.box_states(dyn, K=20 * T / CT, n=240)
+    st = PS.box_states(dyn, K=20 * T / CT, n=pick(240, 40))
     k = PS.thermal_conductivity(st, {"boundary": bnd}, T, "rta")[0, 0]
     r.close(f"Casimir, T = {T}: kappa_xx", k, PS.casimir_kappa_2d(T, L_B, [CL, CT]), rtol=2e-3,
             source="(3 zeta(3)/2 pi) L T^2 sum 1/c")
-st = PS.box_states(dyn, K=20 * 0.01 / CT, n=240)
+st = PS.box_states(dyn, K=20 * 0.01 / CT, n=pick(240, 40))
 kp = PS.thermal_conductivity(st, {"b": PS.BoundaryScattering(L_B, 0.5)}, 0.01, "rta")[0, 0]
 r.close("Casimir, specularity p = 0.5: kappa / kappa(p = 0)", kp / PS.thermal_conductivity(
     st, {"b": bnd}, 0.01, "rta")[0, 0], 3.0, rtol=1e-12, source="(1 + p)/(1 - p)")
@@ -153,11 +153,11 @@ ax.set_xlabel(r"$\omega$"); ax.set_ylabel(r"$1/\tau_{\rm iso}$"); ax.set_title("
 ax.legend(fontsize=7, frameon=False)
 
 ax = axs[0, 1]
-Tb = np.geomspace(0.003, 20, 30)
+Tb = np.geomspace(0.003, 20, pick(30, 4))
 kb = []
-fine = PS.grid_states(dyn, 150, sigma=SIGMA)
+fine = PS.grid_states(dyn, pick(150, 24), sigma=SIGMA)
 for Tc in Tb:
-    stb = PS.box_states(dyn, K=20 * Tc / CT, n=160) if Tc < 0.15 else fine         # box inside the zone
+    stb = PS.box_states(dyn, K=20 * Tc / CT, n=pick(160, 32)) if Tc < 0.15 else fine         # box inside the zone
     kb.append(PS.thermal_conductivity(stb, {"b": bnd}, Tc, "rta")[0, 0] / L_B)
 ax.loglog(Tb, kb, "-", color=COLOR["heat"], lw=1.4, label="Qinetic")
 ax.loglog(Tb, PS.casimir_kappa_2d(Tb, 1.0, [CL, CT]), ":", color=MUTED, lw=1.5,
@@ -167,7 +167,7 @@ ax.set_xlabel(r"$k_BT$"); ax.set_ylabel(r"$\kappa_{\rm boundary}/L$"); ax.set_ti
 ax.legend(fontsize=7, frameon=False)
 
 ax = axs[1, 0]
-T_arr = np.geomspace(0.3, 3.0, 12)
+T_arr = np.geomspace(0.3, 3.0, pick(12, 4))
 for proc, c, lab in (("normal", INK, "normal"), ("umklapp", COLOR["heat"], "umklapp")):
     ax.semilogy(1 / T_arr, [avg(tr.rates(Tc, proc), Tc) / Tc for Tc in T_arr], "o-", color=c, ms=3, lw=1, label=lab)
 ax.semilogy(1 / T_low, np.exp(np.polyval(fit, 1 / T_low)), ":", color=MUTED, lw=1.5,

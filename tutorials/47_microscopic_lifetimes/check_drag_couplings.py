@@ -16,7 +16,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import electron_phonon as EP              # noqa: E402
 from qinetic.engines import flexural_two_phonon as F2          # noqa: E402
@@ -32,7 +32,7 @@ UVK = 86.17333262                                          # k_B / e in uV/K
 # ------------------------------------------------------------------ 1. two-ZA scattering in suspended graphene
 P = F2.graphene_castro_parameters()
 D2 = P["g"] ** 2 / 2 + P["g2"] ** 2
-KW = dict(n_q1=160, n_chi=256, n_t=48)
+KW = dict(n_q1=pick(160, 32), n_chi=pick(256, 48), n_t=pick(48, 12))
 
 
 def membrane(n_cm2, q_c, tension=0.0):
@@ -129,7 +129,7 @@ qTF = 4 * ag
 Tsc = np.array([1e-4, 2e-4, 4e-4, 8e-4])
 Sb, Ss = [], []
 for T in Tsc:
-    st = EP.polar_phonon_states(cont, T / (4 * c), 100, n_phi=8)
+    st = EP.polar_phonon_states(cont, T / (4 * c), pick(100, 24), n_phi=8)
     kw = dict(phonon_channels={"b": ConstantRate(c / Lc)}, gamma_e=1.0, degeneracy=4)
     Sb.append(EP.LatticeDrag2D(band, st, EP.LatticeDeformationPotential(cont, D), T, **kw).herring())
     Ss.append(EP.LatticeDrag2D(band, st, EP.LatticeDeformationPotential(cont, D, screening=EP.thomas_fermi_2d(qTF)),
@@ -146,7 +146,7 @@ for T in (0.1, 1.0):
     print(f"graphene n = 1e12, T = {T} K: S_screened / S_bare = {EP.screened_drag_ratio_low_T(KB * T, cLA, qTF_g):.2e}")
 
 # ------------------------------------------------------------------ 4. magnon drag (Watzman et al. 2016)
-TT = np.linspace(2, 300, 150)
+TT = np.linspace(2, 300, pick(150, 8))
 fe = EP.magnon_drag_thermopower_3d(KB * TT, 2.7e-21, 2.36e27) * UVK
 co = EP.magnon_drag_thermopower_3d(KB * TT, 4.3e-21, 8.1e27) * UVK
 r.close("Fe: alpha_md(10 K) (uV/K), D = 2.7e-21 eV m^2", float(np.interp(10, TT, fe)), 0.5, 0.05,

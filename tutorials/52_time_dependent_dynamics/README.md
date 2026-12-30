@@ -136,6 +136,14 @@ in ~0.1 ps and recover (type I); Gd falls in two steps, ~2 ps then ~20 ps (type 
 The 3TM and M3TM use reduced units with illustrative parameters. They show the laws, not the nickel numbers of the
 papers.
 
+## Known limitations
+
+* **Beaurepaire et al. (1996).** The measured ~2 ps minimum of Ni lies between the two spin heat capacities we can
+  justify (constant C_s: 1.0 ps; Weiss C_s of the Ni atoms: 3.8 ps); the paper does not tabulate C_s(T_s).
+* **Roth et al. (2012).** With temperature-dependent C_e, g_ep and Roth's a_sf the slow second step at 480 K appears,
+  but the two steps are less separated than in the measured curves.
+* **M3TM.** Koopmans' model with literature parameters: no spin transport, no inhomogeneous heating.
+
 ## Try next
 
 * Replace the Callaway operator by impurities or microscopic channels (`channels.all_channels`) and look at the slow

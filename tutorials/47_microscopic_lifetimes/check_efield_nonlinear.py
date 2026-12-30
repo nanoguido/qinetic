@@ -22,7 +22,7 @@ import numpy as np
 from scipy.special import erfc
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import extrinsic_nonlinear as EX            # noqa: E402
 from qinetic.engines import impurity as IM                        # noqa: E402
@@ -39,7 +39,7 @@ E_NL, TILT = 0.7, 0.05                  # second order: Fermi energy, tilt (anti
 hall = lambda L: 0.5 * (L[0, 1] - L[1, 0])
 
 
-def bands(mu, E_lo, E_hi, n_r=40, n_phi=24, tilt=0.0):
+def bands(mu, E_lo, E_hi, n_r=pick(40, 12), n_phi=pick(24, 8), tilt=0.0):
     """(Tilted) massive Dirac cone H = t k_x + k.sigma + Delta sigma_z on a polar annulus E_lo < E < E_hi of the upper
     band, smooth Fermi function of width WS at mu."""
     class Window:
@@ -62,7 +62,7 @@ def bands(mu, E_lo, E_hi, n_r=40, n_phi=24, tilt=0.0):
 
 
 def window_average(E0, f):
-    Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, 2001)
+    Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, pick(2001, 201))
     Es = Es[Es > DELTA]
     w = np.exp(-0.5 * ((Es - E0) / WS) ** 2) / (np.sqrt(2 * np.pi) * WS) * (Es[1] - Es[0])
     return np.sum(w * f(Es))
@@ -116,7 +116,7 @@ def atencia(E, t=1.0):
 
 nl = {}
 for t in (TILT, -TILT):
-    ex = EX.ExtrinsicNonlinear(bands(E_NL, E_NL - SPAN, E_NL + SPAN, 30, 24, tilt=t), CH, SIG)
+    ex = EX.ExtrinsicNonlinear(bands(E_NL, E_NL - SPAN, E_NL + SPAN, pick(30, 12), pick(24, 8), tilt=t), CH, SIG)
     nl[t] = ex.run_electric(1.0, ("coherent",), sea=False)       # 'full' (+ J_E[rho1]): open, README
 print(f"  second order done ({time.time() - t0:.0f} s)", flush=True)
 chi = {}                                                            # chi_yxy = -X_yxy (charge -1, F = -E), odd in t
@@ -146,7 +146,7 @@ np.savez(os.path.join(out, "efield_nonlinear.npz"), chi_coherent=np.array([chi[(
 # ---------------------------------------------------------------- figure
 plt, COLOR, INK, MUTED = style()
 fig, ax = plt.subplots(1, 2, figsize=(9.5, 3.6))
-Ec = np.linspace(0.35, 1.1, 200)
+Ec = np.linspace(0.35, 1.1, pick(200, 10))
 cfc = IM.dirac_closed_forms(Ec, DELTA, 1.0, NV2, 0.0)
 ax[0].plot(Ec, cfc["sj"], color=MUTED, lw=1.5, label="Sinitsyn 2007 (side jump = adist)")
 ax[0].plot(E_LIN, [hall(lin[E][0]["side_jump"]) for E in E_LIN], "o", color=COLOR["spin"], label="side jump")

@@ -23,7 +23,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import extrinsic_nonlinear as EX            # noqa: E402
 from qinetic.engines import impurity as IM                        # noqa: E402
@@ -38,7 +38,7 @@ t0 = time.time()
 r = Report("Tutorial 47, section: extrinsic tau^0 second-order heat current (Born quantum kinetics)")
 
 # grid, delta width (sigma > v dk) and disorder of this section: impurities on both sublattices, density per cell
-N, SIG = 24, 0.3                    # N = 30: tau^0 within 1e-4 per cell (convergence runs)
+N, SIG = pick(24, 10), 0.3      # N = 30: tau^0 within 1e-4 per cell (convergence runs)
 NI, V = 0.02, 0.4
 TEMPS = [0.4, 0.55, 0.7, 0.85, 1.0, 1.2]
 D2S = [0.1, 0.2, 0.3, 0.4]
@@ -89,11 +89,11 @@ class Window:
 
 H, dH = IM.dirac_hamiltonian(1.0, Delta)
 span = 4 * WS + 6 * SD
-kd, wd = EX.polar_grid(np.sqrt((E0 - span) ** 2 - Delta ** 2), np.sqrt((E0 + span) ** 2 - Delta ** 2), 50, 36)
+kd, wd = EX.polar_grid(np.sqrt((E0 - span) ** 2 - Delta ** 2), np.sqrt((E0 + span) ** 2 - Delta ** 2), pick(50, 14), pick(36, 10))
 exd = EX.ExtrinsicNonlinear(EX.Bands.continuum(H, dH, kd, wd, stats=Window()),
                             [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(0.05))], SD)
 lp = exd.linear_parts(1.0, "number")
-Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, 2001)
+Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, pick(2001, 201))
 wt = np.exp(-0.5 * ((Es - E0) / WS) ** 2) / (np.sqrt(2 * np.pi) * WS) * (Es[1] - Es[0])
 cf = {k_: float(np.sum(wt * v_)) for k_, v_ in IM.dirac_closed_forms(Es, Delta, 1.0, 0.05, 0.0).items()}
 r.close("Dirac: sigma_xx (Born populations) / Sinitsyn Eq. (54)", lp["drude"][0, 0] / cf["sigma_xx"], 1.0, rtol=2e-2,
@@ -109,7 +109,8 @@ print(f"  ({time.time() - t0:.0f} s)")
 
 # ------------------------------------------------------------------ 2. consistency (small grid)
 model = afm()
-gs = QKTGrid(model, N=12)
+N_S = pick(12, 6)                   # one grid for the kinetic and the semiclassical side
+gs = QKTGrid(model, N=N_S)
 exs = EX.ExtrinsicNonlinear(EX.Bands.from_grid(gs), IM.site_impurities(model, NI, V, V), SIG)
 tau = exs.tau.reshape(gs.L.shape)
 res = exs.coefficients([T0], ("heat", "spin"), ("rta", "full"))
@@ -132,14 +133,14 @@ r.close("n_i -> 2 n_i: heat tau^0 ratio (Gaussian disorder: independent of n_i)"
         rtol=1e-7)
 r.close("n_i -> 2 n_i: heat tau^2 ratio", big(h2[2]) / big(heat[2]), 0.25, rtol=1e-7)
 lps = exs.linear_parts(T0, "spin")
-scs = IM.BogoliubovImpurityTransport(model, 12, IM.site_impurities(model, NI, V, V), (0.0, np.inf), SIG,
+scs = IM.BogoliubovImpurityTransport(model, N_S, IM.site_impurities(model, NI, V, V), (0.0, np.inf), SIG,
                                     cutoff=8.0).tensors(T0, "spin")
 r.close("linear spin Nernst: side jump (Born coherence) / semiclassical", -hall(lps["side_jump"]) / scs["hall"]["side_jump"],
         1.0, rtol=1e-6, source="engines.impurity (Sinitsyn 2007)")
 fmres = {}
 for b_ in (False, True):
     mf = fm(b_)
-    gf = QKTGrid(mf, N=9, shift=0.5)
+    gf = QKTGrid(mf, N=pick(9, 5), shift=0.5)
     fmres[b_] = EX.ExtrinsicNonlinear(EX.Bands.from_grid(gf), IM.site_impurities(mf, NI, V, V), SIG).coefficients(
         [T0], ("heat",), ("full",))["full"][T0]["heat"]
 r.close("FM in BdG form - number conserving: heat tau^0, max |difference| / max", big(fmres[True][0] - fmres[False][0])

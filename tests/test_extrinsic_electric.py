@@ -120,3 +120,94 @@ def test_constant_tau_population_model():
     B = (out[TILT][1] - out[-TILT][1]) / (2 * TILT)
     assert np.isclose(X[1, 0, 0], B[1, 0, 0], rtol=3e-3)
     assert np.isclose(X[0, 0, 1], B[0, 0, 1], rtol=3e-3)
+
+
+# ---------------------------------------------------------------- band insulator: the Fermi-sea terms
+SX = np.array([[0, 1], [1, 0]], complex)
+SY = np.array([[0, -1j], [1j, 0]])
+SZ = np.diag([1.0, -1.0]).astype(complex)
+INS = dict(m=0.6, B=1.0, alpha=0.4, tilt=0.3)          # trivial (C = 0) gap 2 m, indirect gap > 1.2; E_F = 0
+
+
+def _insulator(N, m=0.6, B=1.0, alpha=0.4, tilt=0.3):
+    """Lattice two-band insulator on an N x N grid of the Brillouin zone (2 pi periodic, spectral derivative):
+    H = (sin kx + alpha (1 - cos ky)) sx + sin ky sy + (m + B (2 - cos kx - cos ky)) sz + tilt sin kx; alpha breaks
+    inversion in the Bloch states, so second-order currents are allowed.  Fermi level 0 in the gap."""
+    def H(k):
+        k = np.atleast_2d(k)
+        kx, ky = k[:, 0, None, None], k[:, 1, None, None]
+        return ((np.sin(kx) + alpha * (1 - np.cos(ky))) * SX + np.sin(ky) * SY
+                + (m + B * (2 - np.cos(kx) - np.cos(ky))) * SZ + tilt * np.sin(kx) * np.eye(2))
+
+    def dH(k, a):
+        k = np.atleast_2d(k)
+        kx, ky = k[:, 0, None, None], k[:, 1, None, None]
+        if a == 0:
+            return np.cos(kx) * SX + B * np.sin(kx) * SZ + tilt * np.cos(kx) * np.eye(2)
+        return alpha * np.sin(ky) * SX + np.cos(ky) * SY + B * np.sin(ky) * SZ
+
+    q = 1j * np.fft.fftfreq(N, 1.0 / N)
+    q[N // 2] = 0.0
+
+    def deriv(X, F):
+        X = np.asarray(X)
+        Y = X.reshape((N, N) + X.shape[1:])
+        ex = (1,) * (Y.ndim - 2)
+        out = sum(F[a] * np.fft.ifft(q.reshape(((-1, 1) if a == 0 else (1, -1)) + ex) * np.fft.fft(Y, axis=a), axis=a)
+                  for a in (0, 1) if F[a] != 0)
+        return np.asarray(out).reshape(X.shape)
+
+    g = 2 * np.pi * (np.arange(N) + 0.5) / N
+    KX, KY = np.meshgrid(g, g, indexing="ij")
+    k = np.c_[KX.ravel(), KY.ravel()]
+    return EX.Bands.continuum(H, dH, k, np.full(len(k), 1.0 / N ** 2), stats=_Window(0.0), deriv=deriv)
+
+
+def test_insulator_clean_second_order_vanishes():
+    """A filled band carries no dc current at second order (the adiabatically dressed band is a periodic projector
+    with unchanged Chern number, so its current is a Brillouin-zone total derivative).  The disorder-free density
+    matrix to second order is S2 (intrinsic_second_order, the coherence) plus the population dressing of the
+    projector, P2_D = (1 - 2 N0) diag(S1 S1) (from P^2 = P): S2 + P2 -> 0 on a lattice, S2 alone does not."""
+    b = _insulator(30)
+    jt = b.current_vertices("number")
+    N0 = b.N0_at(b.k, 1.0)
+    dL = b.L[:, :, None] - b.L[:, None, :]
+    G = np.where(np.abs(dL) > 1e-9, 1.0 / np.where(np.abs(dL) > 1e-9, 1j * dL, 1.0), 0.0)
+    sgn = (1 - 2 * b.stats.occ(b.L, 1.0))[:, :, None] * np.eye(2)[None]
+    cur = []
+    for F in EE.DIRS.values():
+        S1 = G * b.to_qp(-b.covariant_dk(N0, F, b.dN0(1.0, F)))
+        cur.append(np.real(b.current(jt, sgn * (S1 @ S1))))
+    cx, cy, cs = cur
+    cxy = 0.5 * (cs - cx - cy)
+    P2 = np.array([[[cx[c], cxy[c]], [cxy[c], cy[c]]] for c in (0, 1)])
+    S2 = EE.intrinsic_second_order(b, 1.0)
+    scale = np.abs(S2).max()
+    assert scale > 1e-4 and np.abs(P2).max() > 0.5 * scale
+    assert np.abs(S2 + P2).max() < 1e-2 * scale, (np.abs(S2 + P2).max(), scale)
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "open: in a band insulator the Born kinetic theory with its Fermi-sea terms (interband drift, sea J_E[N0], "
+    "sea J_E2[N0]) leaves a tau^1 second-order current (tau^1 X_yxx = -3.6e-2 "
+    "at nV2 = 0.1, N = 14, 18; sigma = 0.15) and a non-converging tau^0 one.  Root: at first order the sea J_E[N0] populations and the J_0 feed-back of the "
+    "intrinsic coherence do not cancel state by state (they add; "
+    "converged in N = 10-24 and sigma = 0.1-0.25), so J_E2 (which enters at tau^0) cannot remove "
+    "the sea terms."))
+def test_insulator_fermi_sea_terms_cancel():
+    """Atencia, Xiao and Culcer, PRB 108, L201115 (2023): J_E2[N0] cancels the Fermi-sea parts.  In a band insulator
+    (Fermi level in the gap) every Fermi-sea term of the kinetic equation (interband drift sea=True, the interband
+    J_E[N0] and J_E2[N0], fermi_surface=False) must leave no dc current at any power of the disorder (the clean
+    value is zero, test above), and dropping J_E2 must spoil it."""
+    from functools import partial
+    ex = EE.ElectricNonlinear(_insulator(10), [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(0.1))], 0.15)
+    c = ex.coll
+    c.field_correction_equilibrium = partial(type(c).field_correction_equilibrium, c, fermi_surface=False)
+    c.field_correction2_equilibrium = partial(type(c).field_correction2_equilibrium, c, fermi_surface=False)
+    run = lambda je2: ex.run_electric2(1.0, ("full",), sea=True, je1=True, je="dissipative",
+                                       je2=je2)["full"]["second"]
+    full, no2 = run(True), run(False)
+    scale = max(np.abs(no2[0]).max(), np.abs(EE.intrinsic_second_order(ex.b, 1.0)).max())
+    assert np.abs(full[-2]).max() < 1e-3 * scale and np.abs(full[-1]).max() < 1e-2 * scale
+    assert np.abs(full[0]).max() < 5e-2 * scale
+    assert np.abs(no2[0]).max() > 0.2 * scale

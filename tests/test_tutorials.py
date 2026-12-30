@@ -24,9 +24,8 @@ CASES = harness.cases()
 SCRIPTS = [(c, s) for c in CASES for s in harness.scripts(c)]
 IDS = [f"{c}/{s}" for c, s in SCRIPTS]
 
-# tutorials not yet converted to quick mode (owned by agents still at work); empty this set once they have
-# golden_quick.json
-NOT_YET_QUICK = {"47_microscopic_lifetimes", "53_fleur_wannier_bridge"}
+# tutorials not yet converted to quick mode (a new tutorial while its golden_quick.json is being made)
+NOT_YET_QUICK = set()
 
 
 def _run(case, script, tmp_path, quick):

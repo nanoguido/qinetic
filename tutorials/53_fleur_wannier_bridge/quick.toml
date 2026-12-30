@@ -1,0 +1,12 @@
+# quick mode (QKT_QUICK=1, the default test suite): the small synthetic FLEUR folders of data/ (data/make_fixture.py,
+# not first-principles data) instead of the bcc Fe runs, and a small mesh.  Relative folders: next to check.py.
+[fleur]
+folder = "data/spinor"
+mesh = 12
+sweep = [-1.0, 1.0, 5]
+chunk = 200
+convergence_meshes = [16]
+
+[operators]
+spinor = "data/spinor"
+collinear = "data/collinear"

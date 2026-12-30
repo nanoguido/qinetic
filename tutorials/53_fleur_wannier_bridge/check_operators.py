@@ -14,7 +14,8 @@ of bcc Fe (paths in input.toml [operators]; QKT_FLEUR_SPINOR / QKT_FLEUR_COLLINE
     * WF1/WF2 read as one 2N model; bands of each block = FLEUR's own interpolated bands (bands_wann_interpol_ev_spin*);
     * the combined 2N spin: s_z = +-1 by blocks and the Pauli algebra; L algebra (see the README for its sign);
     * H + H_SOC (rssocmat.1, Hartree): Hermitian, and the splitting of the t2g triplet at Gamma ~ the 3d SOC constant.
-Skips (exit 0) when the folders are absent."""
+Skips (exit 0) when the folders are absent.  Quick mode (QKT_QUICK=1): the small synthetic folders of data/ (quick.toml).
+"""
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -22,20 +23,17 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report  # noqa: E402
+from checks import Report, inputs, pick  # noqa: E402
 
 from qinetic.inputs import fleur as FL                        # noqa: E402
 from qinetic.inputs import wannier90 as W90                   # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib
-with open(os.path.join(HERE, "input.toml"), "rb") as f:
-    CFG = tomllib.load(f)["operators"]
-SP = os.path.expanduser(os.environ.get("QKT_FLEUR_SPINOR", CFG["spinor"]))
-CO = os.path.expanduser(os.environ.get("QKT_FLEUR_COLLINEAR", CFG["collinear"]))
+CFG = inputs(HERE)["operators"]             # quick mode: quick.toml, the small synthetic folders of data/
+here = lambda p: os.path.join(HERE, os.path.expanduser(p))    # a relative folder: next to this file
+# quick mode: always the fixtures (the environment variables point to real runs)
+SP = os.path.expanduser(pick(os.environ.get("QKT_FLEUR_SPINOR", here(CFG["spinor"])), here(CFG["spinor"])))
+CO = os.path.expanduser(pick(os.environ.get("QKT_FLEUR_COLLINEAR", here(CFG["collinear"])), here(CFG["collinear"])))
 have_sp = W90.exists(os.path.join(SP, "WF1_hr.dat")) and W90.exists(os.path.join(SP, "rspauli.1"))
 have_co = W90.exists(os.path.join(CO, "WF2_hr.dat")) and W90.exists(os.path.join(CO, "rssocmat.1"))
 if not (have_sp or have_co):
@@ -68,15 +66,18 @@ rng = np.random.default_rng(0)
 if have_sp:
     m = FL.load(SP)
     tag = f"spinor ({os.path.basename(SP)}, {m.nw} WF)"
-    kp = win_kpoints(os.path.join(SP, "WF1.win"))
-    d = np.loadtxt(os.path.join(SP, "WF1.eig"))
-    E = np.zeros((len(kp), m.nw))
-    E[d[:, 1].astype(int) - 1, d[:, 0].astype(int) - 1] = d[:, 2]
-    r.close(f"{tag}: bands on the coarse mesh vs WF1.eig (eV)", np.abs(m.bands(kp) - E).max(), 0.0, atol=3e-5,
-            source="6-decimal hr.dat")
-    raw = FL.WannierModel(m.irvec, m.cell, m.H_R * m.ndegen[:, None, None])
-    r.true(f"{tag}: the same without 1/deg(R) is wrong (eV)", np.abs(raw.bands(kp) - E).max() > 0.1,
-           f"{np.abs(raw.bands(kp) - E).max():.2f}")
+    if W90.exists(os.path.join(SP, "WF1.eig")):        # the coarse mesh and its eigenvalues (not in the fixture of data/)
+        kp = win_kpoints(os.path.join(SP, "WF1.win"))
+        d = np.loadtxt(os.path.join(SP, "WF1.eig"))
+        E = np.zeros((len(kp), m.nw))
+        E[d[:, 1].astype(int) - 1, d[:, 0].astype(int) - 1] = d[:, 2]
+        r.close(f"{tag}: bands on the coarse mesh vs WF1.eig (eV)", np.abs(m.bands(kp) - E).max(), 0.0, atol=3e-5,
+                source="6-decimal hr.dat")
+        raw = FL.WannierModel(m.irvec, m.cell, m.H_R * m.ndegen[:, None, None])
+        r.true(f"{tag}: the same without 1/deg(R) is wrong (eV)", np.abs(raw.bands(kp) - E).max() > 0.1,
+               f"{np.abs(raw.bands(kp) - E).max():.2f}")
+    else:                                               # a 4^3 mesh for the s_z bound below
+        kp = np.stack(np.meshgrid(*[np.arange(4) / 4] * 3, indexing="ij"), -1).reshape(-1, 3)
     ref = os.path.join(SP, "w90ref")
     if W90.exists(os.path.join(ref, "WF1_hr.dat")):
         ir, dg, H2 = FL.read_hr(os.path.join(ref, "WF1_hr.dat"))
@@ -89,8 +90,9 @@ if have_sp:
                 source="w90ref/WF1_r.dat")
     c = m.centres()
     r.close(f"{tag}: centres r.dat vs out.xml (A)", np.abs(c - m.meta["centres"]).max(), 0.0, atol=2e-6)
-    r.close(f"{tag}: centres r.dat vs WF1_centres.xyz (A)",
-            np.abs(c - W90.read_centres(os.path.join(SP, "WF1_centres.xyz"), m.nw)).max(), 0.0, atol=2e-6)
+    if W90.exists(os.path.join(SP, "WF1_centres.xyz")):
+        r.close(f"{tag}: centres r.dat vs WF1_centres.xyz (A)",
+                np.abs(c - W90.read_centres(os.path.join(SP, "WF1_centres.xyz"), m.nw)).max(), 0.0, atol=2e-6)
     for op, tol in (("spin", 1e-9), ("orbital", 1e-9), ("spin_orbit", 2 * FL.HARTREE * 1e-8)):
         dev, mx = m.hermiticity(op)
         r.close(f"{tag}: {op} O(-R) - O(R)^dagger", dev, 0.0, atol=tol, source=f"max|O| {mx:.3g}")
@@ -104,7 +106,7 @@ if have_sp:
     a, res = algebra(m.operator("orbital", k), 1.0)
     r.true(f"{tag}: [L_x, L_y] = alpha i L_z, alpha > 0", a > 0.8, f"alpha {a:.3f}, residual {res:.2f}")
     ef = m.meta["fermi_energy"]
-    n = 24
+    n = pick(24, 8)
     g = np.arange(n) / n
     K = np.stack(np.meshgrid(g, g, g, indexing="ij"), -1).reshape(-1, 3)
     Eb, U = np.linalg.eigh(m.hamiltonian(K))
@@ -112,7 +114,7 @@ if have_sp:
     sz = np.einsum("kin,kij,kjn->kn", U.conj(), m.operator("spin", K)[:, 2], U).real
     lz = np.einsum("kin,kij,kjn->kn", U.conj(), m.operator("orbital", K)[:, 2], U).real
     ne, ms, ml = occ.sum() / len(K), (sz * occ).sum() / len(K), (lz * occ).sum() / len(K)
-    r.close(f"{tag}: electrons below E_F (24^3 mesh)", ne, 8.0, atol=0.1, source="3d^7 4s^1")
+    r.close(f"{tag}: electrons below E_F ({n}^3 mesh)", ne, 8.0, atol=0.1, source="3d^7 4s^1")
     r.close(f"{tag}: spin moment sum <s_z> (mu_B)", ms, 2.2, atol=0.15, source="bcc Fe ~2.2")
     r.true(f"{tag}: orbital moment sum <L_z> (hbar), parallel to the spin", 0.02 < ml * np.sign(ms) < 0.12,
            f"{ml:.4f}  (m_orb/m_spin {ml / ms:.3f})")
@@ -153,8 +155,9 @@ if have_co:
             source="8-decimal Hartree")
     G = np.zeros((1, 3))
     e0, e1 = mc.bands(G)[0], mc.with_soc().bands(G)[0]
-    i = next(j for j in range(len(e0) - 2) if e0[j + 2] - e0[j] < 1e-4)    # lowest triplet (majority t2g)
-    spread = np.ptp(e1[i:i + 3])
-    r.true(f"{tag}: SOC spread of the lowest t2g triplet at Gamma (meV)", 30 < 1e3 * spread < 120,
-           f"{1e3 * spread:.1f} (triplet at {e0[i]:.4f} eV)")
+    i = next((j for j in range(len(e0) - 2) if e0[j + 2] - e0[j] < 1e-4), None)    # lowest triplet (majority t2g)
+    if i is not None:                                   # (the s-like fixture of data/ has no d triplet)
+        spread = np.ptp(e1[i:i + 3])
+        r.true(f"{tag}: SOC spread of the lowest t2g triplet at Gamma (meV)", 30 < 1e3 * spread < 120,
+               f"{1e3 * spread:.1f} (triplet at {e0[i]:.4f} eV)")
 r.finish()

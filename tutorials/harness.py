@@ -152,7 +152,8 @@ def run(case, script, workdir, quick=True, update=False, in_process=True):
         inp = input_file(case, os.path.join(workdir, "input"), quick)
         with open(inp, "rb") as f:
             cfg = tomllib.load(f)
-        steps = [["check", inp]]
+        # an input without a model (tutorial 53: only the paths of external files) is not given to qkt
+        steps = [["check", inp]] if ("model" in cfg or "lattice" in cfg) else []
         if "lattice" in cfg:
             steps.append(["bands", inp, "-o", out])
         if any(t in cfg for t in RUN_TABLES):

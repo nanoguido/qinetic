@@ -28,7 +28,7 @@ import numpy as np
 from scipy.special import erfc
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, save_figure, style  # noqa: E402
+from checks import Report, pick, save_figure, style  # noqa: E402
 
 from qinetic.engines import extrinsic_electric as EE  # noqa: E402
 from qinetic.engines import extrinsic_nonlinear as EX  # noqa: E402
@@ -37,8 +37,8 @@ from qinetic.engines import impurity as IM            # noqa: E402
 t0 = time.time()
 r = Report("Tutorial 47: extrinsic second-order response of a tilted Dirac cone, Born vs relaxation time")
 DELTA, NV2, WS, SIG, TILT = 0.3, 0.05, 0.04, 0.03, 0.05
-E_F = [float(x) for x in os.environ.get("EF_LIST", "0.45,0.7,1.0").split(",")]
-NR, NPHI = int(os.environ.get("NR", 30)), int(os.environ.get("NPHI", 24))
+E_F = [float(x) for x in os.environ.get("EF_LIST", pick("0.45,0.7,1.0", "0.7")).split(",")]
+NR, NPHI = int(os.environ.get("NR", pick(30, 8))), int(os.environ.get("NPHI", pick(24, 6)))
 CH = [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(NV2))]
 SPAN = 4 * WS + 6 * SIG
 
@@ -71,7 +71,7 @@ tau_tr = lambda E: 4 * E / (NV2 * (E ** 2 + 3 * DELTA ** 2))       # transport t
 
 
 def wavg(E0, f):
-    Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, 4001)
+    Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, pick(4001, 401))
     Es = Es[Es > DELTA]
     w = np.exp(-0.5 * ((Es - E0) / WS) ** 2) / (np.sqrt(2 * np.pi) * WS) * (Es[1] - Es[0])
     return float(np.sum(w * f(Es)))

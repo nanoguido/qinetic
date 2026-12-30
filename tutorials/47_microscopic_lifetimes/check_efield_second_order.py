@@ -15,7 +15,7 @@ import numpy as np
 from scipy.special import erfc
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, save_figure, style  # noqa: E402
+from checks import Report, pick, save_figure, style  # noqa: E402
 
 from qinetic.engines import extrinsic_electric as EE  # noqa: E402
 from qinetic.engines import extrinsic_nonlinear as EX  # noqa: E402
@@ -24,7 +24,7 @@ from qinetic.engines import impurity as IM            # noqa: E402
 t0 = time.time()
 r = Report("Tutorial 47: second-order electric response of a tilted Dirac cone")
 DELTA, NV2, WS, SIG, TILT = 0.3, 0.05, 0.04, 0.03, 0.05
-E_F = [0.45, 0.7, 1.0]
+E_F = pick([0.45, 0.7, 1.0], [0.7])
 CH = [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(NV2))]
 SPAN = 4 * WS + 6 * SIG
 
@@ -54,7 +54,7 @@ kof = lambda E: np.sqrt(max(E ** 2 - DELTA ** 2, 1e-12))
 
 
 def wavg(E0, f):
-    Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, 4001)
+    Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, pick(4001, 401))
     Es = Es[Es > DELTA]
     w = np.exp(-0.5 * ((Es - E0) / WS) ** 2) / (np.sqrt(2 * np.pi) * WS) * (Es[1] - Es[0])
     return float(np.sum(w * f(Es)))
@@ -87,11 +87,12 @@ CASES = [("rta", dict(je1=False, je=None)), ("full", dict(je1=True, je="delta"))
          ("full", dict(je1=True, je="dissipative")), ("full", dict(je1=True, je="dissipative", je2=True))]
 LAB = ["RTA", "J_E delta-outer", "J_E dissipative", "J_E diss. + J_E2"]
 rows = {}
+NR_INT, NPHI_INT = pick(1500, 200), pick(48, 16)                 # intrinsic part: the whole Fermi sea
 for E0 in E_F:
     lo, hi = kof(max(E0 - SPAN, DELTA + 0.02)), kof(E0 + SPAN)
     res, bc = {}, {}
     for t in (TILT, -TILT):
-        ex = EE.ElectricNonlinear(cone(E0, lo, hi, 30, 24, t), CH, SIG, h=2e-4)   # h: residue ~ h^2
+        ex = EE.ElectricNonlinear(cone(E0, lo, hi, pick(30, 8), pick(24, 6), t), CH, SIG, h=2e-4)   # h: residue ~ h^2
         for i, (v, kw) in enumerate(CASES):
             res[i, t] = ex.run_electric2(1.0, (v,), sea=False, **kw)[v]["second"]
         ttr = 4 * ex.b.L[:, 1] / (NV2 * (ex.b.L[:, 1] ** 2 + 3 * DELTA ** 2))
@@ -111,8 +112,8 @@ for E0 in E_F:
             3e-3, source="Sodemann-Fu 2015")
     r.close(f"E_F = {E0}: dipole with tau_tr, X_yxx per tilt", Bt[1, 0, 0], wavg(E0, du_int), 1e-2,
             source="Du et al. 2019, Eq. (3)")
-    Xi = (EE.intrinsic_second_order(cone(E0, kof(max(E0 - 0.35, DELTA + 0.005)), 15.0, 1500, 48, TILT), 1.0)
-          - EE.intrinsic_second_order(cone(E0, kof(max(E0 - 0.35, DELTA + 0.005)), 15.0, 1500, 48, -TILT), 1.0)) / (
+    Xi = (EE.intrinsic_second_order(cone(E0, kof(max(E0 - 0.35, DELTA + 0.005)), 15.0, NR_INT, NPHI_INT, TILT), 1.0)
+          - EE.intrinsic_second_order(cone(E0, kof(max(E0 - 0.35, DELTA + 0.005)), 15.0, NR_INT, NPHI_INT, -TILT), 1.0)) / (
               2 * TILT)
     A = {k: wavg(E0, lambda E, k=k: atencia(E)[k]) for k in ("int", "ext")}
     r.close(f"E_F = {E0}: intrinsic chi_yxy", -2 * Xi[1, 0, 1], A["int"], 2e-2, source="Atencia et al. 2023, Eq. (6)")

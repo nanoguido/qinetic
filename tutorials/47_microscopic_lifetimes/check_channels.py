@@ -21,7 +21,8 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, save_figure, size, style  # noqa: E402
+# (checks.size = checks.pick: this script uses `pick` for a list of states)
 
 from qinetic.engines import channels as CH                     # noqa: E402
 from qinetic.engines import impurity as IM                     # noqa: E402
@@ -62,7 +63,7 @@ def rta_engine_vs_boltzmann(model, N, shift, life, T, label):
 p = cfg["lifetimes"]
 afm = C.model_from_config(cfg)
 lat = afm.lattice
-T_A, N_A, SIG_MP = 0.7, 30, 0.1
+T_A, N_A, SIG_MP = 0.7, size(30, 12), 0.1
 blocks = [(i, j, n1, n2, spring_block(d, kL=1.5, kT=0.3)) for i, j, n1, n2, d, rr in lat.all_bonds(2)
           if abs(rr - 1.0) < 1e-9]
 ph_hc = build_phonons(lat, [1.0, 1.0], blocks, directions="xy")
@@ -103,7 +104,7 @@ el = build_quadratic(sq2, onsite=[(0, -0.025), (1, 0.025)],
                      charges={"charge": [-1, -1], "sz": [0.5, -0.5]}, statistics="fermi", mu=-3.0)
 SZ = np.diag([0.5, -0.5])
 T_E, SIG_E = 0.1, 0.05
-st_e = LT.grid_states(el, 24, (-0.6, 0.6), 0.05, shift=0.5)
+st_e = LT.grid_states(el, size(24, 10), (-0.6, 0.6), 0.05, shift=0.5)
 em_e = CH.electron_magnon_channel(el, fm_sd, 0.05, 1.0, st_e, T_E, SIG_E, side="electron", resolve=SZ)
 re_ = em_e.rates(st_e)
 GA, _ = em_e.coll.rates(T_E)
@@ -120,7 +121,7 @@ dev = max(abs(absorb[idx[i]] - IS.carrier_rate_at(el, st_e.k[i], int(st_e.band[i
           for i in range(0, st_e.P, max(1, st_e.P // 6)))
 r.close("s-d, electron side: absorption part vs carrier_rate_at, max dev. / max rate", dev, 0.0, atol=1e-10,
         source="interspecies.carrier_rate_at")
-st_m = LT.grid_states(fm_sd, 24, (0.0, np.inf), 0.05, shift=0.0)
+st_m = LT.grid_states(fm_sd, size(24, 10), (0.0, np.inf), 0.05, shift=0.0)
 em_m = CH.electron_magnon_channel(el, fm_sd, 0.05, 1.0, st_m, T_E, SIG_E, side="magnon", resolve=SZ)
 _, GB = em_m.coll.rates(T_E)
 r.close("s-d, magnon side: channel vs native boson rate, max |diff|", float(np.max(np.abs(em_m.rates(st_m)
@@ -135,17 +136,20 @@ fm = MI.FerromagnetQuartic.square(S=1.0, J=1.0, h=0.1)
 fmm = CH.ferromagnet_model(fm)
 T_F, WIN = 0.3, (0.0, 2.2)
 A_FAC, SIG_FLOOR = 1.0, 0.02             # adaptive width per process (factor, floor)
+# patches of the native rate (CH.default_patches; its default sizes n_q = 32, n_kp = 96 in full mode)
+PATCH = lambda k, T: CH.default_patches(fm, k, T, n_q=size(32, 10), n_kp=size(96, 24))
 grids, fixed = {}, {}
-for Ng, sg in ((32, 0.25), (48, 0.17), (64, 0.13)):
+NG1, NG2, NG3 = size((32, 48, 64), (12, 16, 20))       # four-magnon grids (the delta widths below)
+for Ng, sg in ((NG1, 0.25), (NG2, 0.17), (NG3, 0.13)):
     st = LT.grid_states(fmm, Ng, WIN, sg, shift=0.5, pad=0.0)
-    grids[Ng] = (st, CH.FourMagnonChannel(fm, T_F, sigma=SIG_FLOOR, adaptive=A_FAC))
-    fixed[Ng] = CH.FourMagnonChannel(fm, T_F)                            # fixed width sg (the states' sigma)
-st_F, fourm = grids[64]
+    grids[Ng] = (st, CH.FourMagnonChannel(fm, T_F, sigma=SIG_FLOOR, adaptive=A_FAC, patches=PATCH))
+    fixed[Ng] = CH.FourMagnonChannel(fm, T_F, patches=PATCH)        # fixed width sg (the states' sigma)
+st_F, fourm = grids[NG3]
 nat = fourm.rates(st_F)
 pick = np.arange(0, st_F.P, max(1, st_F.P // 5))
 reps, inv = fourm.representatives(st_F)
 print(f"four-magnon: {st_F.P} states, {len(reps)} symmetry-inequivalent momenta (C4v)")
-native = lambda k: fm.relaxation_rate(k, T_F, *CH.default_patches(fm, k, T_F))
+native = lambda k: fm.relaxation_rate(k, T_F, *PATCH(k, T_F))
 dev = max(abs(nat[i] / native(reps[inv[i]]) - 1) for i in pick)
 r.close("four-magnon: channel vs native rate (FerromagnetQuartic.relaxation_rate), max rel. dev.", dev, 0.0,
         atol=1e-12, source="Born, Dyson vertex")
@@ -172,13 +176,13 @@ for Ng, (st, ch) in grids.items():
     print(f"four-magnon N = {Ng}: P = {st.P}, <grid rate> / <native rate> = {conv[Ng]:.4f} (adaptive width), "
           f"{conv_fixed[Ng]:.4f} (fixed width {st.sigma})")
 r.true("four-magnon: the grid rate converges towards the native rate with N",
-       abs(conv[64] - 1) < abs(conv[48] - 1) < abs(conv[32] - 1),
-       f"{conv[32]:.3f} -> {conv[48]:.3f} -> {conv[64]:.3f}")
+       abs(conv[NG3] - 1) < abs(conv[NG2] - 1) < abs(conv[NG1] - 1),
+       f"{conv[NG1]:.3f} -> {conv[NG2]:.3f} -> {conv[NG3]:.3f}")
 # The Gaussian delta with a width proportional to the grid step converges as O(1/N) (the broadened shell loses the
 # weight below the two-magnon threshold 2h, near which the thermal magnons sit): linear extrapolation in 1/N.
-extrap = (64 * conv[64] - 48 * conv[48]) / 16
+extrap = (NG3 * conv[NG3] - NG2 * conv[NG2]) / (NG3 - NG2)
 # the native rate's own quadrature (patches): finer patches on three states
-fine = lambda k: fm.relaxation_rate(k, T_F, *CH.default_patches(fm, k, T_F, n_q=48, n_kp=160))
+fine = lambda k: fm.relaxation_rate(k, T_F, *CH.default_patches(fm, k, T_F, n_q=size(48, 12), n_kp=size(160, 32)))
 qdev = [nat[i] / fine(reps[inv[i]]) - 1 for i in pick[1:4]]
 print(f"four-magnon: grid / native extrapolated to N -> inf: {extrap:.4f}; native default / fine patches - 1: "
       + ", ".join(f"{x:.1e}" for x in qdev))
@@ -189,18 +193,19 @@ r.close("four-magnon: thermal average of grid / native rate, extrapolated N -> i
 gil = LT.GilbertDamping(1e-3)
 imp_F = IM.site_impurities(fmm, 0.01, 0.5)[0]
 res_ch = {"impurities": imp_F, "gilbert": gil}
-scales = np.r_[0.0, np.geomspace(1e-2, 1e4, 13)]
+scales = np.r_[0.0, np.geomspace(1e-2, 1e4, size(13, 4))]
 kap = {"full": [], "callaway": [], "matthiessen": []}
 for s in scales:
     chs = dict(res_ch)
     if s > 0:
-        chs["four-magnon"] = CH.FourMagnonChannel(fm, T_F, sigma=SIG_FLOOR, adaptive=A_FAC, scale=s)
+        chs["four-magnon"] = CH.FourMagnonChannel(fm, T_F, sigma=SIG_FLOOR, adaptive=A_FAC, scale=s, patches=PATCH)
         chs["four-magnon"]._cache = fourm._cache                       # same states: reuse rates and processes
     life = LT.Lifetimes(st_F, chs, T=T_F)
     kap["full"].append(life.conductivity(T_F, "heat")[0, 0])
     kap["matthiessen"].append(life.conductivity(T_F, "heat", full=False)[0, 0])
     if s > 0:
-        cal = CH.FourMagnonChannel(fm, T_F, operator="callaway", sigma=SIG_FLOOR, adaptive=A_FAC, scale=s)
+        cal = CH.FourMagnonChannel(fm, T_F, operator="callaway", sigma=SIG_FLOOR, adaptive=A_FAC, scale=s,
+                                     patches=PATCH)
         cal._cache = fourm._cache
         kap["callaway"].append(LT.Lifetimes(st_F, dict(res_ch, **{"4m": cal}), T=T_F)
                                .conductivity(T_F, "heat")[0, 0])
@@ -237,7 +242,7 @@ chans_F = CH.all_channels(fmm, st_F, T_F, impurities=dict(density=0.01, V0=0.5),
 chans_F["four-magnon"] = fourm
 life_F = LT.Lifetimes(st_F, chans_F, T=T_F)
 rates_F = life_F.rates()
-rta_engine_vs_boltzmann(fmm, 64, 0.5, life_F, T_F, "FM")
+rta_engine_vs_boltzmann(fmm, NG3, 0.5, life_F, T_F, "FM")
 kF_full = life_F.conductivity(T_F, "heat")[0, 0]
 kF_rta = life_F.conductivity(T_F, "heat", full=False)[0, 0]
 print(f"FM T = {T_F}: kappa_xx full {kF_full:.5g}, Matthiessen {kF_rta:.5g} (ratio {kF_full / kF_rta:.3f})")

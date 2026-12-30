@@ -25,7 +25,7 @@ import pickle
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, pick, results_folder, save_figure, style  # noqa: E402
 
 from qinetic.engines import channels as CH                     # noqa: E402
 from qinetic.engines import impurity as IM                     # noqa: E402
@@ -40,7 +40,7 @@ from qinetic.models.phonons import build_phonons, spring_block  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 out = results_folder("tutorial_47")
 cfg = inputs(HERE)
-WORKERS = int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count() or 1))
+WORKERS = int(os.environ.get("QKT_WORKERS") or os.environ.get("SLURM_CPUS_PER_TASK") or os.cpu_count() or 1)
 t0 = time.time()
 r = Report("Tutorial 47 (four-magnon): quartic scattering of Bogoliubov magnons in collinear antiferromagnets")
 R_OGUCHI = 0.157947
@@ -82,7 +82,7 @@ def shell_k3(m, bands, k1, k2, direction):
     Et = m.energies(k1)[b1] + m.energies(k2)[b2]
     f = lambda s: m.energies(s * direction)[b3] + m.energies(k1 + k2 - s * direction)[b4] - Et
     lo, hi = 1e-12, 5 * (np.linalg.norm(k1) + np.linalg.norm(k2))
-    for _ in range(200):
+    for _ in range(pick(200, 40)):
         mid = 0.5 * (lo + hi)
         lo, hi = (lo, mid) if f(lo) * f(mid) <= 0 else (mid, hi)
     return 0.5 * (lo + hi) * direction
@@ -91,13 +91,13 @@ def shell_k3(m, bands, k1, k2, direction):
 # ====================================================================== 1. square AFM: Hartree-Fock and the vertex
 S_SQ = 0.5
 sq = MI.AntiferromagnetQuartic.square(S=S_SQ)
-hf = sq.hartree_fock(0.0, N=96)
+hf = sq.hartree_fock(0.0, N=pick(96, 24))
 kk = np.array([[0.3, 0.1], [1.0, -0.4]])
 r.close("square AFM, S = 1/2: Hartree-Fock Z_c", float(np.mean(hf.spectrum(kk) / hf.lswt_spectrum(kk))),
         1 + R_OGUCHI / (2 * S_SQ), rtol=1e-6, source="Oguchi 1960")
 r.close("square AFM: E/N, order S^0 (J)", hf.energy / 2, -2 * (S_SQ + R_OGUCHI / 2) ** 2, rtol=1e-6,
         source="-2J(S + r/2)^2, Hamer et al. 1992")
-ref = MI.hartree_fock(MI.square_afm(S_SQ), 0.0, N=96)
+ref = MI.hartree_fock(MI.square_afm(S_SQ), 0.0, N=pick(96, 24))
 r.close("square AFM: Hartree-Fock energy vs CollinearHeisenberg", hf.energy, ref.energy, rtol=1e-12,
         source="same Wick decoupling")
 
@@ -111,7 +111,7 @@ r.close("FM limit: max |M / 4V - 1|", float(np.max(np.abs(fq.amplitude([(0, k1),
                                                             / (4 * fm.vertex(k3, k4, k1, k2)) - 1))), 0.0,
         atol=1e-10, source="FerromagnetQuartic (Dyson vertex)")
 kF = np.array([0.3, 0.1])
-qp, kp = CH.default_patches(fm, kF, 0.3)
+qp, kp = CH.default_patches(fm, kF, 0.3, n_q=pick(32, 10), n_kp=pick(96, 24))     # full: the defaults
 r.close("FM limit: Born rate / FerromagnetQuartic.relaxation_rate",
         fq.relaxation_rate(kF, 0, 0.3, q_patch=qp, kp_patch=kp, bracket="difference")
         / fm.relaxation_rate(kF, 0.3, qp, kp), 1.0, rtol=1e-9, source="(16 pi/N^2) |V|^2, same quadrature")
@@ -160,12 +160,13 @@ def _sq_rate(job):
                               kp_patch=Patch.square((0, 0), h + 2 * np.linalg.norm(k), nkp), by_process=True)
 
 
-T_LAW, NQ, NKP = 0.2, 32, 160
+T_LAW, NQ, NKP = 0.2, pick(32, 8), pick(160, 32)
+NQ_FINE, NKP_FINE = pick((48, 200), (12, 40))
 X_LAW = np.array([0.1, 0.2, 0.4, 0.8])                            # c k / T
 T_SWEEP = np.array([0.1, 0.15, 0.2])                              # at c k / T = 0.4
 jobs = ([(x * T_LAW / C_SQ * D_DIR, T_LAW, NQ, NKP) for x in X_LAW]
         + [(0.4 * T / C_SQ * D_DIR, T, NQ, NKP) for T in T_SWEEP[:-1]]
-        + [(0.2 * T_LAW / C_SQ * D_DIR, T_LAW, 48, 200)])         # finer quadrature, one point
+        + [(0.2 * T_LAW / C_SQ * D_DIR, T_LAW, NQ_FINE, NKP_FINE)])         # finer quadrature, one point
 
 
 def _law():
@@ -196,8 +197,8 @@ if law is not None:
 p = cfg["lifetimes"]
 afm = C.model_from_config(cfg)
 hc = MI.AntiferromagnetQuartic.from_config(cfg)
-N_H, SIG = 24, p["sigma"]
-RATE_OPT = dict(n_q=16, n_kp=48)          # 2-2 rate within 3 % of (24, 64) and (32, 96)
+N_H, SIG = pick(24, 8), p["sigma"]
+RATE_OPT = dict(n_q=pick(16, 6), n_kp=pick(48, 16))          # 2-2 rate within 3 % of (24, 64) and (32, 96)
 st = LT.grid_states(afm, N_H, (0.0, np.inf), SIG, shift=0.0)     # unshifted: C3-symmetric grid (3x fewer rates)
 g = QKTGrid(afm, N=N_H, shift=0.0)
 k0 = np.array([1e-4, 0.0])
@@ -207,7 +208,7 @@ T_ACT = np.array([0.1, 0.15, 0.2, 0.3])
 
 
 def _hc_bottom(T):
-    return hc.relaxation_rate(k0, 0, T, n_q=24, n_kp=80)
+    return hc.relaxation_rate(k0, 0, T, n_q=pick(24, 6), n_kp=pick(80, 16))
 
 
 if PART is None:                                                  # ~1.5 min: not a separate part
@@ -241,7 +242,7 @@ def channels_at(T, four=True, operator="full"):
     return chans
 
 
-T_LIST = [0.4, 0.7, 1.0]
+T_LIST = pick([0.4, 0.7, 1.0], [0.4, 0.7])                     # contains T_MAIN
 
 
 def honeycomb_point(T):
@@ -259,7 +260,7 @@ def honeycomb_point(T):
     return q
 
 
-N_SLICE = 8
+N_SLICE = pick(8, 3)
 slices = np.array_split(np.arange(st.P), N_SLICE)
 K_rows = [heavy(f"K{i}", (T_MAIN, N_H, SIG, i, N_SLICE),
                 lambda: hc.process_matrix(st, T_MAIN, SIG, workers=WORKERS, rows=slices[i]))
@@ -295,7 +296,7 @@ alpha_m = st.band == 0
 r.close("honeycomb grid operator conserves S^z: max |C s| / max|C|",
         float(np.abs(qm["K"] @ np.where(alpha_m, -1.0, 1.0)).max() / np.abs(qm["K"]).max()), 0.0, atol=1e-12,
         source="S^z conservation")
-st10 = LT.grid_states(afm, 10, (0.0, np.inf), SIG, shift=0.0)        # an exact property: a small grid suffices
+st10 = LT.grid_states(afm, pick(10, 6), (0.0, np.inf), SIG, shift=0.0)        # an exact property: a small grid suffices
 K22 = hc.process_matrix(st10, T_MAIN, SIG, processes=("2-2",), workers=WORKERS)
 r.close("honeycomb 2-2 operator (N = 10) conserves N_alpha: max |C n_alpha| / max|C|",
         float(np.abs(K22 @ (st10.band == 0)).max() / np.abs(K22).max()), 0.0, atol=1e-12,

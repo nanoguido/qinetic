@@ -8,9 +8,52 @@ Conventions
 * A bond is (i, j, R) with R = (n1, n2): it joins site i in cell 0 to site j in cell R,
   bond vector d = r_j + n1 a1 + n2 a2 - r_i.
 * Reciprocal vectors b_i with a_i . b_j = 2 pi delta_ij.
+
+The bond table of all_bonds (a Python loop over (2 nmax + 1)^2 n^2 bonds) is built once per lattice geometry and kept
+in a small module cache keyed on the bytes of (a1, a2, sites, nmax): every model built on the same lattice reuses it.
+Callers get fresh lists and fresh bond-vector arrays, so mutating a returned bond never touches the cache, and a
+lattice whose vectors are changed in place gets a new key.
 """
+from collections import OrderedDict
 from dataclasses import dataclass, field
 import numpy as np
+
+_BOND_CACHE = OrderedDict()            # key -> tuple of (i, j, n1, n2, d (read-only), |d|)
+_BOND_CACHE_SIZE = 128                 # lattices kept (least recently used dropped first)
+
+
+def _bond_table(a1, a2, sites, nmax):
+    """Cached tuple of every ordered bond (i, j, n1, n2, d, |d|), |n1|, |n2| <= nmax, no on-site bond.  The arrays d
+    are read-only; all_bonds hands out copies."""
+    a1, a2 = np.asarray(a1, float), np.asarray(a2, float)
+    sites = np.atleast_2d(np.asarray(sites, float))
+    nmax = int(nmax)
+    key = (a1.shape, a1.tobytes(), a2.shape, a2.tobytes(), sites.shape, sites.tobytes(), nmax)
+    hit = _BOND_CACHE.get(key)
+    if hit is not None:
+        _BOND_CACHE.move_to_end(key)
+        return hit
+    out = []
+    n = len(sites)
+    for i in range(n):
+        for j in range(n):
+            for n1 in range(-nmax, nmax + 1):
+                for n2 in range(-nmax, nmax + 1):
+                    if i == j and n1 == 0 and n2 == 0:
+                        continue
+                    d = sites[j] + (n1 * a1 + n2 * a2) - sites[i]          # = Lattice.bond_vector, same operations
+                    d.flags.writeable = False
+                    out.append((i, j, n1, n2, d, float(np.linalg.norm(d))))
+    table = tuple(out)
+    _BOND_CACHE[key] = table
+    while len(_BOND_CACHE) > _BOND_CACHE_SIZE:
+        _BOND_CACHE.popitem(last=False)
+    return table
+
+
+def clear_bond_cache():
+    """Empty the bond-table cache of all_bonds (tests, memory)."""
+    _BOND_CACHE.clear()
 
 
 @dataclass
@@ -60,21 +103,13 @@ class Lattice:
         return int(self.layer.max()) + 1
 
     def all_bonds(self, nmax=4):
-        """Every ordered bond (i, j, n1, n2, d, |d|) with |n1|,|n2| <= nmax, excluding the on-site one."""
-        out = []
-        for i in range(self.n):
-            for j in range(self.n):
-                for n1 in range(-nmax, nmax + 1):
-                    for n2 in range(-nmax, nmax + 1):
-                        if i == j and n1 == 0 and n2 == 0:
-                            continue
-                        d = self.bond_vector(i, j, n1, n2)
-                        out.append((i, j, n1, n2, d, float(np.linalg.norm(d))))
-        return out
+        """Every ordered bond (i, j, n1, n2, d, |d|) with |n1|,|n2| <= nmax, excluding the on-site one.  A new list
+        with new arrays d on every call (the table itself is cached per lattice geometry, see the module text)."""
+        return [(i, j, n1, n2, d.copy(), r) for i, j, n1, n2, d, r in _bond_table(self.a1, self.a2, self.sites, nmax)]
 
     def shell_distances(self, nshell=6, tol=1e-6, nmax=4):
         """Sorted distinct bond lengths (the first nshell)."""
-        ds = sorted(b[5] for b in self.all_bonds(nmax))
+        ds = sorted(b[5] for b in _bond_table(self.a1, self.a2, self.sites, nmax))
         shells = []
         for d in ds:
             if not shells or d - shells[-1] > tol:
@@ -87,7 +122,8 @@ class Lattice:
         """Ordered bonds (i, j, n1, n2, d) of the k-th neighbor shell (k = 1: nearest neighbors).
         Every bond appears twice, once from each end."""
         dk = self.shell_distances(k, tol, nmax)[k - 1]
-        return [b[:5] for b in self.all_bonds(nmax) if abs(b[5] - dk) < tol]
+        return [(i, j, n1, n2, d.copy()) for i, j, n1, n2, d, r in _bond_table(self.a1, self.a2, self.sites, nmax)
+                if abs(r - dk) < tol]
 
 
 # ------------------------------------------------------------------ predefined lattices

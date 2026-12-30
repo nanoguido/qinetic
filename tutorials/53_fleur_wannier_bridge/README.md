@@ -123,6 +123,15 @@ two calculations use different Wannierisations.
 [L_x, L_y] = −0.91 iL_z, while the spinor run gives +0.90 iL_z. The collinear file seems to hold L* (bra and ket
 swapped); this is worth a look in `wgauge_anglmom_collinear`. Qinetic reads it as written.
 
+## Known limitations
+
+* **Orbital magnetization from bmn/cmn** is not computed here; the user's `morb.py` (a Wannier90 `berry.F90` port)
+  does it from the same files.
+* **rstorque.1** is read but not yet checked on data.
+* **Collinear anglmomrs.1** is read as written (see above: its [L_x, L_y] has the opposite sign to the spinor run).
+* **A(R) is not exactly Hermitian** in FLEUR output (up to ~5e-3 Å); the symmetric Wang et al. form is used, which
+  explains the 0.003 S/cm difference with the −2 Im Tr form.
+
 ## Try next
 
 * Your own FLEUR run: `FL.load(folder)`, then `WB.anomalous_hall(model, mesh, efs)`.

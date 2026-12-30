@@ -78,6 +78,19 @@
   script, `tests/test_tutorials.py::test_tutorial_quick`); `pytest -m slow` runs them at paper level
   (`test_tutorial_paper`). `benchmarks/cluster/tests.sbatch`: fast suite by default, `--dist loadgroup` (one xdist group
   per test file, tutorial scripts spread over the workers).
+* Tutorials 47 (16 scripts) and 53 run in quick mode with `golden_quick.json` (sizes via `pick()` / `quick.toml`;
+  tutorial 53 uses the synthetic FLEUR folders of `data/` in quick mode). The default suite now covers every tutorial.
+  `tutorials/harness.py`: an input without `[model]`/`[lattice]` is not passed to `qkt check`.
+* `models.lattice`: the bond table of `Lattice.all_bonds` / `shell` / `shell_distances` is cached per lattice geometry
+  (read-only cache, callers get copies; `clear_bond_cache()`). Results bit-identical; tutorial 44 in quick mode
+  55 s → 9 s.
+* Tests: band-insulator checks of the electric second order. The clean filled-band current (S2 + population
+  dressing) vanishes. The cancellation of the Fermi-sea terms (sea drift, J_E[N0], J_E2[N0]) is recorded as a strict
+  xfail: the first-order sea J_E populations and the J_0 feed-back of the intrinsic coherence add instead of
+  cancelling (τ¹ X_yxx = −3.6e-2 in a trivial lattice insulator); docstrings corrected. Results use Fermi-surface
+  terms only (default), so they are unchanged.
+* `docs/references.md` / `references.bib`: references of tutorials 47–53 (34 new entries). Known-limitations sections
+  in tutorials 47, 51, 52 and 53.
 * FLEUR wannierlib import (`inputs.fleur`): WF*_hr.dat, the full position matrix WF*_r.dat, rspauli.1, anglmomrs.1,
   rssocmat.1 (Hartree), rstorque.1, out.xml centres, inp.xml cell; collinear WF1+WF2 as one 2N model (`with_soc()`);
   gzip everywhere (also `inputs.wannier90`, new `wannier90.read_r`). `engines.wannier_berry.anomalous_hall`:

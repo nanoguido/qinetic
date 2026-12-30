@@ -1,0 +1,28 @@
+{
+ "check.py": {
+  "H(R) = H(-R)^dagger: max deviation / max|H|": 0.0,
+  "A(R) = A(-R)^dagger: max deviation (A)": true,
+  "centres: r.dat diagonal vs out.xml (A)": 3.5000002895912985e-11,
+  "sum_R 1/deg(R) = number of coarse k points": 8.0,
+  "sigma_xy(E_F), mesh 16^3 (S/cm)": true,
+  "hermitized A: sigma_xy(E_F) (S/cm)": true,
+  "centres: sigma_xy(E_F) (S/cm)": true,
+  "A = 0: sigma_xy(E_F) (S/cm)": true,
+  "sigma_xx-type components sigma_yz, sigma_zx at E_F (S/cm)": 5.073626435462e-12
+ },
+ "check_operators.py": {
+  "spinor (spinor, 2 WF): centres r.dat vs out.xml (A)": 3.5000002895912985e-11,
+  "spinor (spinor, 2 WF): spin O(-R) - O(R)^dagger": 0.0,
+  "spinor (spinor, 2 WF): orbital O(-R) - O(R)^dagger": 0.0,
+  "spinor (spinor, 2 WF): spin_orbit O(-R) - O(R)^dagger": 0.0,
+  "spinor (spinor, 2 WF): max |eigenvalue of s_z| on the coarse mesh": 1.0000000013571477,
+  "spinor (spinor, 2 WF): [s_x, s_y] = alpha 2i s_z, alpha": 0.999999999889039,
+  "spinor (spinor, 2 WF): [L_x, L_y] = alpha i L_z, alpha > 0": false,
+  "spinor (spinor, 2 WF): electrons below E_F (8^3 mesh)": 1.0,
+  "spinor (spinor, 2 WF): spin moment sum <s_z> (mu_B)": 0.49139350197206144,
+  "spinor (spinor, 2 WF): orbital moment sum <L_z> (hbar), parallel to the spin": false,
+  "collinear (collinear, 2 WF): s_z = diag(+1, -1) by channel": 0.0,
+  "collinear (collinear, 2 WF): [s_x, s_y] = alpha 2i s_z, alpha": 1.0,
+  "collinear (collinear, 2 WF): H_SOC(-R) - H_SOC(R)^dagger (eV)": 0.0
+ }
+}
