@@ -78,6 +78,12 @@
   script, `tests/test_tutorials.py::test_tutorial_quick`); `pytest -m slow` runs them at paper level
   (`test_tutorial_paper`). `benchmarks/cluster/tests.sbatch`: fast suite by default, `--dist loadgroup` (one xdist group
   per test file, tutorial scripts spread over the workers).
+* **Fix** (`engines.extrinsic_nonlinear`, `extrinsic_electric`): the bordered solves imposed number conservation
+  without the k-measure, so on non-uniform (polar, continuum) grids the zero modes of J_0 were fixed with the wrong
+  weights (uniform Brillouin-zone grids unaffected, bit-identical). `ElectricNonlinear.second_order_parts` now
+  conserves the number on every energy shell (`energy_modes`). The s-wave tilt moment of the anomalous distribution
+  of a tilted Dirac cone now equals its closed conserving form to 0.6 % (new test); it is opposite in sign to the A0 of
+  Atencia, Xiao & Culcer (2023) after translating every convention.
 * Tutorials 47 (16 scripts) and 53 run in quick mode with `golden_quick.json` (sizes via `pick()` / `quick.toml`;
   tutorial 53 uses the synthetic FLEUR folders of `data/` in quick mode). The default suite now covers every tutorial.
   `tutorials/harness.py`: an input without `[model]`/`[lattice]` is not passed to `qkt check`.

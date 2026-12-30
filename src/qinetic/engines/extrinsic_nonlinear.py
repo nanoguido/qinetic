@@ -534,7 +534,12 @@ class BornCollisions:
         """J_E[N0] of the equilibrium density matrix (field_correction with X = N0 = f(K)), with g0 from the exact
         static response (_g0_static) at the shifted momenta k + h F, k' + h F (N0 shifted with the bands, so no
         separate F . D_k N0 term): the anomalous distribution of the electric drive.  With more than one worker
-        (parallel.workers()) the rows k run in blocks on parallel.pmap."""
+        (parallel.workers()) the rows k run in blocks on parallel.pmap.
+        For a massive Dirac cone the Fermi-surface part equals the semiclassical side-jump source
+        f0'(e_k) F . sum_k' w_kk' dr_k'k (Sinitsyn et al., PRB 75, 045315 (2007), Eqs. 19 and 24; Du et al., Nat. Commun.
+        10, 3047 (2019)) state by state, with or without tilt.  Its s-wave tilt part is a zero mode of the elastic J_0:
+        solve with number conservation on every energy shell, the constraint rows weighted by the k-measure
+        (energy_modes, _weighted)."""
         b = self.b
         if not b.herm:
             raise NotImplementedError("field_correction: electrons (unit metric) only")
@@ -812,6 +817,14 @@ class ExtrinsicNonlinear:
                 cols.append(u)
         return np.array(cols).T if cols else np.zeros((self.n, 0))
 
+    def _weighted(self, U):
+        """Constraint rows of the bordered solves: the left null vectors of J_0 carry the k-measure
+        (sum_k meas_k J_0[k, k'] = 0), so the conserved number of x is sum_k meas_k x_k, not sum_k x_k.  On a uniform
+        grid the weights are exactly 1 (results unchanged); on a polar or other non-uniform grid the unweighted rows
+        fixed the zero modes (e.g. the s-wave tilt part of the anomalous distribution) with the wrong measure."""
+        w = np.repeat(self.b.meas, self.b.d * self.b.d)
+        return U * (w / np.max(w))[:, None]
+
     def _factor(self, z, variant, U=None):
         A = self.operator(z, variant)
         if U is None:
@@ -822,7 +835,7 @@ class ExtrinsicNonlinear:
             B = np.zeros((self.n + nc, self.n + nc), complex)
             B[:self.n, :self.n] = A
             B[:self.n, self.n:] = U
-            B[self.n:, :self.n] = U.T
+            B[self.n:, :self.n] = self._weighted(U).T
             A = B
         return sla.lu_factor(A), nc
 
@@ -1027,7 +1040,7 @@ class ExtrinsicNonlinear:
         Bm = np.zeros((len(Dp) + nc, len(Dp) + nc), complex)
         Bm[:len(Dp), :len(Dp)] = JDD
         Bm[:len(Dp), len(Dp):] = UD
-        Bm[len(Dp):, :len(Dp)] = UD.T
+        Bm[len(Dp):, :len(Dp)] = self._weighted(self.U)[Dp].T
         lu = sla.lu_factor(Bm)
 
         def jinv(x):

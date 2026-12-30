@@ -218,11 +218,12 @@ factors and breaks the M_xT rule of one cone). One cone has a τ¹ nonlinear Hal
 
 Constant relaxation time (`check_efield_constant_tau.py`, `ElectricNonlinear.set_collisions`): with J_DD = −1/τ and
 Born side-jump/skew blocks, the τ¹ BCD equals Du et al. 2019 Eq. 3 to 0.5% and the total τ¹ nonlinear Hall
-coefficient is 0.89–0.92 of Du (BCD + side jump + skew/3) + Xiao, Du & Niu 2019 Eq. 27. The extrinsic τ⁰ χ_yxy depends
-on the relaxation-time model at O(tilt) (Born 0.060/0.161/0.046, constant τ 0.42/0.34/0.19 at E_F = 0.45/0.7/1.0).
-Its BCD part rests on the s-wave tilt moment of the anomalous distribution: Atencia et al.'s A0 reproduces their
-Eq. 7, but our moment (anomalous distribution checked against Sinitsyn Eq. 58) has the opposite sign and
-1.0–1.6× the magnitude. PT pair: τ¹ cancels to 1e-11, τ⁰ doubles. The J_E2[N0] part depends on the energy window
+coefficient is 0.89–0.92 of Du (BCD + side jump + skew/3) + Xiao, Du & Niu 2019 Eq. 27. The extrinsic τ⁰ χ_yxy with
+constant τ is 0.42/0.34/0.19 at E_F = 0.45/0.7/1.0; the exact-Born values printed by the script before the
+measure-weighted conservation fix (see below) were wrong on this polar grid and are to be recomputed with the
+paper-level run. Its BCD part rests on the s-wave tilt moment of the anomalous distribution M = Σ_k Ω n_sj: ours equals
+the closed conserving form (Born 0.1214/0.04791/0.01563 vs 0.1221/0.04778/0.01557) and is opposite in sign to the
+moment of Atencia et al.'s A0 (ratio −1.09/−1.24/−1.34); see Known limitations. PT pair: τ¹ cancels to 1e-11, τ⁰ doubles. The J_E2[N0] part depends on the energy window
 (a Fermi-sea piece) and is not included.
 
     python tutorials/47_microscopic_lifetimes/check_efield_constant_tau.py     # ~75 min, 12 cores
@@ -370,11 +371,26 @@ gap closes, because a zone-boundary magnon decays more easily into soft magnons.
 
 ## Known limitations
 
-* **Extrinsic τ⁰ of the tilted Dirac cone (Atencia et al. 2023).** Not reproduced. Their Eq. 7 follows from their
-  s-wave tilt moment A0 of the anomalous distribution; ours, with the anomalous distribution checked against
-  Sinitsyn Eq. 58, has the opposite sign and 1.0–1.6× the magnitude. Their supplement, which would settle it, is not
-  public. The τ⁰ value also depends on the collision model at O(tilt) (up to ×7, one sign change): quote exact Born
-  values together with the collision model used. The thermal (statistical) drive has no J_E, so this does not apply to it.
+* **Extrinsic τ⁰ of the tilted Dirac cone (Atencia et al. 2023).** Not reproduced. Their Eq. 7 rests on the s-wave
+  tilt moment A0 of the anomalous distribution. In ours, J_E[N0] equals the semiclassical side-jump source of
+  Sinitsyn et al. (2007, Eq. 24) and Du et al. (2019) state by state (to 2e-6). Elastic scattering leaves the s-wave
+  part free (a zero mode); number conservation on every energy shell fixes it from the untilted anomalous
+  distribution: M/t = −(1/4π)∫dε Ω'(ε) ε k² Γ(ε)(−f0'), Γ = −2Δ/(ε(k² + 4Δ²)), reproduced to 0.6 % (Born) and 0.5 %
+  (constant τ_tr, as in Du et al.) (`test_anomalous_distribution_tilt_moment_is_conserving`). This moment is opposite
+  in sign to that of A0 (ratio −1.09, −1.24, −1.34 at E_F = 0.45, 0.7, 1.0); no sign convention of the seven papers
+  compared (charge, force, chirality, mass) changes it. Their Supplemental Material (Eqs. 1–2, 27–29) clarifies the
+  steps: the source is J_E⁽¹⁾ + J_E⁽³⁾, the coordinate-shift source, which is ours; J_E⁽²⁾ is left out because it
+  cancels the bare collision integral acting on the intrinsic linear distribution (we keep the same Fermi-surface
+  terms; that cancellation does not hold in a band insulator, see "Fermi-sea terms" below); and J(n) = source is
+  solved to first order in the tilt with angular harmonics relaxed by τ_tr and τ_sp. An s-wave part on an energy shell
+  is a zero mode of elastic scattering (in- and out-scattering cancel), so it is fixed by number conservation on the
+  shell rather than relaxed with τ_sp; the A0 of the main text, which carries τ_sp/τ, changes the number of carriers on
+  each shell at first order in E, and its derivative term has the opposite sign to the conserving one. The τ⁰ value
+  also depends on the collision model at O(tilt): quote exact-Born values with the collision model used. The thermal
+  (statistical) drive has no J_E and is not affected.
+* **Conservation constraint (fixed).** Up to this version the bordered solves imposed number conservation without
+  the k-measure, which fixed the zero modes wrongly on non-uniform (polar, continuum) grids; uniform Brillouin-zone
+  grids were not affected. Paper-level τ⁰ numbers of the polar-grid scripts printed before the fix are to be rerun.
 * **τ¹ nonlinear Hall with constant τ.** Total within 8–11 % of Du et al. (2019) + Xiao, Du & Niu (2019); the residual
   sits in the skew-scattering block, which contains only the Born-ladder (Gaussian) part of the skew diagrams.
   Crossed (X, Ψ) diagrams (König et al. 2019; Ado et al. 2015) are absent here, as in the non-crossing literature.

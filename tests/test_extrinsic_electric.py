@@ -211,3 +211,57 @@ def test_insulator_fermi_sea_terms_cancel():
     assert np.abs(full[-2]).max() < 1e-3 * scale and np.abs(full[-1]).max() < 1e-2 * scale
     assert np.abs(full[0]).max() < 5e-2 * scale
     assert np.abs(no2[0]).max() > 0.2 * scale
+
+
+def test_anomalous_distribution_tilt_moment_is_conserving():
+    """Tilted massive Dirac cone, H = t k_x + k.sigma + Delta sigma_z, force along y.  The s-wave O(t) part of the
+    anomalous distribution n_sj = -J_DD^-1 J_E[N0]_D is a zero mode of the elastic J_0; number conservation on every
+    energy shell fixes it.  Its Berry-curvature moment M = sum_k meas Omega n_sj per unit tilt then equals the closed form
+        M/t = -(1/4 pi) int de Omega'(e) e k^2 Gamma(e) (-f0'),  Gamma = -2 Delta / (e (k^2 + 4 Delta^2)),
+    built from the untilted Sinitsyn et al. (PRB 75, 045315 (2007)) distribution.  The constraint rows must carry the
+    k-measure (polar grid): without it the moment is off by ~40 %."""
+    from scipy.special import erfc
+    import scipy.linalg as sla
+    D, NV2, WS, SIG, TILT, E0, NR, NPHI = 0.3, 0.05, 0.04, 0.03, 0.05, 0.7, 30, 24
+    CH = [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(NV2))]
+    kof = lambda E: np.sqrt(max(E ** 2 - D ** 2, 1e-12))
+    span = 4 * WS + 6 * SIG
+
+    class W:
+        name = "fermi"
+        def occ(self, L, T=1.0): return 0.5 * erfc((L - E0) / (np.sqrt(2) * WS))
+        def occ_dT(self, L, T=1.0): return np.exp(-0.5 * ((L - E0) / WS) ** 2) / (np.sqrt(2 * np.pi) * WS), 0 * L
+
+    def moment(t, weighted):
+        H0, dH0 = IM.dirac_hamiltonian(1.0, D)
+        H = lambda k: H0(np.atleast_2d(k)) + t * np.atleast_2d(k)[:, 0, None, None] * np.eye(2)
+        dH = lambda k, a: dH0(np.atleast_2d(k), a) + (t * np.eye(2) if a == 0 else 0.0)
+        lo, hi = kof(E0 - span), kof(E0 + span)
+        k, w = EX.polar_grid(lo, hi, NR, NPHI)
+        b = EX.Bands.continuum(H, dH, k, w, stats=W(), deriv=EX.PolarDerivative(lo, hi, NR, NPHI))
+        ex = EE.ElectricNonlinear(b, CH, SIG, h=2e-4)
+        src = b.to_qp(ex.coll.field_correction_equilibrium(1.0, np.array([0.0, 1.0]), fermi_surface=True))
+        Dp = np.flatnonzero(ex.isD)
+        UE = ex.energy_modes()
+        keep = np.abs(UE[Dp]).sum(axis=0) > 0
+        U = UE[Dp][:, keep]
+        Wr = (ex._weighted(UE)[Dp][:, keep] if weighted else U)
+        nc = U.shape[1]
+        B = np.zeros((len(Dp) + nc,) * 2, complex)
+        B[:len(Dp), :len(Dp)] = ex.J0[np.ix_(Dp, Dp)]
+        B[:len(Dp), len(Dp):] = U
+        B[len(Dp):, :len(Dp)] = Wr.T
+        x = sla.solve(B, np.concatenate([src.reshape(-1)[Dp], np.zeros(nc)]))[:len(Dp)]
+        n = -np.real(x).reshape(-1, 2)[:, 1]
+        Om = -D / (2 * (np.sum(k ** 2, 1) + D ** 2) ** 1.5)
+        return float(np.sum(w * Om * n))
+
+    Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, 4001)
+    wt = np.exp(-0.5 * ((Es - E0) / WS) ** 2) / (np.sqrt(2 * np.pi) * WS) * (Es[1] - Es[0])
+    k2 = Es ** 2 - D ** 2
+    Mc = float(np.sum(wt * (-(1 / (4 * np.pi)) * (3 * D / (2 * Es ** 4)) * Es * k2 * (-2 * D / (Es * (k2 + 4 * D ** 2))))))
+    Mw = (moment(TILT, True) - moment(-TILT, True)) / (2 * TILT)
+    Mu = (moment(TILT, False) - moment(-TILT, False)) / (2 * TILT)
+    assert Mc > 0
+    assert abs(Mw / Mc - 1) < 1e-2, (Mw, Mc)
+    assert abs(Mu / Mc - 1) > 0.2, (Mu, Mc)          # the unweighted constraint fails (the test has teeth)

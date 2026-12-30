@@ -273,7 +273,7 @@ class ElectricNonlinear(EX.ExtrinsicNonlinear):
         return out
 
 
-    def second_order_parts(self, T, observable="number"):
+    def second_order_parts(self, T, observable="number", energy_modes=None):
         """The tau^0 second-order pieces of R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), from the
         operators of this theory at the physical disorder (z = 1; each piece has a definite power of the disorder):
         J = J_0 (Born), G = (i Delta)^-1 on the coherences, J_DD^-1 the bordered inverse on the populations,
@@ -288,6 +288,10 @@ class ElectricNonlinear(EX.ExtrinsicNonlinear):
             'je_sjv'     -J_DD^-1 J_E[S_sj]_D                     (J_E acting on that coherence),
             'sk_rest'    -J_DD^-1 J_DO (je_drude + sjv_drift)      (their feed-back into the populations),
             'oo'         G J_OO G (-F.D n_D)_O                     (coherence damping of the Drude BCD coherence).
+        J_DD^-1 is bordered with number conservation on every energy shell (energy_modes(); energy_modes=0: the
+        number of each connected set only), the constraint rows weighted by the k-measure (_weighted): the s-wave tilt
+        part of the anomalous distribution is a zero mode of the elastic J_0 that only this fixes; with it n_sj
+        reproduces the closed-form conserving moment (tests).
         Returns {piece: X (2, 2, 2)} (j_c = sum X F_a F_b, particle current of `observable`)."""
         import scipy.linalg as sla
         b = self.b
@@ -302,12 +306,15 @@ class ElectricNonlinear(EX.ExtrinsicNonlinear):
             tp = self._tau_pop
             jinv = lambda x: -tp * x
         else:
-            UD = self.U[Dp]
+            UE = self.U if energy_modes == 0 else self.energy_modes(energy_modes)
+            UD = UE[Dp]
+            UD = UD[:, np.abs(UD).sum(axis=0) > 0]
+            WD = self._weighted(UE)[Dp][:, np.abs(UE[Dp]).sum(axis=0) > 0]
             nc = UD.shape[1]
             Bm = np.zeros((len(Dp) + nc, len(Dp) + nc), complex)
             Bm[:len(Dp), :len(Dp)] = JDD
             Bm[:len(Dp), len(Dp):] = UD
-            Bm[len(Dp):, :len(Dp)] = UD.T
+            Bm[len(Dp):, :len(Dp)] = WD.T
             lu = sla.lu_factor(Bm)
             jinv = lambda x: sla.lu_solve(lu, np.concatenate([x, np.zeros(nc)]))[:len(Dp)]
 
