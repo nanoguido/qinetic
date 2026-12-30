@@ -1,0 +1,48 @@
+# Tutorial 59: virtual electron transport experiments.  Read by check.py (no qkt run).
+
+[nonlinear_hall]                    # E1: Hall bar driven at omega, lock-in at 2 omega
+energy_meV = 100.0                  # energy unit of the model (device choice)
+length_A = 3.5                      # length unit (bond length; device choice, of the order of WTe2's a)
+T = 0.05                            # code units (0.05 x 100 meV = 58 K)
+tau_ps = 0.1                        # relaxation time (sets the sheet conductance; r does not depend on it)
+L_um = 5.0                          # distance between the longitudinal probes
+W_um = 5.0                          # bar width
+currents_uA = [0.2, 2.0, 7]
+N = 240
+
+# the strained gapped graphene of tutorial 19 (Sodemann-Fu dipole)
+[nonlinear_hall.model]
+name = "strained gapped graphene"
+hamiltonian = "quadratic"
+statistics = "fermi"
+mu = 0.6
+
+[nonlinear_hall.lattice]
+type = "honeycomb"
+
+[[nonlinear_hall.onsite]]
+site = 0
+eps = 0.3
+
+[[nonlinear_hall.onsite]]
+site = 1
+eps = -0.3
+
+[[nonlinear_hall.hopping]]
+bonds = [[0, 1, 0, 0, -1.0], [0, 1, -1, 1, -1.0], [0, 1, 0, 1, -1.4]]
+
+[nonlinear_hall.charges]
+charge = [1, 1]
+
+[anomalous_hall]                    # E2: bcc Fe film
+# sigma_xy(E_F) of tutorial 53 (FLEUR Wannier functions, Wannier90 sign) on the 50^3, 80^3 and 100^3 meshes (S/cm)
+sigma_meshes = [50, 80, 100]
+sigma_S_cm = [-854.7356, -751.7098, -712.8]
+rho_xx_uohm_cm = 9.5                # Dheer (1967) iron whisker, room temperature, as quoted by Yao et al. (2004)
+thickness_nm = 20.0
+current_mA = 1.0
+B_sat_T = 2.16                      # mu_0 M_s = 4 pi M_s = 21.6 kG (Dheer, via Yao et al.): out-of-plane saturation
+R0_ohm_m_per_T = 0.0                # ordinary Hall coefficient (left out)
+sigma_dheer = 1032.0                # S/cm, Dheer 1967 as quoted by Yao et al. 2004
+sigma_yao = 751.0                   # S/cm, Yao et al. 2004 (first-principles Kubo, T = 0)
+rho_ah_dheer = 9.31e-8              # Ohm cm: R_xy 4 pi M_s = 43.1e-13 Ohm cm/G x 21.6 kG (Yao et al., ref. 21)

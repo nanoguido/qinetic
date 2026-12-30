@@ -1,0 +1,43 @@
+# Tutorial 60: spin, orbital and ultrafast experiments.  Read by check.py (no qkt run).
+
+[harmonic_hall]                     # E3: spin-orbit torques of a Rashba ferromagnet, harmonic Hall read-out
+t = 1.0                             # Rashba lattice of tutorial 51 (engines.torques.rashba_lattice), energies in E_u
+lam = 0.3
+Delta = 0.5
+mu = -2.5
+T = 0.01
+N = 300                             # k grid
+energy_meV = 1000.0                 # E_u (device choice)
+length_A = 3.0                      # lattice constant (device choice)
+tau_fs = 10.0                       # relaxation time of the field-like (Boltzmann) part
+Ms_A_per_m = 1.1e6                  # magnetization of the ferromagnet (device choice)
+tF_nm = 0.6                         # Co thickness of Garello et al.
+rho_uohm_cm = 30.0                  # resistivity of the current-carrying stack (device choice)
+j_A_cm2 = 1e7                       # current density of the comparison
+B_K_T = 1.0                         # anisotropy field
+R_A_ohm = 1.0
+xi = 0.3                            # R_P / R_A
+sweep_T = [-0.08, 0.08, 9]
+garello_DL_mT = 5.0                 # Garello et al. 2013 (Pt/Co/AlOx), per 1e7 A/cm^2: T0_parallel (lower bound)
+garello_FL_mT = -3.2                # T0_perp
+
+[kerr]                              # E4: Kerr microscopy of orbital accumulation (Choi et al. 2023, Ti)
+thickness_nm = [9.0, 90.0, 10]
+l_L_nm = 74.0                       # orbital diffusion length (Choi et al., Kerr thickness dependence)
+delta_nm = 20.0                     # optical penetration depth (device choice)
+j_A_cm2 = 1e7
+theta_K_nrad = -48.3                # Choi et al. Fig. 2c, Ti 90 nm, per 1e7 A/cm^2
+M0_muB_per_atom = 3.5e-5            # Choi et al., accumulated orbital moment per 1e7 A/cm^2
+n_atoms_m3 = 5.66e28                # Ti atom density (hcp, 4.5 g/cm^3 / 47.87 amu)
+# lateral scan of a bar (Kato-type geometry) with the same channel
+bar_width_um = 20.0
+probe_fwhm_um = [0.2, 1.0, 3.0]
+lateral_lambda_um = 1.0
+
+[trmoke]                            # E5: TR-MOKE of Ni
+t_ps = [-0.5, 6.0, 1301]
+probe_fs = 60.0                     # Beaurepaire et al.: 60 fs pulses
+fluence_mJ_cm2 = 7.0
+film_nm = 22.0
+fluences_mJ_cm2 = [0.5, 1.0, 2.0, 3.0]
+absorptance = 0.3                   # M3TM series (device choice)

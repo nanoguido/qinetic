@@ -1,0 +1,27 @@
+# Tutorial 56: virtual EELS of a two-dimensional electron gas (qinetic.experiments.eels).  The electrons: one band
+# on a square lattice with the GaAs lattice constant (a = 5.653 A),
+#     xi(k) = -2 t (cos k_x a + cos k_y a) - mu,
+# energies in eV, lengths in Angstrom.  Near the band bottom xi = -4t - mu + t a^2 k^2: the parabolic band of the
+# GaAs conduction electrons, m* = (hbar^2 / 2 m_e) / (t a^2) = 0.067 m_e, filled to E_F = 10.72 meV, i.e. an areal
+# density n = m* E_F / (pi hbar^2) = 3.0e11 cm^-2 (two spins).  check.py takes m*, E_F from this file, adds the
+# background dielectric constant of GaAs (eps_b = 12.9) and computes the RPA loss function.
+
+[model]
+name = "GaAs-like 2D electron gas on a lattice"
+hamiltonian = "quadratic"
+statistics = "fermi"
+mu = -7.107121                      # -4t + E_F, E_F = 0.010719 eV
+
+[lattice]
+a1 = [5.653, 0.0]
+a2 = [0.0, 5.653]
+sites = [[0.0, 0.0]]
+
+[[hopping]]                         # t = 1.77946 eV (enters as -t): m* = 3.80998 / (t a^2) = 0.067 m_e
+bonds = [[0, 0, 1, 0, -1.77946], [0, 0, 0, 1, -1.77946]]
+
+[charges]
+charge = [1]
+
+[output]
+plots = true

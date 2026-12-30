@@ -1,0 +1,22 @@
+{
+ "check.py": {
+  "E3 field-like field per 1e7 A/cm^2 (mT)": -0.517209340550589,
+  "E3 log10(|B_F| / Garello |T0_perp|) (order of magnitude)": -0.7914836188923909,
+  "E3 damping-like field per 1e7 A/cm^2 (mT)": -0.3176757030805661,
+  "E3 Hayashi analysis: Delta_L / B_D": 1.0050650793977507,
+  "E3 Hayashi analysis: Delta_T / B_F": 1.0023917321502194,
+  "E3 without the planar Hall correction: Delta_L / B_D": 0.5154654388857783,
+  "E4 calibrated Kerr rotation at 90 nm (nrad)": -48.300000000000004,
+  "E4 C_MO (rad m^2 per orbital quantum)": -2.178514833018632e-24,
+  "E4 theta_K(9 nm) / theta_K(90 nm)": 0.0054148526458756676,
+  "E4 the edge peak decreases with the probe size": true,
+  "E5 absorptance implied by T_e,max = 675 K at 7 mJ/cm^2 on 22 nm lies in (0, 1)": true,
+  "E5 T_s maximum, Weiss C_s(T_s) (K)": 520.677954255848,
+  "E5 T_s maximum, constant C_s (K)": 604.8357936475544,
+  "E5 measured T_s maximum (~580 K) between the two C_s limits": true,
+  "E5 measured Kerr minimum (~2 ps) between the two C_s limits (60 fs probe)": true,
+  "E5 probe changes the minimum by < 1e-3": 2.762057104810367e-06,
+  "E5 M3TM: the demagnetization grows with fluence": true,
+  "E5 M3TM drop at 3 mJ/cm^2 (A = 0.3)": 0.4719737963745002
+ }
+}

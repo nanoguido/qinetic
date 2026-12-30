@@ -13,6 +13,10 @@ The channels below wrap the native modules without changing them (their rates ar
                         electron_magnon_channel: s-d exchange (models.vertices.sd_exchange), electron or magnon side
   FourMagnonChannel     the Born four-magnon rate of a ferromagnet (magnon_interactions.FerromagnetQuartic), with the
                         linearized momentum-conserving operator on the grid states (or its Callaway projection)
+  engines.dislocations  DislocationCore (Klemens, N_d V^(4/3) w^3 / v^2) and DislocationStrain (Klemens,
+                        (2^(3/2)/3^(7/2)) gamma^2 N_d b^2 F w; edge/screw) and DislocationCarruthers
+                        (Carruthers 1959, ln^2(R/b) gamma^2 N_d b^2 w): diagonal phonon channels for
+                        lifetimes.Lifetimes and phonon_scattering.thermal_conductivity (tutorial 63)
   all_channels          the recipe tau_mag(k) = impurities + Gilbert + magnon-phonon + four-magnon (+ electrons)
 
 PARTNER IN EQUILIBRIUM

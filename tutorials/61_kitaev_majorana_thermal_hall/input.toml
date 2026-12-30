@@ -1,0 +1,12 @@
+# Tutorial 61: matter Majoranas of Kitaev's honeycomb model (A. Kitaev, Ann. Phys. 321, 2 (2006)) in the flux-free
+# sector, and their half-quantized thermal Hall conductivity.  check.py builds the model with
+# qinetic.models.kitaev_honeycomb.kitaev_majorana_model (fermions, Majorana weight 1/2) and computes kappa_xy(T)
+# with qinetic.engines.responses.linear (no `qkt run` table).  Energies in J (k_B = hbar = 1), lengths in the
+# nearest-neighbour distance, kappa_xy per layer in k_B^2/hbar.
+
+[kitaev]
+J = 1.0                                   # isotropic Kitaev coupling J_x = J_y = J_z
+kappas = [0.02, 0.05, 0.1]                # three-spin term, kappa ~ h_x h_y h_z / Delta_v^2
+N = 96                                    # k grid (N x N) of the response sums and of the independent Chern sums
+temperatures = [0.003, 0.005, 0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0]
+T_plateau = 0.003                         # well below the smallest gap 6 sqrt3 kappa = 0.21 J

@@ -232,8 +232,22 @@ def photodetector(model, cfg, ex):
     return dict(omega=om, J_code=J, V_ISHE=V), fig
 
 
+# ------------------------------------------------------------------ Brillouin light scattering
+def bls(model, cfg, ex):
+    """theta_deg, wavelength_nm, direction (or q), omega, T (K), fwhm, delta_nm, E_in, E_out, K, G."""
+    from . import bls as BL
+    E0, A0, _ = _units(cfg)
+    if not model.bdg:
+        raise C.ConfigError("[[experiment]] bls: set [model] bdg = true")
+    out = BL.experiment(model, ex, E0, A0)
+    plt = _fig(); fig, ax = plt.subplots(figsize=(4.4, 3.4))
+    ax.plot(out["omega"], out["intensity"]); ax.set_xlabel(f"frequency shift ({E0:g} meV)")
+    ax.set_ylabel("BLS intensity (arb.)"); ax.set_title("Stokes (>0) / anti-Stokes (<0)", fontsize=9)
+    return out, fig
+
+
 RUNNERS = {"neutron": neutron, "nv": nv, "edge": edge, "lockin": lockin, "nonlocal": nonlocal_,
-           "spin_seebeck": spin_seebeck, "photodetector": photodetector}
+           "spin_seebeck": spin_seebeck, "photodetector": photodetector, "bls": bls}
 
 
 def run_all(model, cfg, folder, log=print):

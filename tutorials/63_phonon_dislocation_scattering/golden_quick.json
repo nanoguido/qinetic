@@ -1,0 +1,30 @@
+{
+ "check.py": {
+  "strain field on shells: max |1/tau / (A w) - 1|": 0.0,
+  "core, branch 0: d ln(1/tau) / d ln w at low w": 3.000568420478533,
+  "core, branch 0, w = 0.01: 1/tau / N_d V^(4/3) w^3 / c^2": 1.000018750363315,
+  "core, branch 1: d ln(1/tau) / d ln w at low w": 3.0003156902511963,
+  "core, branch 1, w = 0.01: 1/tau / N_d V^(4/3) w^3 / c^2": 1.0000104167703119,
+  "strain-limited kappa_xx, T = 0.001": 0.2145028760477371,
+  "strain-limited kappa_xx, T = 0.002": 0.4290052589971884,
+  "strain-limited kappa_xx, T = 0.004": 0.8580065665870573,
+  "dislocations lower kappa at every T": true,
+  "kappa_disl / kappa_clean is smallest at an intermediate T": false,
+  "T = 0.5: kappa_disl / kappa_clean (Callaway)": 0.565691032865408,
+  "T = 8: kappa_disl / kappa_clean (Callaway)": 0.40589167160661127,
+  "Carruthers prefactor with his typical values (Eq. 50: 1/3)": 0.3376186185589148,
+  "Klemens strain coefficient 2^(3/2)/3^(7/2) x 15 x 1.1": 0.9979402655783319,
+  "Carruthers beta = (1/3) ln^2(R/b), LiF, sigma = 1e7 cm^-2": 26.852234073037692,
+  "Carruthers channel on shells: max |1/tau / (A w) - 1|": 0.0,
+  "GaN kappa(300 K), no dislocations, MHS card (W/(m K))": 161.07731104846735,
+  "GaN kappa(300 K, N_d = 0) / Mion's 230 W/(m K)": 0.7003361349933364,
+  "GaN, Carruthers: flat below 1e6 cm^-2, kappa(1e6)/kappa(0) > 0.99": true,
+  "GaN, Carruthers: kappa(1e10)/kappa(1e7) < 0.95 (decrease over 1e7-1e10)": true,
+  "GaN 300 K: kappa(1e10)/kappa(0), Carruthers": 0.8539627834175174,
+  "GaN 300 K: kappa(1e10)/kappa(0), Klemens": 0.9857917639536278,
+  "GaN 80 K: kappa(1e10)/kappa(0), Carruthers": 0.3849782523051691,
+  "GaN 300 K: N_d (cm^-2) where Carruthers halves kappa": 104119292680.89754,
+  "GaN: Carruthers / Klemens strain rate at 1e+06 cm^-2": 615.3898759469619,
+  "GaN: Carruthers / Klemens strain rate at 1e+10 cm^-2": 189.68822779859437
+ }
+}

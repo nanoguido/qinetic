@@ -15,31 +15,49 @@
 </p>
 
 <p align="center">
-  <a href="tutorials/README.md"><img src="https://img.shields.io/badge/tutorials-53-EE6A33" alt="53 tutorials"></a>
+  <a href="tutorials/README.md"><img src="https://img.shields.io/badge/tutorials-63-EE6A33" alt="63 tutorials"></a>
   <a href="docs/verification.md"><img src="https://img.shields.io/badge/checked%20against-published%20results-2CA25F" alt="checked against published results"></a>
   <img src="https://img.shields.io/badge/python-%E2%89%A53.9-2166AC" alt="Python 3.9+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6E6E6E" alt="MIT license"></a>
 </p>
 
-Write a material in a short text file. **Qinetic** builds its quasiparticles — magnons, phonons, electrons — and
-tells you how they carry heat, spin, charge and light.
+Write a material in a short text file. **Qinetic** builds its quasiparticles — magnons, phonons, electrons,
+excitons, plasmons, polarons, Majoranas — and tells you how they carry heat, spin, charge and light, and what an
+experiment would measure.
 
 ## 🔬 A virtual lab
 
-From the same input file, Qinetic predicts what the experiment would measure.
+From the same input file, Qinetic predicts the signal of the experiment: neutrons, light scattering, photoemission,
+electron energy loss, STM, Hall bars, lock-in and Kerr set-ups. Each one is compared with a published result.
 
 <table>
+  <tr><td colspan="3"><b>Magnons</b></td></tr>
   <tr>
-    <td align="center" width="33%"><a href="tutorials/12_nv_relaxometry"><img src="docs/figures/paper_nv.png"></a><br><b>NV magnetometry</b></td>
-    <td align="center" width="33%"><a href="tutorials/16_thz_photodetection"><img src="docs/figures/paper_photo.png"></a><br><b>Light-driven spin currents</b></td>
-    <td align="center" width="33%"><a href="tutorials/15_lockin_2omega"><img src="docs/figures/paper_lockin.png"></a><br><b>2ω lock-in heat</b></td>
+    <td align="center" width="33%"><a href="tutorials/11_neutron_scattering"><img src="docs/figures/paper_neutron.png"></a><br><b>Neutron scattering</b></td>
+    <td align="center" width="33%"><a href="tutorials/13_nonlocal_and_spin_seebeck"><img src="docs/figures/paper_nonlocal.png"></a><br><b>Nonlocal magnon transport</b></td>
+    <td align="center" width="33%"><a href="tutorials/55_brillouin_light_scattering"><img src="docs/images/tutorial_55_bls.png"></a><br><b>Brillouin light scattering</b></td>
   </tr>
+  <tr><td colspan="3"><b>Electrons</b></td></tr>
   <tr>
-    <td align="center"><a href="tutorials/13_nonlocal_and_spin_seebeck"><img src="docs/figures/paper_nonlocal.png"></a><br><b>Nonlocal magnon transport</b></td>
-    <td align="center"><a href="tutorials/14_edge_accumulation"><img src="docs/figures/paper_edge.png"></a><br><b>Spin at the edges</b></td>
-    <td align="center"><a href="tutorials/11_neutron_scattering"><img src="docs/figures/paper_neutron.png"></a><br><b>Neutron scattering</b></td>
+    <td align="center"><a href="tutorials/54_arpes_kink_polarons"><img src="docs/images/tutorial_54_arpes.png"></a><br><b>ARPES: kinks and polaron replicas</b></td>
+    <td align="center"><a href="tutorials/53_fleur_wannier_bridge"><img src="docs/images/tutorial_53_fe_ahc.png"></a><br><b>Anomalous Hall of Fe from FLEUR</b></td>
+    <td align="center"><a href="tutorials/60_spin_orbital_ultrafast_experiments"><img src="docs/images/tutorial_60_spin_orbital_ultrafast_experiments.png"></a><br><b>Spin-orbit torques, Kerr, ultrafast</b></td>
+  </tr>
+  <tr><td colspan="3"><b>Phonons, plasmons, excitons</b></td></tr>
+  <tr>
+    <td align="center"><a href="tutorials/35_hbn_chiral_phonons"><img src="docs/images/tutorial_35_chiral_phonons.png"></a><br><b>Chiral phonons</b></td>
+    <td align="center"><a href="tutorials/56_eels_plasmons"><img src="docs/images/tutorial_56_eels.png"></a><br><b>EELS of plasmons</b></td>
+    <td align="center"><a href="tutorials/49_bethe_salpeter_bound_states"><img src="docs/images/tutorial_49_bethe_salpeter.png"></a><br><b>Bound states and excitons</b></td>
+  </tr>
+  <tr><td colspan="3"><b>Topology and superconductivity</b></td></tr>
+  <tr>
+    <td align="center"><a href="tutorials/61_kitaev_majorana_thermal_hall"><img src="docs/images/tutorial_61_kitaev_majorana_thermal_hall.png"></a><br><b>Majorana thermal Hall</b></td>
+    <td align="center"><a href="tutorials/57_optics_raman_stm"><img src="docs/images/tutorial_57_optics_stm.png"></a><br><b>Optics, Raman and STM</b></td>
+    <td align="center"><a href="tutorials/30_majorana_nanowire_josephson"><img src="docs/images/tutorial_30_josephson.png"></a><br><b>Josephson junctions</b></td>
   </tr>
 </table>
+
+More figures in the [gallery](docs/gallery.md).
 
 ## ⚡ Try it
 
@@ -56,6 +74,15 @@ qkt run   examples/afm_honeycomb.toml    # every calculation -> results/afm_hone
 
 ## 🧭 What it computes
 
+| quasiparticle | engines | detected by |
+|---|---|---|
+| **Magnons** (FM, AFM, non-collinear, dipolar) | linear spin waves, 1/S interactions, Bogoliubov metric | neutrons, BLS, NV, nonlocal Pt, spin Seebeck |
+| **Phonons** (chiral, flexural) | lattice dynamics, three-phonon, isotopes, dislocations | 3ω, thermal Hall bar, Raman Zeeman |
+| **Electrons** (tight binding, Wannier, FLEUR) | Berry and quantum-metric transport, disorder, torques | ARPES, Hall bars, harmonic Hall, Kerr, TR-MOKE |
+| **Bound states** (excitons, two-magnon, plasmons) | Bethe–Salpeter, RPA | absorption, Raman, EELS |
+| **Superconductors and Majoranas** | Bogoliubov–de Gennes, mean field, Kitaev | STM, Josephson, thermal Hall |
+| **Hybrids** (magnon polarons, drag) | interspecies collisions | spin Seebeck anomalies |
+
 | | |
 |---|---|
 | 🟠 **Heat** | thermal Hall, nonlinear heat currents, quantum-metric terms, phonon and magnon conductivity |
@@ -63,19 +90,8 @@ qkt run   examples/afm_honeycomb.toml    # every calculation -> results/afm_hone
 | 🟢 **Light** | absorption, shift and injection photocurrents, Floquet bands |
 | ⚪ **Charge** | Hall and nonlinear Hall of electrons, superconductors, Majoranas |
 | 💥 **Collisions** | impurities, Gilbert damping, phonons, magnon–magnon, viscosity, drag |
+| ⏱️ **Time** | pump-probe, two- and three-temperature models, the density matrix in real time |
 | 🧩 **Shapes** | ribbons, flakes, interfaces, with the real temperature on every site |
-
-## 📈 Results
-
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/images/tutorial_11_experiment_1_neutron.png"><br><sub>neutron spectrum</sub></td>
-    <td align="center" width="33%"><img src="docs/images/tutorial_44_mnps3_fit.png"><br><sub>fit to measured magnons (MnPS₃)</sub></td>
-    <td align="center" width="33%"><img src="docs/images/tutorial_10_flake_maps.png"><br><sub>spin accumulation in a flake</sub></td>
-  </tr>
-</table>
-
-More in the [gallery](docs/gallery.md).
 
 ## 🗺️ Where things are
 
@@ -83,10 +99,10 @@ More in the [gallery](docs/gallery.md).
 |---|---|
 | [`src/qinetic/models/`](src/qinetic/models) | lattices, spins, phonons, electrons: everything that builds a Hamiltonian |
 | [`src/qinetic/engines/`](src/qinetic/engines) | the physics: kinetic equation, DC and AC (THz, optical) responses, light, collisions, lifetimes, viscosity, two-particle (Bethe–Salpeter, RPA) |
-| [`src/qinetic/experiments/`](src/qinetic/experiments) | the virtual lab: neutrons, NV, nonlocal, spin Seebeck, lock-in, edges |
+| [`src/qinetic/experiments/`](src/qinetic/experiments) | the virtual lab: neutrons, BLS, ARPES, EELS, STM, optics, NV, nonlocal, spin Seebeck, 3ω, Hall bars, Kerr, TR-MOKE |
 | [`src/qinetic/analysis/`](src/qinetic/analysis) | fitting to data, BEC, formulas of other works, measured data with provenance |
-| [`src/qinetic/inputs/`](src/qinetic/inputs) | the input file, Wannier90 and phonopy imports |
-| [`tutorials/`](tutorials) | 53 worked examples, each with `input.toml`, `check.py` and a reference figure |
+| [`src/qinetic/inputs/`](src/qinetic/inputs) | the input file, Wannier90, FLEUR and phonopy imports |
+| [`tutorials/`](tutorials) | 63 worked examples, each with `input.toml`, `check.py` and a reference figure |
 | [`examples/`](examples) | ready-to-run input files |
 | [`benchmarks/`](benchmarks) | published papers reproduced, one folder per paper |
 | [`docs/`](docs) | guides, input reference, bibliography, gallery |
@@ -96,11 +112,11 @@ More in the [gallery](docs/gallery.md).
 
 | | |
 |---|---|
-| 🎓 [**Tutorials**](tutorials/README.md) | 53 worked examples, each compared with a published result |
+| 🎓 [**Tutorials**](tutorials/README.md) | 63 worked examples, each compared with a published result |
 | 📖 [**User guide**](docs/user_guide.md) | the input file, conventions, Python use |
 | 🔑 [**Input reference**](docs/input_reference.md) | every key, with types, defaults and units |
 | ✅ [**Verification**](docs/verification.md) | 21 published studies reproduced |
-| 📑 [**References**](docs/references.md) | the 215 works behind the code |
+| 📑 [**References**](docs/references.md) | the 292 works behind the code |
 | 🛠️ [**Developers**](docs/developer.md) · [**Examples**](docs/examples.md) | |
 
 ## ✍️ Cite

@@ -678,6 +678,23 @@ Common keys: `type`, `N` (k grid). The plain numbers are in the unit named in th
 | `pol_angle` | number | `0.0` |  |  |
 | `pt_length_mm` | any | `1.0` | length |  |
 
+### `bls`
+
+| key | type | default | unit | meaning |
+|---|---|---|---|---|
+| `q` | list |  |  |  |
+| `theta_deg` | number | `45.0` |  |  |
+| `wavelength_nm` | number | `532.0` |  |  |
+| `direction` | list |  |  |  |
+| `omega` | span |  |  | energy units |
+| `T` | any | `300.0` | temperature | K |
+| `fwhm` | number | `0.05` |  |  |
+| `delta_nm` | number |  |  |  |
+| `E_in` | list |  |  |  |
+| `E_out` | list |  |  |  |
+| `K` | number | `1.0` |  |  |
+| `G` | number | `0.0` |  |  |
+
 ### `pt` (metal contact, inside an experiment table)
 
 | key | type | default | unit | meaning |

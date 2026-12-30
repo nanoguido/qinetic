@@ -1,0 +1,13 @@
+{
+ "check.py": {
+  "q = (4 pi/lambda) sin theta (rad/cm)": 167025.67436685582,
+  "Damon-Eshbach line at q d = 0.835 (GHz)": 5.555548496377333,
+  "  vs Damon-Eshbach (no exchange) (GHz)": 5.555548496377333,
+  "I_AS / I_S, uniform depth": 0.9991102557533087,
+  "I_AS / I_S, linear + quadratic MO (layer)": 0.11105405332050546,
+  "  quadratic term makes the lines asymmetric": true,
+  "R(q) R(-q), R = e^{hf/kT} I_AS/I_S (delta = 20 nm)": 1.0000000000000087,
+  "  R(q) != 1: surface modes": true,
+  "  |ln R| grows as the optical depth shrinks (200, 50, 20, 5 nm)": true
+ }
+}

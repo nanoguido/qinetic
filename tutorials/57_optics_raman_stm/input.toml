@@ -1,0 +1,28 @@
+# Tutorial 57: optical absorption and Raman scattering of bound states, and STM of a superconductor.
+# This file holds the electrons of the STM part: the square-lattice Hubbard model of tutorial 31 (kinetic part; spin
+# up and down as two orbitals), whose attractive U = -1.5 is decoupled by qinetic.models.meanfield into the BCS
+# superconductor probed by the virtual STM (qinetic.experiments.stm).  Energies in units of t.  The exciton models
+# (qinetic.engines.bethe_salpeter.IsotropicExcitons) and the two-magnon Raman model (SquareAFMRaman) of the optical
+# part are set in check.py.
+
+[model]
+name = "square-lattice Hubbard model, kinetic part"
+hamiltonian = "quadratic"
+statistics = "fermi"
+mu = -1.0                           # chemical potential of the BCS part, units of t (filling about 0.6)
+
+[lattice]
+a1 = [1.0, 0.0]
+a2 = [0.0, 1.0]
+sites = [[0.0, 0.0], [0.0, 0.0]]    # orbital 0: spin up, orbital 1: spin down, same position
+
+[[hopping]]                         # t = 1 (enters as -t), nearest neighbours, both spins
+bonds = [[0, 0, 1, 0, -1.0], [0, 0, 0, 1, -1.0],
+         [1, 1, 1, 0, -1.0], [1, 1, 0, 1, -1.0]]
+
+[charges]
+charge = [1, 1]
+sz = [0.5, -0.5]
+
+[output]
+folder = "results/tutorial_57"

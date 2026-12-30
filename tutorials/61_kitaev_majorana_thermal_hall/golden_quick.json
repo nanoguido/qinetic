@@ -1,0 +1,16 @@
+{
+ "check.py": {
+  "kappa = 0.05: |H_model(k) - h(k)| over 50 random k": 8.881784197001252e-16,
+  "kappa = 0.1: |H_model(k) - h(k)| over 50 random k": 8.881784197001252e-16,
+  "kappa = 0.1: eps(K) / 6 sqrt3 kappa": 1.0,
+  "min eps(k) near K / 6 sqrt3 kappa, kappa = 0.005 ... 0.15 (max deviation)": 2.220446049250313e-16,
+  "kappa = 0.05: Chern number of the lower Majorana band (Kubo, here)": 0.9994350182152403,
+  "kappa = 0.05: kappa_xy/T at T = 0.003 J, units (pi/6) k_B^2/hbar": -0.501887340078745,
+  "kappa = 0.05: kappa_xy/T, Qinetic / free-fermion formula, max deviation for T >= 0.02 J": 0.004207566887024061,
+  "kappa = 0.1: Chern number of the lower Majorana band (Kubo, here)": 0.9999999207915022,
+  "kappa = 0.1: kappa_xy/T at T = 0.003 J, units (pi/6) k_B^2/hbar": -0.49999977469816437,
+  "kappa = 0.1: kappa_xy/T, Qinetic / free-fermion formula, max deviation for T >= 0.02 J": 3.717531413816033e-07,
+  "plateau kappa_xy^2D / T in units of (pi/6) k_B^2/hbar vs alpha-RuCl3": 0.49999977469816437,
+  "bulk kappa_xy / T of stacked layers, d = 5.72 A (W K^-2 m^-1)": true
+ }
+}

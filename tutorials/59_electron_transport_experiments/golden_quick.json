@@ -1,0 +1,17 @@
+{
+ "check.py": {
+  "E1 V_2omega/V_omega^2 independent of tau (10 tau / tau)": 1.0000000000000002,
+  "E1 log slope of V_2omega vs I": 2.0000000000000018,
+  "E1 Berry curvature dipole |D_x| (A)": 0.034423314792265416,
+  "E1 |D_x| within a decade of the WTe2 range 0.1-0.7 A": true,
+  "E1 r = E_y(2w)/E_x^2 (m/V)": -2.767606890311623e-10,
+  "E1 sheet conductance (mS)": 0.2299837489712415,
+  "E1 V_2omega at 1 uA (uV)": -0.001073701560491622,
+  "E2 |sigma_xy| finest mesh vs Yao (S/cm)": 712.8,
+  "E2 |sigma_xy| finest mesh vs experiment (S/cm)": 712.8,
+  "E2 rho_AH (uOhm cm) vs Dheer": 0.0643272503018194,
+  "E2 exact / leading rho_xy": 0.9999541475359847,
+  "E2 anomalous Hall voltage of a 20 nm film at 1 mA (mV)": 0.0321636251509097,
+  "E2 anomalous Hall angle": 0.0067716
+ }
+}

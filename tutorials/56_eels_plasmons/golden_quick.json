@@ -1,0 +1,16 @@
+{
+ "check.py": {
+  "m* (m_e)": 0.06700029834682851,
+  "n (cm^-2)": 300004798761.1157,
+  "E_F (meV) from Gas2D.lab": 10.718999989142228,
+  "Re chi0(0.3 k_F, 1.5 x edge) / N0": 0.23087613397464726,
+  "Re chi0(0.3 k_F, 3 x edge) / N0": 0.04495418151612762,
+  "chi0(q < 2k_F, 0) / N0": -0.9999999980642699,
+  "plasmon at 0.1 k_F (meV)": 6.029411507600476,
+  "plasmon at 1e-3 k_F / sqrt(2 pi n q / eps m)": 1.0005244864871958,
+  "f-sum at q = 0.1 k_F (pole: yes)": 1.0000000014614712,
+  "f-sum at q = 0.5 k_F (pole: yes)": 1.0000000007535779,
+  "f-sum at q = 2.5 k_F (pole: no)": 0.9999999991761725,
+  "q_c / k_F: plasmon enters the continuum": 1.0257751852979604
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "check.py": {
+  "m* = (hbar^2/2m_e)/(t a^2) (m_e)": 0.6000058919910208,
+  "E_F = mu + 4t (eV)": 0.5,
+  "Re Sigma(-300 meV) (meV)": -8.829677029866499,
+  "Re Sigma(-100 meV) (meV)": 12.760973641838511,
+  "Re Sigma(-30 meV) (meV)": 19.778661163421926,
+  "Re Sigma(+20 meV) (meV)": -12.043337735700685,
+  "Re Sigma(+120 meV) (meV)": -9.447259312762052,
+  "lambda_eff = -dRe Sigma/d omega at E_F": 0.5659971381473394,
+  "  vs infinite-band lambda": 0.5659971381473394,
+  "Im Sigma_ep(-3 omega_0) (meV)": -47.123889803727714,
+  "MDC: max |Re Sigma_read - Re Sigma| (meV), no resolution": 0.08871620204910224,
+  "MDC: v_F*/v_F near E_F": 0.6446709425954371,
+  "kink (maximum of Re Sigma) with resolution (meV)": -53.99999999999999,
+  "replica spacing, narrow lines (meV)": 107.9999987231245,
+  "I_1 / I_0": 1.0000343192209717,
+  "I_2 / I_1": 0.5000561160623925,
+  "quasiparticle weight Z": 0.3677344346127187,
+  "anatase line shape: apparent satellite spacing < omega_0 (overlap of 90 meV lines)": true
+ }
+}

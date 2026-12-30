@@ -465,6 +465,12 @@ EXPERIMENTS = {
                       "dipole": Key(kind="number"), "gamma": Key(kind="number", default=0.05),
                       "pol_angle": Key(kind="number", default=0.0),
                       "pt_length_mm": _S("length", 1e-3, "", 1.0)},
+    "bls": {"q": Key(kind="list"), "theta_deg": Key(kind="number", default=45.0),
+            "wavelength_nm": Key(kind="number", default=532.0), "direction": Key(kind="list"),
+            "omega": Key(kind="span", doc="energy units"), "T": _S("temperature", 1.0, "K", 300.0),
+            "fwhm": Key(kind="number", default=0.05), "delta_nm": Key(kind="number"),
+            "E_in": Key(kind="list"), "E_out": Key(kind="list"), "K": Key(kind="number", default=1.0),
+            "G": Key(kind="number", default=0.0)},
 }
 PT_KEYS = {"theta_SH": Key(kind="number"), "thickness_nm": _S("length", 1e-9), "width_nm": _S("length", 1e-9),
            "sigma_c": Key(kind="number"), "lambda_e_nm": _S("length", 1e-9), "G_s_over_chi": Key(kind="number"),

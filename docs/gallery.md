@@ -1,6 +1,63 @@
-# Gallery: results of the benchmarks and virtual experiments
+# Gallery: results of the tutorials, benchmarks and virtual experiments
 
-Every figure below is produced by `benchmarks/<case>/compare.py` from the converged run (`results/`, with
+Figures of the tutorials (by quasiparticle) first, then the magnon benchmarks and the virtual set-ups.
+
+## Beyond magnons: tutorial figures
+
+Every figure below is made by the `check.py` of its tutorial, which compares it with a published result or a closed form.
+
+### Electrons
+
+| | |
+|---|---|
+| ![Haldane model: Hall conductance and thermal Hall of electrons](images/tutorial_18_bulk_charge.png)<br><sub>[18](../tutorials/18_electrons_haldane) · Haldane model: Hall conductance and thermal Hall of electrons</sub> | ![Nonlinear Hall effect from the Berry curvature dipole](images/tutorial_19_bands.png)<br><sub>[19](../tutorials/19_nonlinear_hall) · Nonlinear Hall effect from the Berry curvature dipole</sub> |
+| ![Extrinsic Hall: side jump and skew scattering from disorder](images/tutorial_46_impurity_extrinsic_hall.png)<br><sub>[46](../tutorials/46_impurity_extrinsic_hall) · Extrinsic Hall: side jump and skew scattering from disorder</sub> | ![Second-order extrinsic response with Born disorder](images/tutorial_47_efield_second_order.png)<br><sub>[47](../tutorials/47_microscopic_lifetimes) · Second-order extrinsic response with Born disorder</sub> |
+| ![Spin-orbit and orbital torques, Edelstein effects, orbital pumping](images/tutorial_51_torques_orbitronics.png)<br><sub>[51](../tutorials/51_torques_and_orbitronics) · Spin-orbit and orbital torques, Edelstein effects, orbital pumping</sub> | ![Anomalous Hall of bcc Fe from FLEUR Wannier functions: −854.7356 vs −854.7327 S/cm (reference)](images/tutorial_53_fe_ahc.png)<br><sub>[53](../tutorials/53_fleur_wannier_bridge) · Anomalous Hall of bcc Fe from FLEUR Wannier functions: −854.7356 vs −854.7327 S/cm (reference)</sub> |
+| ![ARPES: electron–phonon kink (Engelsberg–Schrieffer, 0.2 %) and Fröhlich replicas (100.7 vs ~100 meV, Moser 2013)](images/tutorial_54_arpes.png)<br><sub>[54](../tutorials/54_arpes_kink_polarons) · ARPES: electron–phonon kink (Engelsberg–Schrieffer, 0.2 %) and Fröhlich replicas (100.7 vs ~100 meV, Moser 2013)</sub> | ![Nonlinear Hall lock-in (V₂ω ∝ I²) and anomalous Hall of Fe in a Hall bar](images/tutorial_59_electron_transport_experiments.png)<br><sub>[59](../tutorials/59_electron_transport_experiments) · Nonlinear Hall lock-in (V₂ω ∝ I²) and anomalous Hall of Fe in a Hall bar</sub> |
+| ![Harmonic Hall SOT analysis, Kerr microscopy of orbital accumulation (Choi 2023), TR-MOKE of Ni](images/tutorial_60_spin_orbital_ultrafast_experiments.png)<br><sub>[60](../tutorials/60_spin_orbital_ultrafast_experiments) · Harmonic Hall SOT analysis, Kerr microscopy of orbital accumulation (Choi 2023), TR-MOKE of Ni</sub> |  |
+
+### Phonons
+
+| | |
+|---|---|
+| ![Phonon Hall effect and phonon chirality](images/tutorial_21_bulk_heat.png)<br><sub>[21](../tutorials/21_phonon_hall_chirality) · Phonon Hall effect and phonon chirality</sub> | ![Chiral phonons of hBN: phonon angular momentum](images/tutorial_35_chiral_phonons.png)<br><sub>[35](../tutorials/35_hbn_chiral_phonons) · Chiral phonons of hBN: phonon angular momentum</sub> |
+| ![Microscopic phonon lifetimes: isotopes, three-phonon, boundaries](images/tutorial_47_phonon.png)<br><sub>[47](../tutorials/47_microscopic_lifetimes) · Microscopic phonon lifetimes: isotopes, three-phonon, boundaries</sub> | ![Electron–phonon scattering and the Bloch–Grüneisen law](images/tutorial_47_electron_phonon.png)<br><sub>[47](../tutorials/47_microscopic_lifetimes) · Electron–phonon scattering and the Bloch–Grüneisen law</sub> |
+
+### Bound states, plasmons and excitons
+
+| | |
+|---|---|
+| ![Two-magnon bound states, B1g Raman (Canali–Girvin), Dirac excitons, 2D plasmon, RPA instabilities](images/tutorial_49_bethe_salpeter.png)<br><sub>[49](../tutorials/49_bethe_salpeter_bound_states) · Two-magnon bound states, B1g Raman (Canali–Girvin), Dirac excitons, 2D plasmon, RPA instabilities</sub> | ![Exciton Berry curvature and valley Hall](images/tutorial_49_exciton_hall.png)<br><sub>[49](../tutorials/49_bethe_salpeter_bound_states) · Exciton Berry curvature and valley Hall</sub> |
+| ![EELS of a 2D electron gas: √q plasmon (Stern), Landau damping](images/tutorial_56_eels.png)<br><sub>[56](../tutorials/56_eels_plasmons) · EELS of a 2D electron gas: √q plasmon (Stern), Landau damping</sub> | ![Exciton absorbance (MoS₂-like 1s: 0.550 vs 0.54 eV), two-magnon Raman, STM of a BCS superconductor (2Δ/k_BT_c = 3.524)](images/tutorial_57_optics_stm.png)<br><sub>[57](../tutorials/57_optics_raman_stm) · Exciton absorbance (MoS₂-like 1s: 0.550 vs 0.54 eV), two-magnon Raman, STM of a BCS superconductor (2Δ/k_BT_c = 3.524)</sub> |
+
+### Light and time
+
+| | |
+|---|---|
+| ![Floquet bands of driven magnons](images/tutorial_29_bands.png)<br><sub>[29](../tutorials/29_floquet_light) · Floquet bands of driven magnons</sub> | ![Shift and injection photocurrents](images/tutorial_43_photogalvanic.png)<br><sub>[43](../tutorials/43_photogalvanic_shift_injection) · Shift and injection photocurrents</sub> |
+| ![Finite-frequency (THz, optical) responses](images/tutorial_50_finite_frequency.png)<br><sub>[50](../tutorials/50_finite_frequency) · Finite-frequency (THz, optical) responses</sub> | ![Real-time kinetics: collision eigenmodes, pump-probe two- and three-temperature models, M3TM](images/tutorial_52_time_dependent_dynamics.png)<br><sub>[52](../tutorials/52_time_dependent_dynamics) · Real-time kinetics: collision eigenmodes, pump-probe two- and three-temperature models, M3TM</sub> |
+| ![Ultrafast demagnetization of real ferromagnets](images/tutorial_52_3tm_materials.png)<br><sub>[52](../tutorials/52_time_dependent_dynamics) · Ultrafast demagnetization of real ferromagnets</sub> |  |
+
+### Topology, superconductivity and Majoranas
+
+| | |
+|---|---|
+| ![Polarization and Wilson loops](images/tutorial_20_bands.png)<br><sub>[20](../tutorials/20_polarization_wilson_loops) · Polarization and Wilson loops</sub> | ![Thouless pump](images/tutorial_22_pumped_polarization.png)<br><sub>[22](../tutorials/22_thouless_pump) · Thouless pump</sub> |
+| ![Higher-order topology: corner states](images/tutorial_26_corner_states.png)<br><sub>[26](../tutorials/26_corner_states) · Higher-order topology: corner states</sub> | ![Landauer transport through edge states](images/tutorial_27_transport.png)<br><sub>[27](../tutorials/27_landauer_edge_transport) · Landauer transport through edge states</sub> |
+| ![Kitaev chain Majoranas](images/tutorial_28_majoranas.png)<br><sub>[28](../tutorials/28_kitaev_chain_majoranas) · Kitaev chain Majoranas</sub> | ![Majorana nanowire Josephson junction: 4π-periodic current](images/tutorial_30_josephson.png)<br><sub>[30](../tutorials/30_majorana_nanowire_josephson) · Majorana nanowire Josephson junction: 4π-periodic current</sub> |
+| ![Mean-field BCS and Hubbard (Stoner, Néel)](images/tutorial_31_mean_field.png)<br><sub>[31](../tutorials/31_mean_field_bcs_hubbard) · Mean-field BCS and Hubbard (Stoner, Néel)</sub> | ![Kitaev Majoranas: gap 6√3κ and half-quantized thermal Hall κ_xy/T = ½(π/6)k_B²/ħ](images/tutorial_61_kitaev_majorana_thermal_hall.png)<br><sub>[61](../tutorials/61_kitaev_majorana_thermal_hall) · Kitaev Majoranas: gap 6√3κ and half-quantized thermal Hall κ_xy/T = ½(π/6)k_B²/ħ</sub> |
+
+### Magnons: new set-ups and interactions
+
+| | |
+|---|---|
+| ![Magnon–magnon interactions: 1/S renormalization and decay](images/tutorial_39_magnon_interactions.png)<br><sub>[39](../tutorials/39_magnon_interactions) · Magnon–magnon interactions: 1/S renormalization and decay</sub> | ![Non-collinear magnons (spirals, 120° state)](images/tutorial_40_noncollinear_magnons.png)<br><sub>[40](../tutorials/40_noncollinear_magnons) · Non-collinear magnons (spirals, 120° state)</sub> |
+| ![Dipolar YIG film and magnon BEC](images/tutorial_41_dipolar_yig_bec.png)<br><sub>[41](../tutorials/41_dipolar_yig_film_bec) · Dipolar YIG film and magnon BEC</sub> | ![Fit of exchange parameters to measured magnons of MnPS₃](images/tutorial_44_mnps3_fit.png)<br><sub>[44](../tutorials/44_parameter_fitting) · Fit of exchange parameters to measured magnons of MnPS₃</sub> |
+| ![Four-magnon scattering in antiferromagnets](images/tutorial_47_afm_four_magnon.png)<br><sub>[47](../tutorials/47_microscopic_lifetimes) · Four-magnon scattering in antiferromagnets</sub> | ![Brillouin light scattering of YIG: Damon–Eshbach line (5.556 vs 5.593 GHz, Kalinikos–Slavin), Stokes/anti-Stokes](images/tutorial_55_bls.png)<br><sub>[55](../tutorials/55_brillouin_light_scattering) · Brillouin light scattering of YIG: Damon–Eshbach line (5.556 vs 5.593 GHz, Kalinikos–Slavin), Stokes/anti-Stokes</sub> |
+
+## Magnon benchmarks
+
+Every figure in this section is produced by `benchmarks/<case>/compare.py` from the converged run (`results/`, with
 `meta.json` recording the code version, commit, machine and inputs). Each case README gives the paper | here
 table of conventions; `benchmarks/REPORT.md` summarizes the agreement and the differences found.
 

@@ -1,0 +1,26 @@
+# Tutorial 54: virtual ARPES (qinetic.experiments.arpes).  The electrons: one band on the square lattice,
+#     xi(k) = -2 t (cos k_x a + cos k_y a) - mu,
+# energies in eV, lengths in Angstrom (a = 3.78 A, the in-plane lattice constant of anatase TiO2).  Near the band
+# bottom xi = -4t - mu + t a^2 k^2, the parabolic band of mass m* = (hbar^2 / 2 m_e) / (t a^2) = 0.60 m_e that
+# check.py dresses with the electron-phonon self-energy (kink) and with Franck-Condon polaron replicas.  The
+# self-energy and resolution parameters are set in check.py.
+
+[model]
+name = "square-lattice band (ARPES)"
+hamiltonian = "quadratic"
+statistics = "fermi"
+mu = -1.27764                       # E_F = 0.5 eV above the band bottom -4t (kink part)
+
+[lattice]
+a1 = [3.78, 0.0]
+a2 = [0.0, 3.78]
+sites = [[0.0, 0.0]]
+
+[[hopping]]                         # t = 0.44441 eV (enters as -t): m* = 3.80998 / (t a^2) = 0.60 m_e
+bonds = [[0, 0, 1, 0, -0.44441], [0, 0, 0, 1, -0.44441]]
+
+[charges]
+charge = [1]
+
+[output]
+plots = true

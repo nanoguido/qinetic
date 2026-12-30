@@ -1,0 +1,25 @@
+{
+ "check.py": {
+  "Elliott spectrum at 1s": 50.96653064430197,
+  "Elliott spectrum at 2s": 2.517996958744517,
+  "Elliott spectrum at edge + 1 Ry": 2.0041397235115297,
+  "Elliott spectrum at edge + 4 Ry": 1.9452829793276585,
+  "Re sigma/(e^2/hbar), free Dirac, sigma+, omega = 1.5 Delta": 0.16862512691957765,
+  "Re sigma/(e^2/hbar), free Dirac, sigma+, omega = 2.5 Delta": 0.11983363103464816,
+  "Re sigma/(e^2/hbar), free Dirac, sigma-, omega = 1.5 Delta": 0.007284238654858241,
+  "Re sigma/(e^2/hbar), free Dirac, sigma-, omega = 2.5 Delta": 0.022033836228848754,
+  "massless limit: absorbance per valley and spin": 0.005731327305591871,
+  "MoS2-like valley: 1s binding energy Delta - E_1s (eV)": 0.5502423868118985,
+  "Raman: max |I_AS/I_S e^{hw/kT} - 1|": 4.440892098500626e-16,
+  "Raman: peak of the lab spectrum (cm^-1)": 2956.143175856729,
+  "2 Delta(0) / k_B T_c": 3.53277620487903,
+  "lattice N_s/N_n at E = 0 Delta": 0.1966809919344259,
+  "lattice N_s/N_n at E = 1 Delta": 1.285569256172219,
+  "lattice N_s/N_n at E = 2 Delta": 1.1396506592551672,
+  "G(0)/G_N, BCS DOS (closed form) at T = Delta/3": 0.2257249239219405,
+  "dI/dV at eV = 0.5 Delta (T = 0.1 T_c, Gamma = 0.02 Delta)": 0.03397355181083188,
+  "dI/dV at eV = 1 Delta (T = 0.1 T_c, Gamma = 0.02 Delta)": 1.887872629000174,
+  "dI/dV at eV = 1.5 Delta (T = 0.1 T_c, Gamma = 0.02 Delta)": 1.3578245246135092,
+  "dI/dV coherence peak just above Delta (thermal smearing)": true
+ }
+}

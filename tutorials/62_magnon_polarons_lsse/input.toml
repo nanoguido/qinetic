@@ -1,0 +1,16 @@
+# Tutorial 62: magnon polarons in the longitudinal spin Seebeck effect of YIG (Kikkawa et al., PRL 117, 207203
+# (2016); Flebus et al., PRB 95, 144420 (2017)).  check.py reads this table and calls
+# qinetic.experiments.magnon_polarons (no `qkt run` table).  SI units; YIG parameters of Flebus et al., Table I.
+
+[polarons]
+T = 50.0                                   # K (the temperature of Kikkawa et al., Fig. 2)
+eta = [100.0, 1.0, 0.01]                   # |v_mag / v_ph|^2: magnons scattered more (peak), equal, less (dip)
+Gamma_0 = 1e6                              # 1/s, TA phonon disorder rate at the touching wave number (scale only)
+n_mu = 24                                  # Gauss-Legendre nodes in cos(theta)
+dk_fine = 2e5                              # 1/m, k step of the crossing region
+n_coarse = 400                             # k points of the thermal tail
+fields = [0.1, 10.5, 0.4]                  # T: overview sweep (start, stop, step)
+window_TA = [2.3, 3.1, 0.02]               # T: fine sweep around the TA touching field
+window_LA = [9.0, 9.9, 0.02]               # T: fine sweep around the LA touching field
+window_eta = [2.4, 3.0, 0.04]              # T: the eta comparison
+film_thickness = 4e-6                      # m, YIG film of Kikkawa et al. (Pt: 5 nm)

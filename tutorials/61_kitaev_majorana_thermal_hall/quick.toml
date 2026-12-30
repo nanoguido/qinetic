@@ -1,0 +1,5 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller sizes
+[kitaev]
+kappas = [0.05, 0.1]
+N = 24
+temperatures = [0.003, 0.05, 0.3, 1.0]

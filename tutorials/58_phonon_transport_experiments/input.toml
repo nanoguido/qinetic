@@ -1,0 +1,55 @@
+# Tutorial 58: virtual phonon transport experiments.  Read by check.py (no qkt run: the tables below are the
+# devices and materials of the three set-ups; the phonon model of the thermal Hall bar sits under [hall_bar]).
+
+[three_omega]                       # P1: 3-omega line heater on a Si substrate (Cahill 1990)
+half_width_um = 5.0
+length_mm = 1.0
+R0_ohm = 20.0
+dRdT_ohm_per_K = 0.05
+current_mA = 10.0
+frequencies_hz = [100.0, 3000.0, 8]  # log sweep: start, stop, points
+T_K = 300.0
+temperatures_K = [10.0, 1000.0, 25]   # kappa(T) of the Si card (figure inset, log grid)
+n_k = 200                           # radial points per branch of the Debye states
+n_dir = 32                          # directions (kappa is the trace / 3, exact for any isotropic set)
+kappa_measured = 150.0              # W/m/K, natural Si at 300 K: about 1.5 W/cm/K, read from Morelli et al. 2002
+                                    # Fig. 2 (data of Glassbrenner and Slack, Phys. Rev. 134, A1058 (1964))
+# Morelli, Heremans and Slack, PRB 66, 195304 (2002), Table III, "Model" column: Delta kappa / kappa_natural at
+# 300 K on isotopic enrichment (%), compared with Gamma = 0
+isotope_effect_model = { Ge = 28.0, Si = 12.0, C = 23.0, GaN = 5.0 }
+
+[hall_bar]                          # P2: phonon thermal Hall bar
+l_mm = 2.0
+w_mm = 1.0
+t_mm = 0.5
+heat_mW = 1.0
+T_K = 20.0
+energy_meV = 10.0                   # frequency unit of the phonon model (hbar omega)
+layer_spacing_A = 3.9               # sheet -> bulk
+tau_ps = 1.0                        # relaxation time of the chiral branches (their kappa_xx)
+kappa_background = 30.0             # W/m/K: the other phonons, of the order of SrTiO3 near 20 K (30-35 W/K m, Li et al. 2020)
+N = 96
+
+[hall_bar.model]
+name = "honeycomb phonons with a Raman term"
+hamiltonian = "phonons"
+
+[hall_bar.lattice]
+type = "honeycomb"
+
+[hall_bar.phonons]
+masses = [1.0, 1.3]
+directions = "xy"
+raman = 0.01                        # h (frequency units): breaks time reversal (tutorial 21)
+
+[[hall_bar.force]]
+shell = 1
+longitudinal = 1.0
+transverse = 0.3
+
+[zeeman]                            # P3: circular optical phonon of a diatomic crystal (PbTe masses)
+masses_amu = [207.2, 127.6]         # Pb, Te
+born_charge = 6.16                  # Z* of PbTe (first-principles value as quoted in arXiv:2204.06231)
+fields_T = [0.0, 25.0, 6]
+frequency_unit_THz = 1.0
+g_measured = 4.3e-2                 # Baydin et al. PRL 128, 075901 (2022), Eq. 6 fit: E+- = E0 +- g* mu_B B

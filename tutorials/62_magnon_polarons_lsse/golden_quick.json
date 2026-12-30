@@ -1,0 +1,16 @@
+{
+ "check.py": {
+  "TA touching field without dipolar term (T)": 2.8069882214012605,
+  "TA touching field at theta = pi/2, with dipolar term (T)": 2.6863627774130214,
+  "zeta_xx without coupling and dipolar term, B = 1 T (1/(K s m))": 2.3007597169696023e+23,
+  "eta = 100: TA anomaly of zeta_xx (T)": 2.6711578865822267,
+  "eta = 100: LA anomaly of zeta_xx (T)": 9.399433943001645,
+  "TA anomaly between the touching fields at theta = 90 and 0 deg": true,
+  "spin conductivity anomaly at H_TA exceeds the zeta_xx anomaly": true,
+  "LSSE voltage at H_TA, Kikkawa film, d = 4 um, 5 nm Pt: relative anomaly": true,
+  "LSSE voltage at H_TA, thick film, d = 100 lambda_m, 5 nm Pt: relative anomaly": true,
+  "eta = 100: peak (enhancement) near H_TA": true,
+  "eta = 1: anomaly < 20 % of the largest one": true,
+  "eta = 0.01: dip near H_TA": true
+ }
+}

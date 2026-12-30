@@ -1,0 +1,28 @@
+# Tutorial 63: phonon scattering by dislocations (Klemens core and strain field, Carruthers' strain field) as channels
+# of the microscopic-lifetimes API (qinetic.engines.dislocations).  check.py reads these tables (no `qkt run` table).
+# Part 1 (lattice units, hbar = k_B = 1): in-plane phonons of the square lattice of tutorial 47 (springs k1 = 2,
+# k2 = 1, m = 1: c_L = sqrt3, c_T = 1), threading edge dislocations seen as N_d point scatterers per unit cell.
+# Part 2 (SI): GaN versus the threading-dislocation density, on the Morelli-Heremans-Slack GaN card
+# (qinetic.experiments.three_omega.GAN, PRB 66, 195304 (2002), Tables I-III); nothing is fitted.
+
+[lattice_model]
+N_d = 0.01                     # dislocations per unit cell (area 1)
+b = 1.0                        # Burgers vector (lattice constant)
+gamma = 2.0                    # Grueneisen parameter
+V = 1.0                        # volume per atom of Klemens' core formula (lattice units)
+nu = 0.25                      # Poisson ratio of central springs
+N_grid = 31                    # three-phonon grid (odd)
+sigma = 0.1
+temperatures = [0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 5.0]
+
+[carruthers_lif]               # Carruthers 1959, text after Eq. 52 (LiF of Sproull et al.)
+sigma_cm2 = 1e7                # dislocation density
+b = 4e-10                      # m, Burgers vector as quoted there (~4 A)
+beta = 28.0                    # quoted ratio to Klemens' (x15) rate for random dislocations
+
+[gan]                          # GaN: velocities, Debye temperatures, gamma, isotopes from the MHS card
+b = 3.189e-10                  # m, Burgers vector of edge threading dislocations, |b| = a (Ioffe database, GaN)
+T = 300.0
+T_low = 80.0
+kappa_mion = 230.0             # W/(m K), Mion et al. APL 89, 092123 (2006), abstract: ~230 at ~5e4 cm^-2
+densities = [1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12]    # cm^-2
