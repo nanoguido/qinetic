@@ -68,6 +68,16 @@
   Ni, Co, Fe, Gd; Koopmans type I/II classification. Tutorial 52 `check_3tm_materials.py`.
 * Faster `torus_profile` (8× with 12 workers), transmission (stacked decimation, 28×), mean field, viscosity Galerkin
   build, parallel self-trapping bisection; results unchanged.
+* FLEUR wannierlib import (`inputs.fleur`): WF*_hr.dat, the full position matrix WF*_r.dat, rspauli.1, anglmomrs.1,
+  rssocmat.1 (Hartree), rstorque.1, out.xml centres, inp.xml cell; collinear WF1+WF2 as one 2N model (`with_soc()`);
+  gzip everywhere (also `inputs.wannier90`, new `wannier90.read_r`). `engines.wannier_berry.anomalous_hall`:
+  Wannier-interpolated AHC with the A(R) terms (Wang et al. PRB 74, 195118), Fermi-level sweep in one pass, parallel
+  k-chunks. bcc Fe: −854.7356 vs −854.7327 S/cm from an independent berry.F90 port (same files, 50³). Tutorial 53.
+* `engines.extrinsic_electric.set_collisions(tau, blocks)`: relaxation-time population block for term-by-term
+  comparison with constant-τ literature (Du et al. 2019; Xiao, Du & Niu 2019); tutorial 47
+  `check_efield_constant_tau.py`. τ¹ total within 8–11% of Du + Xiao; extrinsic τ⁰ depends on the τ model at O(tilt).
+* `engines.afm_born_shell`: grid-labelled connectivity (`connectivity="grid"`, default) and all-crossings rays for
+  multi-component 1-3 / 3-1 shells; equals the triangle method to 0.1% on the honeycomb AFM with DMI (was +7%).
 * Matrix-free real-time kinetics: `LinearBoltzmann(mode='matrix_free')` (`matrix_free.OperatorForm`, `lifetimes_form`,
   `expm_action_operator`; propagate/response/signal/ac/dc without storing C; equal to Krylov to 1e-15; AFM lifetimes
   N = 120 (28800 states) in 0.36 GB where the CSR path fails at N = 72). `phonon_scattering.CallawayOperator`

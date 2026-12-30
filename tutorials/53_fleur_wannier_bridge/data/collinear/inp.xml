@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<fleurInput>
+ <cell>
+  <bulkLattice scale="1.0">
+   <bravaisMatrix>
+    <row-1>4.7243153115644256 0.0000000000000000 0.0000000000000000</row-1>
+    <row-2>0.0000000000000000 4.7243153115644256 0.0000000000000000</row-2>
+    <row-3>0.0000000000000000 0.0000000000000000 4.7243153115644256</row-3>
+   </bravaisMatrix>
+  </bulkLattice>
+ </cell>
+</fleurInput>

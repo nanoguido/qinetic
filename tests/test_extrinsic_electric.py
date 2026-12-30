@@ -96,3 +96,27 @@ def test_intrinsic_second_order_is_atencia_eq6():
     ref = np.sum(wt * (-(Es / (2 * np.pi)) / Es ** 3 * xi ** 2 * (1 - xi ** 2) / 8))
     assert np.isclose(-2 * X[1, 0, 1], ref, rtol=1e-2)
     assert np.abs(EE.mirror_split(X)[1]).max() < 1e-8
+
+
+def test_constant_tau_population_model():
+    """set_collisions: a constant relaxation time for the populations with no population <-> coherence blocks and no
+    J_E gives tau^1 X_yxx = the Berry curvature dipole with that tau; set_collisions(None) restores the Born
+    operator; the bordered (number-conserving) solve is not used with a relaxation time."""
+    tc = 4 * E0 / (NV2 * (E0 ** 2 + 3 * DELTA ** 2))
+    out = {}
+    for t in (TILT, -TILT):
+        ex = EE.ElectricNonlinear(cone(LO, HI, 16, 16, t), CH, SIG)
+        A0 = ex.operator(0.3, "full")
+        ex.set_collisions(tc, blocks=())
+        assert ex._factor(0.3, "full")[1] == 0
+        Dp = np.flatnonzero(ex.isD)
+        A = ex.operator(0.3, "full")
+        assert np.allclose(np.diag(A)[Dp], 0.3 / tc) and np.count_nonzero(A - np.diag(np.diag(A))) == 0
+        X = ex.run_electric2(1.0, ("full",), je1=False, je=None)["full"]["second"][-1]
+        out[t] = (X, EE.bcd_second_order(ex.b, 1.0, tc, band=1))
+        ex.set_collisions(None)
+        assert np.array_equal(ex.operator(0.3, "full"), A0)
+    X = (out[TILT][0] - out[-TILT][0]) / (2 * TILT)
+    B = (out[TILT][1] - out[-TILT][1]) / (2 * TILT)
+    assert np.isclose(X[1, 0, 0], B[1, 0, 0], rtol=3e-3)
+    assert np.isclose(X[0, 0, 1], B[0, 0, 1], rtol=3e-3)

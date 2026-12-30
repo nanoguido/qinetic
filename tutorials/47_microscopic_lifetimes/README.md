@@ -216,8 +216,16 @@ factors and breaks the M_xT rule of one cone). One cone has a τ¹ nonlinear Hal
 | τ¹ X_yxx, dipole with τ_tr | −7.249, −4.416, −2.063 | −7.270, −4.418, −2.064 (Du et al. 2019, Eq. 3) |
 | intrinsic χ_yxy | −0.02418, −0.006231, −0.001652 | −0.02427, −0.006240, −0.001653 (Atencia et al. 2023, Eq. 6) |
 
-Not matching: the extrinsic τ⁰ χ_yxy (Atencia et al. Eqs. 7, 9, 10). The exact Born rates of a tilted cone are
-anisotropic at O(tilt), while the closed forms use a constant τ.
+Constant relaxation time (`check_efield_constant_tau.py`, `ElectricNonlinear.set_collisions`): with J_DD = −1/τ and
+Born side-jump/skew blocks, the τ¹ BCD equals Du et al. 2019 Eq. 3 to 0.5% and the total τ¹ nonlinear Hall
+coefficient is 0.89–0.92 of Du (BCD + side jump + skew/3) + Xiao, Du & Niu 2019 Eq. 27. The extrinsic τ⁰ χ_yxy depends
+on the relaxation-time model at O(tilt) (Born 0.060/0.161/0.046, constant τ 0.42/0.34/0.19 at E_F = 0.45/0.7/1.0).
+Its BCD part rests on the s-wave tilt moment of the anomalous distribution: Atencia et al.'s A0 reproduces their
+Eq. 7, but our moment (anomalous distribution checked against Sinitsyn Eq. 58) has the opposite sign and
+1.0–1.6× the magnitude. PT pair: τ¹ cancels to 1e-11, τ⁰ doubles. The J_E2[N0] part depends on the energy window
+(a Fermi-sea piece) and is not included.
+
+    python tutorials/47_microscopic_lifetimes/check_efield_constant_tau.py     # ~75 min, 12 cores
 
     python tutorials/47_microscopic_lifetimes/check_efield_second_order.py     # ~13 min, 12 cores
 
@@ -352,8 +360,10 @@ lattice 1.003–1.005 of f_3 for ck/T = 0.1–0.8; at T = 0.1–0.15 J the latti
 The earlier triangle/tetrahedron integration interpolated |M|² off shell and was off by up to 2× near collinear
 kinematics. About 15 minutes on 12 cores.
 
-1-3 / 3-1 on the shell: empty for the nearest-neighbour square AFM at any gap; on the honeycomb AFM with DMI the shell
-is within −1 … +10 % of the triangle method for a zone-boundary magnon (use `method="triangle"` there). The rate grows
-as the gap closes, because a zone-boundary magnon decays more easily into soft magnons.
+1-3 / 3-1 on the shell: empty for the nearest-neighbour square AFM at any gap; on the honeycomb AFM with DMI the
+shells of a zone-boundary magnon have several curved components. They are found by flood fill on a grid of the
+reciprocal cell, and every shell crossing along each ray is counted. The result equals the triangle method to 0.1%
+(0.33117 vs 0.33117 at k = (−1.159, 2.124), T = J); the earlier straight-segment test gave +7%. The rate grows as the
+gap closes, because a zone-boundary magnon decays more easily into soft magnons.
 
 ![sigma model](../../docs/images/tutorial_47_afm_sigma_model.png)

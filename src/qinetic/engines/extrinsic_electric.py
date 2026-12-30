@@ -37,6 +37,17 @@ INTRINSIC SECOND ORDER (disorder free): S1 = (i Delta)^-1 (-F.D N0)_od, S2 = (i 
 S2 (Atencia et al., Eq. (5), first term, and Eq. (6)); a Fermi-sea quantity of the states between the Fermi surface and
 the band top, computed on a large annulus (intrinsic_second_order).
 
+CONSTANT RELAXATION TIME (set_collisions): the closed forms of the literature solve the population equation in the
+relaxation-time approximation with a constant tau (Du et al. 2019; C. Xiao, Z. Z. Du and Q. Niu, PRB 100, 165422
+(2019)) or with the per-state rates of the untilted cone (Atencia et al. 2023), and keep the Born rates for side jump
+and skew scattering.  set_collisions(tau) replaces the population block J_DD of J_0 by -1/tau (a number or one value
+per state), keeps the Born blocks J_OD, J_DO, J_OO and the field corrections, and set_collisions(tau, blocks=...) drops
+blocks for term-by-term comparisons.  The relaxation-time block has no null modes, so no bordered solve is needed.
+(Freezing the untilted Born J_DD on the tilted bands is not a consistent alternative: its null modes are functions of
+eps_0 = |eps - t k_x|, not of the energy, and the tilted drift source has an O(t) projection on them.)  The tau^0
+coefficients depend on this choice at O(tilt) (tutorial 47, check_efield_constant_tau.py); the exact-Born value
+(set_collisions(None), the default) is the prediction of the kinetic equation.
+
 Units: hbar = 1, force F = q E, particle current j_c = sum_ab X[c, a, b] F_a F_b (X symmetric in a, b), per unit area.
 """
 import numpy as np
@@ -110,11 +121,74 @@ class DissipativeBorn(EX.BornCollisions):
 
 
 class ElectricNonlinear(EX.ExtrinsicNonlinear):
-    """ExtrinsicNonlinear with the dissipative field corrections (module text).  Same constructor."""
+    """ExtrinsicNonlinear with the dissipative field corrections (module text).  Same constructor.
+    set_collisions(tau, blocks) selects the population model of J_0 (exact Born or a relaxation time, module text
+    CONSTANT RELAXATION TIME) and the population / coherence blocks kept (for term-by-term comparisons)."""
+
+    BLOCKS = ("OD", "DO", "OO")
 
     def __init__(self, bands, channels, sigma, **kw):
         super().__init__(bands, channels, sigma, **kw)
         self.coll.__class__ = DissipativeBorn
+        self._tau_pop = None
+        self._blocks = set(self.BLOCKS)
+        self._radius0 = self.radius
+
+    # ---- collision-operator model (module text, CONSTANT RELAXATION TIME)
+    def set_collisions(self, tau=None, blocks=BLOCKS):
+        """tau: None (exact Born population block, default) or the relaxation time of the populations, a number or
+        an array (P, d) (per state): J_DD = -diag(1/tau), the relaxation-time Boltzmann operator of the semiclassical
+        theories (no in-scattering, no conserved numbers); the coherence blocks keep the Born form.  blocks: the
+        population <-> coherence blocks of J_0 kept, subset of ('OD', 'DO', 'OO') ('OD': populations -> coherences,
+        the side-jump velocity; 'DO': coherences -> populations, the Born skew scattering and the intrinsic coherence
+        fed back; 'OO': coherence damping).  Applies to the variants 'full', 'coherent', 'nofeed' of run_electric2
+        and to second_order_parts (tau only).  The Cauchy radius is reset for the new operator."""
+        b = self.b
+        if tau is None:
+            self._tau_pop = None
+        else:
+            t = np.broadcast_to(np.asarray(tau, float), (b.P, b.d)).astype(float)
+            if np.any(t <= 0) or not np.all(np.isfinite(t)):
+                raise ValueError("set_collisions: tau must be positive and finite")
+            self._tau_pop = t.reshape(-1)
+        blocks = set(blocks)
+        if not blocks <= set(self.BLOCKS):
+            raise ValueError(f"set_collisions: blocks must be a subset of {self.BLOCKS}")
+        self._blocks = blocks
+        self.radius = self._radius0
+        if self._tau_pop is not None or blocks != set(self.BLOCKS):
+            gap = np.min(np.abs(self.Delta[self.isO])) if np.any(self.isO) else 1.0
+            J = self._model_J("full")
+            self.radius = min(self._radius0, 0.25 * gap / max(float(np.max(np.sum(np.abs(J), axis=1))), 1e-300))
+        return self
+
+    def _model_J(self, variant):
+        J = self.J0.copy()
+        Dp, Op = np.flatnonzero(self.isD), np.flatnonzero(~self.isD)
+        drop = set(self.BLOCKS) - self._blocks
+        if variant == "nofeed":
+            drop.add("DO")
+        for name, (r, c) in {"OD": (Op, Dp), "DO": (Dp, Op), "OO": (Op, Op)}.items():
+            if name in drop:
+                J[np.ix_(r, c)] = 0.0
+        if self._tau_pop is not None:
+            J[np.ix_(Dp, Dp)] = 0.0
+            J[Dp, Dp] = -1.0 / self._tau_pop
+        return J
+
+    def _custom(self, variant):
+        return variant in ("full", "coherent", "nofeed") and (
+            self._tau_pop is not None or self._blocks != set(self.BLOCKS))
+
+    def operator(self, z, variant="full"):
+        if self._custom(variant):
+            return np.diag(self.Delta) - z * self._model_J(variant)
+        return super().operator(z, variant)
+
+    def _factor(self, z, variant, U=None):
+        if self._custom(variant) and self._tau_pop is not None:
+            U = np.zeros((self.n, 0))                  # relaxation time: no conserved numbers
+        return super()._factor(z, variant, U)
 
     def run_electric2(self, T, variants=("full",), observable="number", sea=False, energy_modes=None, je1=True,
                       je="dissipative", je2=False, je_on="all", workers=None):
@@ -223,14 +297,19 @@ class ElectricNonlinear(EX.ExtrinsicNonlinear):
         J = self.J0
         JDD, JDO, JOD = J[np.ix_(Dp, Dp)], J[np.ix_(Dp, Op)], J[np.ix_(Op, Dp)]
         G = 1.0 / self.Delta[Op]
-        UD = self.U[Dp]
-        nc = UD.shape[1]
-        Bm = np.zeros((len(Dp) + nc, len(Dp) + nc), complex)
-        Bm[:len(Dp), :len(Dp)] = JDD
-        Bm[:len(Dp), len(Dp):] = UD
-        Bm[len(Dp):, :len(Dp)] = UD.T
-        lu = sla.lu_factor(Bm)
-        jinv = lambda x: sla.lu_solve(lu, np.concatenate([x, np.zeros(nc)]))[:len(Dp)]
+        if self._tau_pop is not None:                  # relaxation-time populations (set_collisions)
+            JDD = np.diag(-1.0 / self._tau_pop).astype(complex)
+            tp = self._tau_pop
+            jinv = lambda x: -tp * x
+        else:
+            UD = self.U[Dp]
+            nc = UD.shape[1]
+            Bm = np.zeros((len(Dp) + nc, len(Dp) + nc), complex)
+            Bm[:len(Dp), :len(Dp)] = JDD
+            Bm[:len(Dp), len(Dp):] = UD
+            Bm[len(Dp):, :len(Dp)] = UD.T
+            lu = sla.lu_factor(Bm)
+            jinv = lambda x: sla.lu_solve(lu, np.concatenate([x, np.zeros(nc)]))[:len(Dp)]
 
         def full(pos, vals):
             X = np.zeros(self.n, complex)

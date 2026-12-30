@@ -1,0 +1,12 @@
+# Tutorial 53: FLEUR wannierlib -> Qinetic.  Read by check.py and check_operators.py (no qkt run needed).
+[fleur]
+folder = "~/runs/febcc_ahc"          # bcc Fe, l_soc = l_noco = T, 18 spinor Wannier functions (WF1_hr.dat, WF1_r.dat)
+reference = "morb_curva_ahc.dat"     # optional reference sweep in that folder: dEF eF Mx My Mz LCz ICz AHCz(S/cm)
+mesh = 50                            # 50^3 interpolation mesh, k = (i, j, l)/50
+sweep = [-6.0, 4.0, 101]             # E_F - E_F(SCF) in eV, used when there is no reference file
+chunk = 500                          # k points per parallel task
+convergence_meshes = [80]            # sigma_xy(E_F) on finer meshes (full A); [] to skip (~14 min on 12 cores)
+
+[operators]
+spinor = "~/runs/tb_prueba3"         # 12 spinor functions: rspauli.1, anglmomrs.1, rssocmat.1, w90ref/ (Wannier90)
+collinear = "~/runs/col_hoy"         # collinear Fe, WF1/WF2 (9 + 9): rspauli.1, anglmomrs.1, rssocmat.1 (gzip)

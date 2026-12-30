@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<fleurOutput>
+ <iteration>
+  <FermiEnergy value="0.009187330544" units="Htr"/>
+  <wannierlibReport>
+   <wannierFunction index="1" x="0.249009857130" y="0.124504928565" z="0.083003285710" spread="1.0"/>
+   <wannierFunction index="2" x="0.350990142870" y="0.175495071435" z="0.116996714290" spread="1.0"/>
+  </wannierlibReport>
+ </iteration>
+</fleurOutput>

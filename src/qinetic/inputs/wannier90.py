@@ -17,6 +17,7 @@ the orbital positions (the Wannier centres) enter the covariant derivatives (vel
 currents).  A model with every R3 = 0 and a3 perpendicular to a1, a2 (a monolayer) becomes a 2D QuadraticModel;
 any other is returned as a 3D BlochTable (engines.photogalvanic), the object the 3D optical routines use.
 """
+import gzip
 import os
 
 import numpy as np
@@ -24,10 +25,24 @@ import numpy as np
 BOHR = 0.529177210903                                            # Angstrom (CODATA 2018)
 
 
+def open_text(path):
+    """Open a text file for reading; path.gz (or a gzip-compressed path) is decompressed on the fly."""
+    if not os.path.isfile(path) and os.path.isfile(path + ".gz"):
+        path = path + ".gz"
+    with open(path, "rb") as f:
+        gz = f.read(2) == b"\x1f\x8b"
+    return gzip.open(path, "rt") if gz else open(path)
+
+
+def exists(path):
+    """path or path.gz exists."""
+    return os.path.isfile(path) or os.path.isfile(path + ".gz")
+
+
 # ------------------------------------------------------------------ readers
 def read_hr(path):
     """{(R1, R2, R3): H(R) / deg(R)} (complex num_wann x num_wann) and num_wann."""
-    with open(path) as f:
+    with open_text(path) as f:
         f.readline()
         nw = int(f.readline().split()[0])
         nr = int(f.readline().split()[0])
@@ -51,7 +66,7 @@ def read_hr(path):
 
 def read_centres(path, num_wann=None):
     """Wannier centres (num_wann, 3) from seedname_centres.xyz (the lines labelled X)."""
-    with open(path) as f:
+    with open_text(path) as f:
         lines = f.read().splitlines()
     pts = [[float(x) for x in ln.split()[1:4]] for ln in lines[2:] if ln.split() and ln.split()[0] == "X"]
     pts = np.array(pts)
@@ -64,7 +79,7 @@ def read_centres(path, num_wann=None):
 
 def read_win_cell(path):
     """Rows a1, a2, a3 (Angstrom) of the unit_cell_cart block of seedname.win."""
-    with open(path) as f:
+    with open_text(path) as f:
         lines = [ln.split("!")[0].split("#")[0].strip() for ln in f]
     low = [ln.lower().replace(" ", "") for ln in lines]
     try:
@@ -82,6 +97,30 @@ def read_win_cell(path):
             continue
         rows.append([float(x) for x in ln.split()[:3]])
     return np.array(rows) * scale
+
+
+def read_r(path):
+    """seedname_r.dat (write_rmn = .true.): {(R1, R2, R3): A(R)} with A(R)[a, m, n] = <m, 0| r_a |n, R> (Angstrom,
+    complex, shape (3, num_wann, num_wann)) as written, i.e. NOT divided by the Wigner-Seitz degeneracies (the file
+    has no degeneracy block; divide by those of seedname_hr.dat).  Rows: R1 R2 R3 m n Re x Im x Re y Im y Re z Im z.
+    The diagonal of A(R = 0) holds the Wannier centres."""
+    with open_text(path) as f:
+        f.readline()
+        nw = int(f.readline().split()[0])
+        nr = int(f.readline().split()[0])
+        data = np.loadtxt(f, ndmin=2)
+    if data.shape != (nr * nw * nw, 11):
+        raise ValueError(f"{path}: expected {nr * nw * nw} lines of 11 numbers, found {data.shape}")
+    A = {}
+    for b in range(nr):
+        rows = data[b * nw * nw:(b + 1) * nw * nw]
+        R = tuple(int(round(x)) for x in rows[0, :3])
+        M = np.zeros((3, nw, nw), complex)
+        m, n = rows[:, 3].astype(int) - 1, rows[:, 4].astype(int) - 1
+        for a in range(3):
+            M[a, m, n] = rows[:, 5 + 2 * a] + 1j * rows[:, 6 + 2 * a]
+        A[R] = A.get(R, 0) + M
+    return A
 
 
 # ------------------------------------------------------------------ to the package
@@ -102,12 +141,12 @@ def load(seedname, cell=None, centres=None, mu=0.0, charge=1.0, name=None, dimen
     hr, cfile, wfile = _files(seedname)
     H, nw = read_hr(hr)
     if cell is None:
-        if not os.path.isfile(wfile):
+        if not exists(wfile):
             raise ValueError(f"no cell: give cell= or provide {wfile}")
         cell = read_win_cell(wfile)
     cell = np.asarray(cell, float)
     if centres is None:
-        centres = read_centres(cfile, nw) if os.path.isfile(cfile) else np.zeros((nw, 3))
+        centres = read_centres(cfile, nw) if exists(cfile) else np.zeros((nw, 3))
     centres = np.asarray(centres, float).reshape(nw, 3)
     name = name or os.path.basename(hr)
     flat = all(R[2] == 0 for R in H) and abs(cell[0, 2]) < 1e-9 and abs(cell[1, 2]) < 1e-9 \
