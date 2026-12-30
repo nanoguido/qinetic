@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qinetic"
-version = "0.5.0"
-description = "Quantum kinetic theory of heat, spin and light responses of magnons, phonons and other bosonic quasiparticles: bulk, ribbons, flakes and symmetry analysis from a plain-text input file"
+dynamic = ["version"]
+description = "Quantum kinetic theory of the linear and nonlinear responses of magnons, phonons, electrons and other quasiparticles, with microscopic collisions, from a plain-text input file"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
@@ -18,6 +18,9 @@ test = ["pytest>=7"]
 [project.scripts]
 qinetic = "qinetic.cli:main"
 qkt = "qinetic.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "qinetic.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

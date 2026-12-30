@@ -13,7 +13,8 @@ authors:
     orcid: "https://orcid.org/0000-0003-1401-2531"
   - given-names: Roberto E.
     family-names: Troncoso
-version: 0.5.0
+version: 1.0.0
+date-released: "2026-12-30"
 license: MIT
 repository-code: "https://github.com/nanoguido/qinetic"
 keywords:

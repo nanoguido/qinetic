@@ -14,6 +14,11 @@ the Born relaxation rate from four-magnon collisions, and the spontaneous decay 
 * **Three magnons** (`TriangularAFM`). In the 120° state the cubic term survives. A magnon decays into two where
   ε_k > min_q(ε_q + ε_{k−q}): 65 % of the zone at S = 1/2. The decay vertex is built from the Bogoliubov
   transformation and equals CZ's Eq. (22). Γ_k (T = 0, on shell, order 1/S) is their Eq. (55).
+* **Antiferromagnets** (continued in tutorial 47). The same engine builds the quartic and cubic vertices of
+  collinear Bogoliubov magnets (Heisenberg, out-of-plane DMI, single-ion anisotropy, field) and gives the four-magnon
+  Born rate of every band: `relaxation_rate(k, band, T, processes=("2-2", "1-3", "3-1"), method="triangle")`, or
+  `method="shell"` (on-shell quadrature, `engines.afm_born_shell`). Tutorial 47 compares it with the sigma model and
+  the Harris et al. (1971) limits and uses it as a lifetime channel.
 
 **References:**
 * T. Oguchi, Phys. Rev. **117**, 117 (1960); J. Igarashi, PRB **46**, 10763 (1992) (Z_c = 1.158 at S = 1/2)
@@ -25,8 +30,11 @@ the Born relaxation rate from four-magnon collisions, and the spontaneous decay 
 
 ```bash
 qkt check tutorials/39_magnon_interactions/input.toml        # the square-lattice AFM at the LSWT level
-python tutorials/39_magnon_interactions/check.py             # about 10 min (12 cores), writes the figure
+python tutorials/39_magnon_interactions/check.py             # full mode: about 10 min (12 cores), writes the figure
+QKT_QUICK=1 python tutorials/39_magnon_interactions/check.py # quick mode (coarse meshes, ~10 s): regression only
 ```
+
+The test suite runs the quick mode and compares it with `golden_quick.json`; the full mode compares with the papers.
 
 ## Input
 
@@ -83,12 +91,23 @@ k, eps, E2 = tr.decay_map(120)                                    # decay region
    0.0862 J k², is 8 % above 0.080; the difference sits in the asymptotic coefficient, not in the computed rates.
 5. The vertex near a Goldstone mode diverges as q^{−1/2}. Mesh points exactly on 0 or ±Q are left out (a set of
    measure zero). Γ_k close to K (|k − Q| ≲ 0.1) is not resolved by the whole-zone mesh, so it is not compared.
-6. Single-ion terms and non-Bravais ferromagnets are not yet in `FerromagnetQuartic`. The cubic vertex is coded for
-   the triangular 120° state only; its LSWT is checked against the general non-collinear builder
-   (`spiral.build_spiral_model`, tutorial 40).
+6. `FerromagnetQuartic` covers Bravais ferromagnets with Heisenberg exchange; anisotropy, DMI and several sites are
+   handled by the collinear Bogoliubov engine of the antiferromagnets (above, tutorial 47).
 
 ## Try next
 
 * `MI.hartree_fock(MI.square_afm(S=1), T)`: Z_c(T) for larger spins.
 * Feed 1/τ_k from `fm.relaxation_rate` into a transport run as a k-resolved relaxation time.
 * `tr.decay_rate(k, n=2400)` along K–M: the decays switch off where the single-magnon branch leaves the continuum.
+
+## Known limitations
+
+* **Order 1/S only.** Hartree–Fock and the Born rates are the first order in 1/S; no self-consistent damping
+  (no Γ inside the decay rate, no off-shell broadening). Near the decay threshold and the Γ–K log peak this is where
+  CZ's 1/S theory itself becomes inaccurate.
+* **Three-magnon decay** is coded for the triangular 120° state only; other non-collinear states have LSWT
+  (`spiral.build_spiral_model`, tutorial 40) but no cubic vertex yet.
+* **Γ_k near K** (|k − Q| ≲ 0.1) is not resolved by the whole-zone mesh.
+* **The k → 0 coefficient** 0.0862 J k² is 8 % above the 0.080 J k² of CZ's Fig. 5 asymptote (note 4): the
+  computed rates agree with their dots within 4 %; the difference is in the asymptotic constant.
+* **Temperatures and meshes** are set in `check.py`, not in `input.toml`.

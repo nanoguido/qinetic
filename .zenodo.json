@@ -1,0 +1,24 @@
+{
+  "title": "Qinetic: quantum kinetic theory of quasiparticle transport",
+  "description": "Linear and nonlinear responses of magnons, phonons, electrons and other quasiparticles from a plain-text input file, with microscopic collisions, each checked against published results.",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Sáez, Guidobeth",
+      "affiliation": "Forschungszentrum Jülich",
+      "orcid": "0000-0003-1401-2531"
+    },
+    {
+      "name": "Troncoso, Roberto E."
+    }
+  ],
+  "keywords": [
+    "magnons",
+    "quantum kinetic theory",
+    "thermal Hall effect",
+    "Berry curvature",
+    "spin transport",
+    "nonlinear response"
+  ]
+}

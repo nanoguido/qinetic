@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased (0.6.0)
+## 1.0.0 (2026-12-30)
+
+First stable release. Parallel engines (shared-memory pools, sparse and matrix-free collision operators, multi-node
+scans without MPI); microscopic lifetimes of every scattering channel; real-time kinetics; torques and orbitronics;
+Bethe–Salpeter bound states; FLEUR wannierlib and Wannier90 imports; every tutorial verified in quick mode in the
+default test suite.
 
 * `engines.linalg`: sparse assembly, automatic dense/sparse switch (`QKT_SPARSE_MIN`, default 2000), Jacobi-CG /
   SuperLU / GMRES solvers with conservation-law blocks, `expm_multiply` time evolution.

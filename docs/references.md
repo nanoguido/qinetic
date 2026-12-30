@@ -15,8 +15,6 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `ChubukovFrenkel1995` — A. V. Chubukov and D. M. Frenkel, Phys. Rev. Lett. **74**, 3057 (1995). [doi:10.1103/physrevlett.74.3057](https://doi.org/10.1103/physrevlett.74.3057) — *used in:* T49
 - `Cohen1955` — M. H. Cohen and F. Keffer, Phys. Rev. **99**, 1128 (1955). [doi:10.1103/physrev.99.1128](https://doi.org/10.1103/physrev.99.1128) — *used in:* models.dipolar
 - `Colpa1978` — J. H. P. Colpa, Physica A **93**, 327 (1978). [doi:10.1016/0378-4371(78)90160-7](https://doi.org/10.1016/0378-4371(78)90160-7) — *used in:* T37, T47; engines.lifetimes, engines.magnon_interactions
-- `Colpa1978b` — J. H. P. Colpa, J. Phys. A **11**, 1789 (1978). — *used in:* engines.interspecies (cited as J. Phys. A 11, 1789)  
-  **Note:** UNVERIFIED: no J. Phys. A 11, 1789 (1978) by Colpa found in Crossref; probably meant Physica A 93, 327 (1978) (Colpa1978).
 - `Damon1961` — R. W. Damon and J. R. Eshbach, J. Phys. Chem. Solids **19**, 308 (1961). [doi:10.1016/0022-3697(61)90041-5](https://doi.org/10.1016/0022-3697(61)90041-5) — *used in:* T41; models.dipolar
 - `Du2026` — Q. Du, J. Lu, X. Wan, Z. Zhang and Z. Jiang, Appl. Phys. Lett. **128**, 152901 (2026). [doi:10.1063/5.0316023](https://doi.org/10.1063/5.0316023) · [arXiv:2511.17189](https://arxiv.org/abs/2511.17189) — *used in:* T25; analysis.tools  
   **Note:** arXiv version (2511.17189) has a different title ("Ferroelectric Switchable Topological Magnon Hall Effect in Type-I Multiferroics"); linked by the DOI recorded on arXiv.
@@ -56,8 +54,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Owerre2016b` — S. A. Owerre, J. Phys.: Condens. Matter **28**, 386001 (2016). [doi:10.1088/0953-8984/28/38/386001](https://doi.org/10.1088/0953-8984/28/38/386001) · [arXiv:1602.06772](https://arxiv.org/abs/1602.06772) — *used in:* T38
 - `Pitaevskii2016` — L. Pitaevskii and S. Stringari, *Bose-Einstein Condensation and Superfluidity* (Oxford University Press, 2016). — *used in:* T34; analysis.bec
 - `Raghavan1999` — S. Raghavan, A. Smerzi, S. Fantoni and S. R. Shenoy, Phys. Rev. A **59**, 620 (1999). [doi:10.1103/physreva.59.620](https://doi.org/10.1103/physreva.59.620) · [arXiv:cond-mat/9706220](https://arxiv.org/abs/cond-mat/9706220) — *used in:* T34; analysis.bec
-- `Rastelli1979` — E. Rastelli, L. Reatto and P.-A. Lindgard, J. Phys. C **12**, 1483 (1979). — *used in:* models.spins.spiral  
-  **Note:** UNVERIFIED: J. Phys. C 12, 1483 (1979) not found in Crossref; closest match E. Rastelli and P.-A. Lindgard, J. Phys. C 12, 1899 (1979), doi:10.1088/0022-3719/12/10/021.
+- `Rastelli1979` — E. Rastelli, A. Tassi and L. Reatto, Physica B+C **97**, 1 (1979). [doi:10.1016/0378-4363(79)90002-0](https://doi.org/10.1016/0378-4363(79)90002-0) — *used in:* T40; models.spins.spiral
 - `RoldanMolina2016` — A. Roldán-Molina, A. S. Nunez and J. Fernández-Rossier, New J. Phys. **18**, 045015 (2016). [doi:10.1088/1367-2630/18/4/045015](https://doi.org/10.1088/1367-2630/18/4/045015) · [arXiv:1511.08244](https://arxiv.org/abs/1511.08244) — *used in:* T40; models.spins.textures
 - `Sheng2006` — L. Sheng, D. N. Sheng and C. S. Ting, Phys. Rev. Lett. **96**, 155901 (2006). [doi:10.1103/physrevlett.96.155901](https://doi.org/10.1103/physrevlett.96.155901) · [arXiv:cond-mat/0601281](https://arxiv.org/abs/cond-mat/0601281) — *used in:* models.phonons
 - `SilberglittTorrance1970` — R. Silberglitt and J. B. Torrance, Phys. Rev. B **2**, 772 (1970). [doi:10.1103/physrevb.2.772](https://doi.org/10.1103/physrevb.2.772) — *used in:* T49; engines.bethe_salpeter

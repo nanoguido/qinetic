@@ -25,7 +25,7 @@ Classical conditions: the rotating-frame directions d_i must be a stationary poi
 build_model) and Q must be stationary, dE/dQ = 0 (checked here); optimal_q minimizes E(Q).
 
 Closed form for a Bravais lattice with exchange J_delta and DMI D_delta n (bond i -> i + delta), flat spiral in the
-plane perpendicular to n (Rastelli, Reatto, Lindgard, J. Phys. C 12, 1483 (1979) for the Heisenberg helix; Toth and
+plane perpendicular to n (Rastelli, Tassi, Reatto, Physica B+C 97, 1 (1979) for the Heisenberg helix; Toth and
 Lake Eq. (44)):
 
     omega_k = S sqrt( (J_k - L_Q) ( (L_{Q+k} + L_{Q-k})/2 - L_Q ) ),
