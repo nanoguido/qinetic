@@ -157,3 +157,20 @@ def test_d_shell_strong_soc_lande_limits(n_el, eta, LS):
     R = OT.orbital_torque(make, Z, g, mu, 0.03, D)
     assert R["eta_LS_intrinsic"] == pytest.approx(eta, abs=2e-3)
     assert OT.fermi_surface_LS(make(Z), g, mu, 0.03) == pytest.approx(LS, abs=2e-3)
+
+
+def test_first_order_intrinsic_with_crystal_field():
+    """d shell with a cubic crystal field (10Dq = 0.4): the closed form holds; the deviation of the odd part at finite
+    lambda is the third order, ~ (lambda / x_min)^2 with x_min the smallest spin-flip denominator e_l' - e_l +- 2 Delta
+    on the grid (~1e-3 here), so it falls as lambda^2 (1e-4: 3e-5, 1e-6: 3e-9)."""
+    mk = lambda lam: (lambda m: OT.orbital_ferromagnet_lattice(1.0, A, D, lam, m, l=2, crystal_field=0.4))
+    g = TQ.bz_grid(mk(0.0)(Z), 100)
+    orb = OT.orbital_rashba_lattice(1.0, A, 2, 0.4)
+    devs = []
+    for lam in (1e-5, 1e-6):
+        rp, rm = (OT.orbital_torque(mk(s * lam), Z, g, 0.5, 0.03, D) for s in (1, -1))
+        odd = 0.5 * (rp["dsigma_intrinsic"] - rm["dsigma_intrinsic"])
+        fo = OT.first_order_intrinsic(orb, g, 0.5, 0.03, D, lam)
+        devs.append(odd[0] / fo["dsigma"][0] - 1)
+    assert abs(devs[1]) < 1e-7
+    assert devs[0] / devs[1] == pytest.approx(100.0, rel=0.05)

@@ -131,3 +131,27 @@ def test_film_neel_order_and_thickness_series():
     assert np.all(r["magnon"][ds < 0.99 * dc] == 0.0)
     i = int(np.argmin(r["total"]))
     assert abs(ds[i] - dc) < 1.5e-9 and r["total"][-1] > r["total"][i]
+
+
+def test_inhomogeneous_film_reduces_to_homogeneous_and_smooths_the_rise():
+    """sigma_d = sigma_TN = 0 is thickness_series; roughness and a T_N spread widen the rise of the torque after the
+    ordering thickness (Wang et al. 2019: gradual rise between ~10 and 25 nm NiO)."""
+    nm = 1e-9
+    src = MT.SpinHallSource(theta=1.0, sigma=5.7e4, lambda_s=2 * nm, thickness=8 * nm)
+    args = (src, 300.0, 1e6, 100 * nm, 523.0, 6 * nm, 5e13, 5e13, 2 * nm)
+    ds = np.linspace(1, 50, 197) * nm
+    hom = MT.thickness_series(ds, *args, j_c=1e10)
+    z = MT.inhomogeneous_thickness_series(ds, *args, j_c=1e10)
+    for key in ("electron", "magnon", "total"):
+        assert np.allclose(z[key], hom[key], rtol=1e-13, atol=0)
+    # vectorized transmission = scalar closed form
+    for d, smul in ((5 * nm, 1.0), (30 * nm, 0.3), (0.0, 1.0)):
+        sp_ = MT.MagnonSpacer(d=d, sigma_m=1e6 * smul, lambda_m=100 * nm, g_1=5e13, g_2=5e13)
+        ref = MT.transmitted_current(src.accumulation(1e10), src.conductance(), sp_)
+        vec = MT._transmitted_vec(src.accumulation(1e10), src.conductance(), d, 1e6 * smul, 100 * nm, 5e13, 5e13)
+        assert float(vec) == pytest.approx(ref, rel=1e-14)
+    w0 = MT.rise_width(ds / nm, hom["total"])["width"]
+    rough = MT.inhomogeneous_thickness_series(ds, *args, sigma_d=3 * nm, sigma_TN=0.1, j_c=1e10)
+    w1 = MT.rise_width(ds / nm, rough["total"])["width"]
+    assert w1 > 3 * w0
+    assert np.all(np.diff(rough["order"][ds > 20 * nm]) >= -1e-12)        # order grows with thickness

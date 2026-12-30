@@ -23,17 +23,30 @@ the number of phonons available for the flip proportional to T_p.  For S = 1/2 t
 and for general S the ladder form of M. Beens et al., PRB 100, 220409 (2019) (Eq. (S3) of T. Griepe and
 U. Atxitia, arXiv:2210.15269, with J = 3 k_B T_C S / (S + 1) and Delta = J m / S).  The material constant
         R = 8 a_sf g_ep k_B T_C^2 V_at / (mu_at E_D^2)        (E_D = k_B T_D: Debye energy; mu_at in Bohr magnetons)
-contains the Elliott-Yafet spin-flip probability a_sf.  The spin energy is not fed back into the electrons (as in
-the paper).  Demagnetization time tau_M ~ 1 / R (the ratio of the spin-flip rate to the electron-phonon
+contains the Elliott-Yafet spin-flip probability a_sf.  By default the spin energy is not fed back into the
+electrons (as in the paper).  Demagnetization time tau_M ~ 1 / R (the ratio of the spin-flip rate to the electron-phonon
 equilibration rate decides the shape): type I (Ni, Co: R ~ 20 ps^-1, demagnetization within ~0.1 ps, recovery with
 the electron-phonon equilibration) and type II (Gd: R ~ 0.1 ps^-1, a fast first step while T_e is hot, then a slow
 second step over tens of ps at T_e ~ T_p), Koopmans' classification.
+
+Refined M3TM (options of m3tm; T. Roth et al., PRX 2, 021006 (2012) refit C_e and a_sf for Ni):
+  * Ce(T_e), Cp(T_p): temperature-dependent heat capacities (callables), e.g. the DFT tables of Z. Lin, L. V.
+    Zhigilei and V. Celli, PRB 77, 075133 (2008) (lin2008_table: C_e and G of Ni and bcc Fe up to 10^4 K);
+  * g_ep(T_e): R follows the coupling (R is proportional to a_sf g_ep): R -> R g_ep(T_e) / Material.g_ep, and
+    a_sf: R -> R a_sf / Material.a_sf;
+  * spin_heat: the electrons pay the spin energy, d(E_e)/dt gets - dE_s/dt with the mean-field spin energy
+    E_s = -(3/2) n_at k_B T_C S m^2 / (S + 1) (energy conservation of electrons + phonons + spins; tested);
+  * weiss_spin_heat_capacity, debye_heat_capacity: C_s(T) = dE_s/dT of the Weiss magnet, Debye C_l(T).
 
 3TM (E. Beaurepaire, J.-C. Merle, A. Daunois and J.-Y. Bigot, PRL 76, 4250 (1996))
 ---------------------------------------------------------------------------------
 Electrons, spins and lattice with heat capacities C_e = gamma_e T_e, C_s, C_l and couplings G_el, G_es, G_sl
 (time_dependent.three_temperature in SI units); the magnetization follows the spin temperature through the
-equilibrium M(T_s) (here the Weiss S = 1/2 curve, an assumption of this module; parameters in BEAUREPAIRE_NI).
+equilibrium M(T_s) (here the Weiss S = 1/2 curve, an assumption of this module).  BEAUREPAIRE_NI holds the
+parameters of the paper (gamma_e = 6e3 J m^-3 K^-2, C_l = 2.2e6 J m^-3 K^-1, G_el = 8e17, G_es = 6e17,
+G_sl = 3e16 W m^-3 K^-1, T_e max 675 K); its C_s(T_s) (measured specific heat minus the linear parts) is not
+tabulated there: beaurepaire_3tm uses the Weiss C_s(T_s) of the Ni atoms or a constant (the minimum then falls at
+3.8 ps or, for 2e5 J m^-3 K^-1, 1.0 ps, around the measured 2 ps).
 
 Units: SI (J, m, s, K) internally; times in ps at the interface (t in ps, rates in ps^-1); fluences in J/m^2
 (1 mJ/cm^2 = 10 J/m^2).
@@ -135,12 +148,21 @@ _fe = MATERIALS["Fe"]
 _fe.a_sf = 1.0
 _fe.a_sf = _fe.R / _fe.R_formula()          # implied spin-flip probability of Fe (R formula with the table g_ep)
 
-# Beaurepaire's 3TM of Ni: G_el = 8e17 W m^-3 K^-1 (Beaurepaire et al. 1996, quoted by D. Zahn et al., arXiv:2008.04611)
-# and G_es = 6e17, G_sl = 3e16 W m^-3 K^-1, C_s = 2e5 J m^-3 K^-1 (Supp. Table I of arXiv:2005.03493, refs. to
-# Beaurepaire et al. 1996); the electron and lattice heat capacities are those of the Ni table above (Beaurepaire's
-# own values were not accessible).  Experiment: 22 nm Ni film, 60 fs pump pulses, magnetization minimum after about
-# 2 ps (as summarized by W. Huebner and G. P. Zhang, arXiv:cond-mat/9709264).
-BEAUREPAIRE_NI = dict(G_el=8e17, G_es=6e17, G_sl=3e16, C_s=2e5, thickness=22e-9, fwhm_ps=0.06, t_min_ps=2.0)
+# Beaurepaire's 3TM of Ni, every number from the paper (E. Beaurepaire et al., PRL 76, 4250 (1996), p. 4252):
+#   C_e = gamma T_e with an effective gamma = 6e3 J m^-3 K^-2; C_l = C(300 K) - C_e(300 K) = 2.2e6 J m^-3 K^-1
+#   (constant); G_el = 8e17, G_es = 6e17, G_sl = 0.3e17 W m^-3 K^-1; T_C = 631 K; Gaussian pulses of 100 fs in the
+#   simulation (60 fs in the experiment); the source P(t) adjusted to the measured maximum T_e = 675 K.
+#   C_s(T_s): "obtained from the total specific heat C by subtracting the linear contribution" (a measured curve,
+#   maximum at T_C, not tabulated in the paper): beaurepaire_3tm uses the Weiss S = 1/2 spin heat capacity of the
+#   Ni atom density (weiss_spin_heat_capacity, an assumption of this module) or a constant.
+#   Measured (Figs. 2, 3a; 22 nm film, 7 mJ/cm^2): T_e peaks at 675 K and saturates at 550 K; T_s rises during the
+#   first picosecond to a broad maximum of 580 K around 2 ps (the magnetization minimum), then follows T_e.
+# C_s = 2e5 J m^-3 K^-1 (constant) is the value of Supp. Table I of arXiv:2005.03493 (kept as the 'constant' option);
+# t_min_ps: the time of the magnetization minimum.
+BEAUREPAIRE_NI = dict(gamma_e=6e3, C_l=2.2e6, G_el=8e17, G_es=6e17, G_sl=3e16, T_C=631.0, T0=300.0, fwhm_ps=0.1,
+                      thickness=22e-9, Te_max=675.0, Te_plateau=550.0, Ts_max=580.0, t_min_ps=2.0, C_s=2e5,
+                      fluence=70.0,
+                      source="Beaurepaire et al., PRL 76, 4250 (1996): parameters p. 4252, data Figs. 2 and 3(a)")
 
 
 def material(name):
@@ -230,27 +252,50 @@ def gaussian_power(t_ps, energy_density, fwhm_ps, t0_ps=0.0):
 
 # ====================================================================== simulations
 def m3tm(mat, t_ps, energy_density, fwhm_ps=0.05, T0=295.0, t0_ps=0.0, tau_D_ps=None, T_amb=None, S=None,
-         rtol=1e-8, atol=1e-10):
+         rtol=1e-8, atol=1e-10, Ce=None, g_ep=None, Cp=None, spin_heat=False, a_sf=None):
     """M3TM of material mat after a pulse (module text).  t_ps: output times (ps, increasing, may start before the
     pulse); energy_density: absorbed J/m^3; T0: initial temperature (K) of electrons, phonons and spins (m(0) =
-    weiss_m(T0)).  Returns dict(t, Te, Tp, m)."""
+    weiss_m(T0)).  Returns dict(t, Te, Tp, m).
+    Refinements (all off by default: Koopmans et al. 2010; module text, REFINED M3TM):
+      Ce        callable C_e(T_e) (J m^-3 K^-1) instead of gamma_e T_e (e.g. lin2008_table('Ni', 'Ce'));
+      g_ep      number or callable g(T_e) (W m^-3 K^-1) instead of mat.g_ep; R scales with it, R g(T_e)/mat.g_ep
+                (R is proportional to g_ep: the spin flips are a fraction a_sf of the electron-phonon events);
+      Cp        callable C_p(T_p) instead of the constant mat.C_p (e.g. debye_heat_capacity below T_D);
+      a_sf      spin-flip probability replacing mat.a_sf in R = R_formula (R a_sf / mat.a_sf; e.g. Roth et al.: 0.08);
+      spin_heat the energy of the spin flips is taken from (given to) the electrons: the mean-field spin energy
+                E_s = -n_at (3/2) k_B T_C S m^2 / (S + 1) per volume (n_at = 1/V_at), so C_e dT_e/dt gets -dE_s/dt
+                (the spin specific heat that Roth et al., PRX 2, 021006 (2012) restore near T_C)."""
     S = mat.S if S is None else S
     R = mat.R_ps()
     ms = _levels(S)
     m0 = float(weiss_m(T0, mat.T_C, S)[0])
     f0 = level_populations(m0, S, mat.T_C)
     T_amb = T0 if T_amb is None else T_amb
-    g = mat.g_ep * PS                                      # J m^-3 K^-1 per ps
+    g_fun = g_ep if callable(g_ep) else None
+    g_const = (mat.g_ep if g_ep is None else float(g_ep)) if g_fun is None else None
+    ce = Ce if Ce is not None else (lambda T: mat.gamma_e * T)
+    cp = Cp if Cp is not None else (lambda T: mat.C_p)
+    e_flip = 3 * KB * mat.T_C * S / (S + 1) / mat.V_at          # -dE_s/dt = e_flip m dm/dt  (J m^-3)
 
     def rhs(t, y):
         Te, Tp = y[0], y[1]
         f = y[2:]
         P = gaussian_power(t, energy_density, fwhm_ps, t0_ps) * PS
-        dTe = (g * (Tp - Te) + P) / (mat.gamma_e * Te)
-        dTp = g * (Te - Tp) / mat.C_p
+        g_si = g_fun(Te) if g_fun is not None else g_const
+        Rt = R * g_si / mat.g_ep if (g_fun is not None or g_ep is not None) else R
+        if a_sf is not None:
+            Rt = Rt * a_sf / mat.a_sf
+        g = g_si * PS                                      # J m^-3 K^-1 per ps
+        df = spin_rates(f, S, mat.T_C, Rt, Te, Tp)
+        dTe_num = g * (Tp - Te) + P
+        if spin_heat:
+            m = float(ms @ f) / S
+            dTe_num += e_flip * m * float(ms @ df) / S        # electrons pay the energy of the flips
+        dTe = dTe_num / ce(Te)
+        dTp = g * (Te - Tp) / cp(Tp)
         if tau_D_ps:
             dTp -= (Tp - T_amb) / tau_D_ps
-        return np.concatenate([[dTe, dTp], spin_rates(f, S, mat.T_C, R, Te, Tp)])
+        return np.concatenate([[dTe, dTp], df])
     t = np.asarray(t_ps, float)
     sol = solve_ivp(rhs, (t[0], t[-1]), np.concatenate([[T0, T0], f0]), t_eval=t, method="LSODA",
                     rtol=rtol, atol=atol, max_step=max(fwhm_ps / 4, 1e-4))
@@ -335,3 +380,121 @@ def debye_lambda_omega2(lam, T_D):
     """lambda<omega^2> (meV^2) of a Debye Eliashberg function alpha^2F ~ omega^2 below k_B T_D with mass enhancement
     lam: lambda<omega^2> = lam (k_B T_D)^2 / 2."""
     return lam * (KB * T_D / MEV) ** 2 / 2
+
+
+# ====================================================================== temperature-dependent inputs
+def weiss_spin_heat_capacity(T, T_C, n_at, S=0.5):
+    """Mean-field (Weiss) spin heat capacity per volume (J m^-3 K^-1) of n_at spins S per m^3:
+    C_s = dE_s/dT with E_s = -n_at (3/2) k_B T_C S m^2/(S + 1), m = weiss_m(T); dm/dT from implicit differentiation
+    of m = B_S(x), x = 3 S T_C m/((S + 1) T); 0 above T_C (mean-field jump n_at k_B 5 S(S+1)/(2S^2 + 2S + 1) at T_C;
+    3/2 n_at k_B for S = 1/2)."""
+    T = np.atleast_1d(np.asarray(T, float))
+    m = weiss_m(T, T_C, S)
+    a = 3 * S * T_C / (S + 1)
+    A, b = (2 * S + 1) / (2 * S), 1 / (2 * S)
+    c1 = (A * A - b * b) / 3                               # B_S'(0) = (S + 1)/(3 S); a c1 = T_C
+    out = np.zeros_like(T)
+    for i, (x_T, mm) in enumerate(zip(T, m)):
+        if mm <= 0 or x_T <= 0:
+            continue
+        x = a * mm / x_T
+        if x < 1e-2:                                       # c1 - B'(x) by its series (no cancellation near T_C)
+            dBm = (A ** 4 - b ** 4) * x * x / 15 - 2 * (A ** 6 - b ** 6) * x ** 4 / 189
+        else:
+            dBm = c1 - ((-A * A / np.sinh(A * x) ** 2 + b * b / np.sinh(b * x) ** 2) if x < 300 else 0.0)
+        dB = c1 - dBm
+        den = (x_T - T_C) / x_T + a * dBm / x_T            # 1 - a B'(x) / T, written without cancellation
+        dmdT = -dB * a * mm / x_T ** 2 / den
+        out[i] = -n_at * KB * a * mm * dmdT
+    return out
+
+
+def debye_heat_capacity(T, T_D, n_at, n_grid=400):
+    """Debye lattice heat capacity per volume 9 n_at k_B (T/T_D)^3 int_0^{T_D/T} x^4 e^x/(e^x - 1)^2 dx
+    (Kittel, Introduction to Solid State Physics, Ch. 5); -> 3 n_at k_B above T_D."""
+    T = np.atleast_1d(np.asarray(T, float))
+    out = np.empty_like(T)
+    for i, x_T in enumerate(T):
+        xD = T_D / x_T
+        x = np.linspace(0.0, xD, n_grid + 1)[1:]
+        y = x ** 4 * np.exp(-x) / (-np.expm1(-x)) ** 2
+        integral = np.trapezoid(np.r_[0.0, y], np.r_[0.0, x]) if hasattr(np, "trapezoid") else \
+            np.trapz(np.r_[0.0, y], np.r_[0.0, x])
+        out[i] = 9 * n_at * KB * integral / xD ** 3
+    return out
+
+
+# Electron heat capacity C_e(T_e) and electron-phonon coupling G(T_e) from the electron density of states (DFT):
+# Z. Lin, L. V. Zhigilei and V. Celli, PRB 77, 075133 (2008) (Ni: Fig. 5; method), tabulated by the Zhigilei group
+# at https://compmat.org/electron-phonon-coupling/ (files G_Ni.dat, Ce_Ni.dat, G_Fe_BCC.dat, Ce_Fe_BCC.dat; there
+# T_e in 10^4 K, G in 10^17 W m^-3 K^-1, C_e in 10^5 J m^-3 K^-1).  Subsample 300 K - 10^4 K reproduced below in
+# those units (Ni at room temperature: G = 10.5e17, the measured value of the thermoreflectance experiments that
+# Lin et al. use to fix lambda<omega^2>).  INPUTS from the literature, not fits.
+_LIN_T = np.r_[np.arange(300.0, 2001.0, 100.0), np.arange(2300.0, 9801.0, 500.0)]
+_LIN = {
+    ("Ni", "G"): [10.594, 9.746, 8.9628, 8.2874, 7.6739, 7.1393, 6.6639, 6.2468, 5.8785, 5.5466, 5.2508, 4.9859,
+                  4.751, 4.5348, 4.3415, 4.1648, 4.0027, 3.8559, 3.4788, 3.0141, 2.6793, 2.4282, 2.2312, 2.0742,
+                  1.9445, 1.8365, 1.7445, 1.6649, 1.5953, 1.5336, 1.4785, 1.4289, 1.3837, 1.3426],
+    ("Ni", "Ce"): [3.6886, 4.1433, 4.48, 4.6964, 4.8489, 4.9746, 5.0988, 5.2438, 5.3892, 5.5482, 5.7408, 5.9506,
+                   6.1631, 6.3844, 6.6187, 6.8549, 7.1136, 7.3756, 8.1445, 9.452, 10.756, 12.04, 13.307, 14.492,
+                   15.646, 16.71, 17.711, 18.654, 19.497, 20.308, 21.041, 21.695, 22.297, 22.861],
+    ("Fe", "G"): [54.822, 55.131, 55.735, 56.429, 57.053, 57.469, 57.685, 57.64, 57.385, 56.976, 56.396, 55.723,
+                  54.944, 54.119, 53.248, 52.348, 51.43, 50.505, 47.763, 43.486, 39.742, 36.527, 33.788, 31.457,
+                  29.468, 27.763, 26.292, 25.011, 23.886, 22.889, 21.997, 21.192, 20.459, 19.788],
+}
+# bcc Fe C_e: its file has a slightly different temperature grid (K, 10^5 J m^-3 K^-1)
+_LIN_FE_CE = ([300.0, 400.0, 498.6, 598.3, 698.0, 797.7, 897.4, 997.1, 1097.0, 1196.0, 1296.0, 1396.0, 1496.0,
+               1595.0, 1695.0, 1795.0, 1894.0, 1994.0, 2293.0, 2792.0, 3290.0, 3789.0, 4288.0, 4786.0, 5285.0,
+               5783.0, 6282.0, 6780.0, 7279.0, 7777.0, 8276.0, 8774.0, 9273.0, 9772.0],
+              [3.5099, 4.7601, 6.1992, 7.3449, 8.4126, 9.3768, 10.233, 10.987, 11.649, 12.231, 12.744, 13.196,
+               13.596, 13.95, 14.265, 14.545, 14.795, 15.019, 15.575, 16.283, 16.96, 17.771, 18.773, 19.949, 21.237,
+               22.582, 23.891, 25.141, 26.291, 27.312, 28.218, 28.959, 29.601, 30.134])
+LIN2008_SOURCE = ("Lin, Zhigilei and Celli, PRB 77, 075133 (2008); tables of https://compmat.org/electron-phonon-"
+                  "coupling/ (Ni; bcc Fe from the same tabulation)")
+
+
+def lin2008_table(element, quantity):
+    """Callable of T_e (K): the electron-phonon coupling G(T_e) (W m^-3 K^-1, quantity 'G') or the electron heat
+    capacity C_e(T_e) (J m^-3 K^-1, 'Ce') of 'Ni' or 'Fe' (bcc) from the tabulation of Lin et al. (2008)
+    (LIN2008_SOURCE), linear interpolation in 300 K - 9800 K (constant outside)."""
+    if element == "Fe" and quantity == "Ce":
+        T, v = np.asarray(_LIN_FE_CE[0]), np.asarray(_LIN_FE_CE[1]) * 1e5
+    else:
+        T, v = _LIN_T, np.asarray(_LIN[(element, quantity)]) * (1e17 if quantity == "G" else 1e5)
+    return lambda x: np.interp(x, T, v)
+
+
+# ====================================================================== Beaurepaire et al. (1996), as published
+def beaurepaire_3tm(t_ps, spin_heat="weiss", Te_max=None, params=None, S=0.5, rtol=1e-9, atol=1e-9):
+    """Beaurepaire's 3TM of Ni with the parameters of the paper (BEAUREPAIRE_NI): the absorbed energy is adjusted,
+    as in the paper, to the measured maximum electron temperature Te_max (675 K); C_s(T_s) is the Weiss spin heat
+    capacity of the Ni atom density ('weiss', an assumption: the paper's measured C_s is not tabulated) or the
+    constant BEAUREPAIRE_NI['C_s'] ('constant'); the magnetization follows weiss_m(T_s) (S = 1/2, T_C = 631 K).
+    Returns dict(t, Te, Ts, Tl, m (= M(T_s)/M(T0)), E (absorbed J/m^3), features: Te_max, Ts_max, t_Ts_max,
+    Te_end (last time), m_min, t_min)."""
+    from scipy.optimize import brentq
+    B = dict(BEAUREPAIRE_NI if params is None else params)
+    Te_max = B["Te_max"] if Te_max is None else Te_max
+    n_at = 4 / 3.524e-10 ** 3                                        # fcc Ni (Kittel)
+    if spin_heat == "weiss":
+        floor = 1e-3 * n_at * KB                                    # keeps C_s > 0 (T_s stays below T_C here)
+        Cs = lambda T: max(float(weiss_spin_heat_capacity(T, B["T_C"], n_at, S)[0]), floor)
+    elif spin_heat == "constant":
+        Cs = B["C_s"]
+    else:
+        raise ValueError("spin_heat: 'weiss' or 'constant'")
+    t = np.asarray(t_ps, float)
+    t_pk = np.linspace(t[0], min(t[-1], 2.0), 801)
+
+    def run(E, tt):
+        return three_temperature_si(tt, B["gamma_e"], Cs, B["C_l"], B["G_el"], B["G_es"], B["G_sl"], E,
+                                    B["fwhm_ps"], T0=B["T0"], rtol=rtol, atol=atol)
+    E = brentq(lambda E: run(E, t_pk)["Te"].max() - Te_max, 1e7, 1e11, xtol=1e2, rtol=1e-10)
+    s = run(E, t)
+    m0 = float(weiss_m(B["T0"], B["T_C"], S)[0])
+    m = weiss_m(s["Ts"], B["T_C"], S) / m0
+    i = int(np.argmax(s["Ts"]))
+    j = int(np.argmin(m))
+    feat = dict(Te_max=float(s["Te"].max()), Ts_max=float(s["Ts"][i]), t_Ts_max=float(s["t"][i]),
+                Te_end=float(s["Te"][-1]), m_min=float(m[j]), t_min=float(s["t"][j]))
+    return dict(t=s["t"], Te=s["Te"], Ts=s["Ts"], Tl=s["Tl"], m=m, E=E, features=feat, params=B)

@@ -688,3 +688,101 @@ def phonon_symmetric_solve(states, channels, T, B, rtol=1e-13, workers=None, blo
             raise RuntimeError(f"matrix-free phonon solve did not converge ({exc}); zero modes (conserved "
                                "currents) need the dense path") from exc
     return y
+
+
+# ====================================================================== operators for the real-time kinetics
+class OperatorForm(spla.LinearOperator):
+    """A real symmetric (or general, with rmatmat) operator given by its product X -> C X and its diagonal, as a scipy
+    LinearOperator (time_dependent.LinearBoltzmann(..., mode='matrix_free')): matmat(X) for X (n,) or (n, k),
+    diagonal() the stored diagonal, rmatmat (default: the same product, a symmetric operator)."""
+
+    def __init__(self, matmat, diag, rmatmat=None, dtype=float):
+        d = np.asarray(diag)
+        super().__init__(dtype=np.dtype(dtype), shape=(len(d), len(d)))
+        self._mm, self._rmm, self._diag = matmat, (rmatmat or matmat), d
+
+    def _matmat(self, X):
+        return np.asarray(self._mm(np.asarray(X).reshape(self.shape[1], -1)))
+
+    def _matvec(self, x):
+        return self._matmat(np.asarray(x).reshape(-1, 1))[:, 0]
+
+    def _rmatmat(self, X):
+        return np.asarray(self._rmm(np.asarray(X).reshape(self.shape[0], -1)))
+
+    def _rmatvec(self, x):
+        return self._rmatmat(np.asarray(x).reshape(-1, 1))[:, 0]
+
+    def _adjoint(self):
+        return OperatorForm(self._rmm, self._diag, self._mm, self.dtype)
+
+    def diagonal(self):
+        return self._diag.copy()
+
+    def trace(self):
+        return float(np.sum(self._diag))
+
+    def toarray(self):
+        """Dense matrix by products with the identity (small operators, tests and the on-demand spectrum)."""
+        return self._matmat(np.eye(self.shape[1]))
+
+    def submatrix(self, idx):
+        """The operator restricted to the states idx (zero outside on input, rows idx on output)."""
+        idx = np.asarray(idx)
+        n = self.shape[0]
+        if len(idx) == n:
+            return self
+
+        def mm(X, f=self._mm):
+            Y = np.zeros((n, X.shape[1]), dtype=np.result_type(X, self.dtype))
+            Y[idx] = X
+            return f(Y)[idx]
+
+        def rmm(X, f=self._rmm):
+            Y = np.zeros((n, X.shape[1]), dtype=np.result_type(X, self.dtype))
+            Y[idx] = X
+            return f(Y)[idx]
+        return OperatorForm(mm, self._diag[idx], rmm, self.dtype)
+
+    def scaled(self, left=None, right=None):
+        """diag(left) C diag(right) (vectors; None = 1)."""
+        lv = None if left is None else np.asarray(left, float)[:, None]
+        rv = None if right is None else np.asarray(right, float)[:, None]
+
+        def mm(X):
+            Y = self._mm(X if rv is None else rv * X)
+            return Y if lv is None else lv * Y
+
+        def rmm(X):
+            Y = self._rmm(X if lv is None else lv * X)
+            return Y if rv is None else rv * Y
+        d = self._diag * (1.0 if left is None else np.asarray(left, float)) * \
+            (1.0 if right is None else np.asarray(right, float))
+        return OperatorForm(mm, d, rmm, self.dtype)
+
+
+def lifetimes_form(life, workers=None, block_entries=None):
+    """The symmetric form s C of a lifetimes.Lifetimes (s = m, or m (-df0/dE) with T), (s C + C^T s)/2, applied
+    matrix-free (CollisionOperator.symmetric_apply): the operator LinearBoltzmann.from_lifetimes builds as a
+    symmetrized sparse matrix, without storing it.  Returns (OperatorForm, s)."""
+    st = life.states
+    s = st.m if life.T is None else st.m * st.weights(life.T)
+    op = CollisionOperator(st, list(life.channels.values()), workers=workers or life.workers,
+                           block_entries=block_entries or getattr(life, "block_entries", None))
+    return OperatorForm(lambda X: op.symmetric_apply(X, s, True), s * op.diagonal()), s
+
+
+def expm_action_operator(A, V, t, traceA=None):
+    """e^{-t A} V for every t of an increasing grid (t[0] >= 0) for a LinearOperator A (OperatorForm: its trace is
+    used): the matrix-free counterpart of linalg.expm_action, the same Al-Mohy and Higham algorithm (scipy
+    expm_multiply on the operator; uniform grids in one sweep).  Returns (len(t), n[, k])."""
+    t = np.asarray(t, float)
+    V = np.asarray(V, float)
+    tr = A.trace() if traceA is None and hasattr(A, "trace") else traceA
+    mA = -A
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=UserWarning)          # 'trace not available' when tr is None
+        if len(t) > 2 and np.allclose(np.diff(t), t[1] - t[0], rtol=1e-12, atol=0.0):
+            return spla.expm_multiply(mA, V, start=t[0], stop=t[-1], num=len(t), endpoint=True,
+                                      traceA=None if tr is None else -tr)
+        return np.stack([spla.expm_multiply(-tt * A, V, traceA=None if tr is None else -tt * tr) for tt in t])

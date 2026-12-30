@@ -61,6 +61,15 @@ Bi2Se3/NiO(25 nm)/NiFe(6 nm), room temperature, magnon torque comparable with th
    (film_spacer).  All lengths and the conductivity are inputs: the result is a qualitative picture (a minimum
    where the tunneling torque has died and the film is not yet ordered at T, a maximum where order is established and
    the magnon decay e^{-d/lambda_m} takes over), not a fit.
+   A homogeneous film orders all at once at d_c = xi0 (1 - T/T_N)^-nu, so the rise is steep.  Real films are not
+   homogeneous: thickness fluctuations (roughness, terraces) and a distribution of grain sizes and strain spread the
+   local ordering temperature.  inhomogeneous_thickness_series averages the local (column) torque efficiency over
+        local thickness d' = d + delta,   delta ~ Gaussian(0, sigma_d)                (roughness; d' < 0: pinhole, d' = 0)
+        local Neel temperature T_N(d') (1 + eps),   eps ~ Gaussian(0, sigma_TN)       (grain-to-grain spread)
+   (parallel, independent columns: the area average of theta_eff; the electron tunneling part is averaged over d'
+   as well unless average_electron=False).  sigma_d and sigma_TN are inputs; the local onset thickness is spread over
+        delta d_c ~ sqrt(sigma_d^2 + (nu d_c tau sigma_TN / (1 - tau))^2),   tau = T / T_N(bulk)
+   (from T_N(d_c)(1 + eps) = T), which smooths the rise (rise_width measures it).
 Units: SI (fields in tesla, mu_0 H).
 """
 import math
@@ -74,7 +83,8 @@ __all__ = ["SpinHallSource", "NortonSource", "MagnonSpacer", "transmitted_curren
            "magnon_torque", "torque_efficiency", "critical_current_inplane", "critical_current_perpendicular",
            "spin_torque_field", "macrospin_rhs", "linear_threshold", "static_threshold", "run_macrospin",
            "stack_check", "inplane_threshold", "beta_from_mixing", "neel_temperature_film", "order_parameter",
-           "film_spacer", "tunneling_efficiency", "thickness_series", "GAMMA", "MU0"]
+           "film_spacer", "tunneling_efficiency", "thickness_series", "inhomogeneous_thickness_series",
+           "rise_width", "GAMMA", "MU0"]
 
 GAMMA = 1.76085963e11          # rad / (s T), g = 2.0023
 MU0 = 4e-7 * math.pi
@@ -362,6 +372,81 @@ def thickness_series(ds, source, T, sigma_bulk, lambda_m, TN_bulk, xi0, g_1, g_2
     TN = neel_temperature_film(ds, TN_bulk, xi0, nu)
     return dict(d=ds, electron=el, magnon=mag, total=el + mag, T_N=TN, order=order_parameter(T, TN, beta_c))
 
+
+
+def _transmitted_vec(mu_0, G_N, d, sigma_m, lam, g_1, g_2):
+    """transmitted_current for arrays d, sigma_m (same closed form, vectorized; sigma_m = 0 or d <= 0 handled as the
+    scalar function: d <= 0 -> no spacer, sigma_m = 0 -> 0)."""
+    d, sm = np.broadcast_arrays(np.asarray(d, float), np.asarray(sigma_m, float))
+    G1 = 1.0 / (1.0 / G_N + 1.0 / g_1)
+    G2 = g_2
+    out = np.zeros(d.shape)
+    thin = d <= 0
+    out[thin] = mu_0 / (1.0 / G1 + 1.0 / G2)
+    sel = (~thin) & (sm > 0)
+    x = d[sel] / lam
+    Gm = sm[sel] / lam
+    big = x > 40
+    res = np.empty(x.shape)
+    res[big] = 2 * mu_0 * G1 * G2 * Gm[big] * np.exp(-x[big]) / ((G1 + Gm[big]) * (G2 + Gm[big]))
+    xs, Gs = x[~big], Gm[~big]
+    a, b = Gs / np.tanh(xs), Gs / np.sinh(xs)
+    res[~big] = mu_0 * G1 * G2 * b / ((G1 + a) * (G2 + a) - b * b)
+    out[sel] = res
+    return out
+
+
+def _geometry(p, m):
+    """|m x (p x m)| for unit p, m: the damping-like share of a spin current polarized along p."""
+    p = np.asarray(p, float) / np.linalg.norm(p)
+    m = np.asarray(m, float) / np.linalg.norm(m)
+    return float(np.linalg.norm(np.cross(m, np.cross(p, m))))
+
+
+def inhomogeneous_thickness_series(ds, source, T, sigma_bulk, lambda_m, TN_bulk, xi0, g_1, g_2, ell_tunnel,
+                                   sigma_d=0.0, sigma_TN=0.0, j_c=1.0, nu=0.7, beta_c=0.35, p=(0.0, 1.0, 0.0),
+                                   m=(1.0, 0.0, 0.0), n_d=161, n_TN=41, width=5.0, average_electron=True):
+    """thickness_series averaged over an inhomogeneous film (module text, item 7): local thickness d + delta,
+    delta ~ N(0, sigma_d) (m), and local Neel temperature T_N(d') (1 + eps), eps ~ N(0, sigma_TN) (relative).
+    The Gaussian averages are midpoint sums on n_d x n_TN points over +- width standard deviations (the integrand
+    has the kink of the ordering onset, so a dense rule rather than Gauss-Hermite).  AFM spacer with lambda_perp =
+    lambda_m (NiO multidomain; the transmitted current is then along p).  sigma_d = sigma_TN = 0 gives
+    thickness_series exactly.  Returns dict(d, electron, magnon, total, order (area-averaged n), and the inputs)."""
+    ds = np.asarray(ds, float)
+    geo = _geometry(p, m)
+    mu0, GN = source.accumulation(j_c), source.conductance()
+    th_direct = source.direct_torque_current(j_c) / j_c
+
+    def nodes(sig, n):
+        if sig <= 0:
+            return np.zeros(1), np.ones(1)
+        u = (np.arange(n) + 0.5) / n * 2 * width - width                 # midpoints on [-width, width]
+        w = np.exp(-0.5 * u * u)
+        return sig * u, w / w.sum()
+    dd, wd = nodes(sigma_d, n_d)
+    ee, we = nodes(sigma_TN, n_TN)
+    dl = np.maximum(ds[:, None] + dd[None, :], 0.0)                         # (n_ds, n_d): local thickness
+    TN = neel_temperature_film(dl, TN_bulk, xi0, nu)[:, :, None] * (1.0 + ee)[None, None, :]
+    n_loc = order_parameter(T, TN, beta_c)                                   # (n_ds, n_d, n_TN)
+    J = _transmitted_vec(mu0, GN, np.broadcast_to(dl[:, :, None], n_loc.shape), sigma_bulk * n_loc ** 2,
+                         lambda_m, g_1, g_2)
+    W = wd[None, :, None] * we[None, None, :]
+    mag = np.sum(W * J, axis=(1, 2)) * geo / j_c
+    el = np.sum(wd[None, :] * tunneling_efficiency(dl, th_direct, ell_tunnel), axis=1) if average_electron \
+        else tunneling_efficiency(ds, th_direct, ell_tunnel)
+    return dict(d=ds, electron=el, magnon=mag, total=el + mag, order=np.sum(W * n_loc, axis=(1, 2)),
+                sigma_d=sigma_d, sigma_TN=sigma_TN)
+
+
+def rise_width(d, total, lo=0.1, hi=0.9):
+    """Thickness range of the rise of a torque-vs-thickness curve: from its minimum to its following maximum, the
+    thicknesses where the rise reaches the fractions lo and hi.  Returns dict(d_min, d_max, d_lo, d_hi, width)."""
+    d, y = np.asarray(d, float), np.asarray(total, float)
+    i0 = int(np.argmin(y)); i1 = i0 + int(np.argmax(y[i0:]))
+    seg_d, seg_y = d[i0:i1 + 1], (y[i0:i1 + 1] - y[i0]) / max(y[i1] - y[i0], 1e-300)
+    run = np.maximum.accumulate(seg_y)
+    d_lo, d_hi = float(np.interp(lo, run, seg_d)), float(np.interp(hi, run, seg_d))
+    return dict(d_min=float(d[i0]), d_max=float(d[i1]), d_lo=d_lo, d_hi=d_hi, width=d_hi - d_lo)
 
 def run_macrospin(m0, BJ, t_end, n_out=400, **kw):
     """Integrate the LLG-Slonczewski equation (scipy solve_ivp, renormalizing |m| = 1); returns (t, m (n_out, 3))."""

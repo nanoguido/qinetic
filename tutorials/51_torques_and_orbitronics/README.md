@@ -117,6 +117,12 @@ spin, and the exchange turns the spin into a torque.
   Fe < Co < Ni (Ni/Fe ≈ 4), as Lee et al. (2021) find for the orbital torque. This is a minimal model, not a fit.
 * **First order in λ, damping-like part.** Perturbation theory of the interband formula, evaluated on the
   spinless orbital model (`first_order_intrinsic`). It matches the full numerics to 1e-6 and vanishes in the continuum.
+  With a cubic crystal field the grid has spin-flip denominators of ~1e-3, so the remainder (λ/x_min)² is visible at
+  λ = 1e-4 (5e-4); at λ = 1e-6 the match is 1e-9 and the remainder scales as λ².
+* **Real d bands.** bcc Fe and fcc Ni from the spd Slater-Koster fit of Shi and Papaconstantopoulos, PRB 70, 205101
+  (2004) (`engines.slater_koster`), plus ξL·S (ξ = 60 / 100 meV, inputs). Spin moments 2.29 / 0.54 μ_B (their TB:
+  2.21 / 0.56), orbital moments 0.070 / 0.050 μ_B. The orbital-to-spin conversion η_LS = χ(S_x, L_x)/χ(L_x, L_x) is
+  positive in both and 4.7× larger in Ni (2.8× at equal ξ), as Lee et al. (2021) find for C_FM.
 ![d-shell ferromagnets: damping-like torque and conversion vs λ](../../docs/images/tutorial_51_orbital_torque_d.png)
 
 ### 5 · Magnon spin-transfer torque  (`check_magnon_torque.py`, `qinetic.experiments.magnon_torque`)
@@ -132,8 +138,11 @@ A spin Hall source injects spin through an insulating magnet (NiO) into NiFe, as
   |β|B_J ≈ B_K when β < 0. Perpendicular: β lowers the threshold, evenly in its sign. β = 0 gives the results above.
 * **NiO thickness.** Tunneling electron torque + magnon torque through a film whose Néel order follows finite-size
   scaling: a minimum near the ordering thickness, then a rise and the magnon decay. This is the qualitative picture
-  of Wang et al. (decrease to about 10 nm, rise to 25 nm). The inputs are listed in `check_magnon_torque.py`; the
-  model's rise is steeper than the measured one.
+  of Wang et al. (decrease to about 10 nm, rise to 25 nm). The inputs are listed in `check_magnon_torque.py`.
+  A uniform film rises too steeply (10–90 % within 1.3 nm). A real film is not uniform: averaging the local torque
+  over a 3 nm thickness spread and a 10 % spread of T_N (inputs) widens the rise to ~6 nm and moves the maximum from
+  15.5 to ~19.5 nm, closer to the gradual rise Wang et al. report. Below ~3 nm the rough film has pinholes, so the
+  torque there approaches the direct one.
 ![Torque vs NiO thickness; field-like torque and switching thresholds](../../docs/images/tutorial_51_magnon_torque_thickness.png)
 
 **Try next:** tilt m in `spin_orbit_torque` to see angular corrections beyond the two lowest-order torques; import

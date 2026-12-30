@@ -15,7 +15,11 @@
      accumulation profile from engines.accumulation gives f_L = 1 - sech(t/lambda_L); the sign of the torque changes
      at C_FM* = -sigma_SH f_s / (sigma_OH f_L) (the Ni/Ta vs CoFeB/Ta sign of Lee et al. 2021).
   6. d shell (L = 2, cubic crystal field): first-order intrinsic (damping-like) closed form, Lande limits
-     j = 3/2 (-1/6) and j = 5/2 (+1/4), and Fe/Co/Ni-like fillings (torque largest in Ni, Lee et al. 2021).
+     j = 3/2 (-1/6) and j = 5/2 (+1/4), and Fe/Co/Ni-like fillings (torque largest in Ni, Lee et al. 2021);
+     with a cubic crystal field the closed form holds up to a lambda^2 remainder (checked at lambda = 1e-6).
+  7. real bands: bcc Fe and fcc Ni from the spd Slater-Koster fit of Shi and Papaconstantopoulos, PRB 70, 205101
+     (2004) + xi L.S: spin and orbital moments, <L.S> at the Fermi level and the orbital-to-spin conversion
+     eta_LS = chi(S_x, L_x) / chi(L_x, L_x), positive and larger in Ni (Lee et al. 2021).
 Writes docs/images/tutorial_51_orbital_torque.png and tutorial_51_orbital_torque_d.png."""
 import math
 import os
@@ -28,6 +32,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 from checks import Report, save_figure, style  # noqa: E402
 
 from qinetic.engines import orbital_torque as OT                    # noqa: E402
+from qinetic.engines import slater_koster as SK                     # noqa: E402
 from qinetic.engines import torques as TQ                           # noqa: E402
 
 out = sys.argv[1] if len(sys.argv) > 1 else None
@@ -179,6 +184,19 @@ for l in (1, 2):
     fo6 = OT.first_order_intrinsic(OT.orbital_rashba_lattice(1.0, A, l), g6, 0.5, TL, D, lam6)
     r.close(f"{'pd'[l - 1]} shell, mu = 0.5: odd part of intrinsic d<sigma_x> / first-order closed form",
             odd6 / fo6["dsigma"][0], 1.0, rtol=1e-4, source="interband perturbation theory in lambda L.sigma")
+# with a cubic crystal field the spin-flip and orbital denominators of the grid come down to ~1e-3: the remainder of
+# the closed form is relative (lambda / x_min)^2, so it is checked at lambda = 1e-6 (at 1e-4 it is 5e-4 on 160^2)
+mk6c = lambda lam: (lambda m: OT.orbital_ferromagnet_lattice(1.0, A, D, lam, m, l=2, crystal_field=0.4))
+g6c = TQ.bz_grid(mk6c(0.0)(Z), 100)
+dev6c = []
+for lam6c in (1e-5, 1e-6):
+    odd6c = 0.5 * (OT.orbital_torque(mk6c(lam6c), Z, g6c, 0.5, TL, D)["dsigma_intrinsic"][0]
+                   - OT.orbital_torque(mk6c(-lam6c), Z, g6c, 0.5, TL, D)["dsigma_intrinsic"][0])
+    dev6c.append(odd6c / OT.first_order_intrinsic(OT.orbital_rashba_lattice(1.0, A, 2, 0.4), g6c, 0.5, TL, D,
+                                                  lam6c)["dsigma"][0] - 1)
+r.close("d shell + crystal field (10Dq = 0.4), lambda = 1e-6: odd part / first-order closed form", 1 + dev6c[1], 1.0,
+        rtol=1e-7, source="first order in lambda L.sigma")
+r.close("  remainder(1e-5) / remainder(1e-6)", dev6c[0] / dev6c[1], 100.0, rtol=0.05, source="lambda^2 (third order)")
 fo_c = OT.first_order_intrinsic(TQ.orbital_rashba(A), TQ.polar_grid(2.3, 12000, 16), 2.0, TS, D, 1e-3)
 r.true("  continuum p shell: first-order intrinsic part vanishes", np.max(np.abs(fo_c["dsigma"])) < 1e-14,
        f"|d<sigma>| = {np.max(np.abs(fo_c['dsigma'])):.1e}", source="as the Boltzmann part (lambda^2 start)")
@@ -221,6 +239,37 @@ r.true("Fe, Co, Ni (lambda = 70 meV): damping-like torques of one sign, |tau| Fe
 r.true("  strong SOC (lambda = 10 t): conversion -> +1/4 (j = 5/2, <L.S> > 0) for Co, Ni",
        all(abs(d3[nm][-1]["etaI"] - 0.25) < 0.02 for nm in ("Co", "Ni")),
        f"Fe: j = 5/2 half filled, ratio ill-defined ({d3['Fe'][-1]['etaI']:+.3f})", source="Lande, more than half filled")
+
+# ---------------------------------------------------------------- 7. real d bands: bcc Fe and fcc Ni (Slater-Koster)
+# spd two-center tight binding of Shi and Papaconstantopoulos (2004) (spin-polarized fit to APW bands) + xi L.S
+# (inputs: xi = 60 meV Fe, 100 meV Ni); spin moments are the check of the parametrization (their Table III)
+for el in ("Fe", "Ni"):
+    sm = SK.spin_moments(el, 24, T=0.005)
+    r.close(f"{el}: spin moment without SOC (mu_B)", sm["moment"], SK.SHI2004[el]["moment"][0], rtol=0.05,
+            source=f"Shi & Papaconstantopoulos 2004 TB {SK.SHI2004[el]['moment'][0]} (exp. {SK.SHI2004[el]['moment'][1]})")
+TSK, NSK = 0.02, 24
+sk = {}
+for el in ("Fe", "Ni"):
+    for xi in (0.02, 0.05, 0.1, SK.XI_3D[el]):
+        if (el, xi) in sk:
+            continue
+        mod = SK.ferromagnet(el, xi)
+        gk = TQ.bz_grid(mod, NSK)
+        sk[el, xi] = SK.observables(mod, gk, SK.fermi_level(mod, gk, SK.SHI2004[el]["n_el"], TSK), TSK)
+fe, ni = sk["Fe", SK.XI_3D["Fe"]], sk["Ni", SK.XI_3D["Ni"]]
+print("\nbcc Fe / fcc Ni (Slater-Koster spd, xi = 60 / 100 meV), m = z, orbital field along x:")
+print("       m_spin   m_orb    <L.S>_FS  eta_LS = chi_SxLx / chi_LxLx")
+for el, o in (("Fe", fe), ("Ni", ni)):
+    print(f"  {el}  {o['spin_moment']:6.3f}  {o['orbital_moment']:6.3f}   {o['LS_FS']:+.3f}    {o['eta_LS']:+.4f}")
+r.true("orbital moments parallel to the spin, Fe 0.06-0.09, Ni 0.04-0.06 mu_B",
+       0.06 < fe["orbital_moment"] < 0.09 and 0.04 < ni["orbital_moment"] < 0.06,
+       f"Fe {fe['orbital_moment']:.3f}, Ni {ni['orbital_moment']:.3f}",
+       source="exp. Fe ~0.08 (Chen et al. PRL 75, 152 (1995)), Ni ~0.05 (g' factor)")
+r.true("orbital-to-spin conversion positive in Fe and Ni and larger in Ni, also at equal xi = 100 meV",
+       0 < fe["eta_LS"] < ni["eta_LS"] and 0 < sk["Fe", 0.1]["eta_LS"] < sk["Ni", 0.1]["eta_LS"]
+       and fe["LS_FS"] > 0 and ni["LS_FS"] > 0,
+       f"Ni/Fe = {ni['eta_LS'] / fe['eta_LS']:.1f} ({sk['Ni', 0.1]['eta_LS'] / sk['Fe', 0.1]['eta_LS']:.1f} at equal xi)",
+       source="Lee et al. 2021: C_FM > 0 for Fe, Co, Ni, largest in Ni (qualitative)")
 
 # ---------------------------------------------------------------- figure
 plt, COLOR, INK, MUTED = style()

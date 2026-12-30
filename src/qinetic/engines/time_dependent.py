@@ -35,6 +35,13 @@ the first block of exp(-t [[A, -b~], [0, 0]]) (0, 1)^T, b~ = W^-1/2 b, both by t
 exponential (A. H. Al-Mohy and N. J. Higham, SIAM J. Sci. Comput. 33, 488 (2011)); chi(omega) is one sparse complex
 solve per frequency and the DC limit a preconditioned conjugate-gradient solve (engines.linalg).  The spectrum
 (rates, zero_modes, Gaussian drives) is then computed on demand by the dense eigen-decomposition.
+Operators too large to store (mode 'matrix_free'): C is only applied, C X on the fly (engines.matrix_free:
+OperatorForm, e.g. lifetimes_form of a Lifetimes or the structured Callaway operator of phonon_scattering).  The same
+algorithms run on the operator: the exponential actions by expm_multiply on a LinearOperator with the exact trace
+(matrix_free.expm_action_operator), chi(omega) by Jacobi-preconditioned GMRES on (C - i omega W) and the DC limit by
+Jacobi-preconditioned block conjugate gradients (matrix_free.MatrixFreeSolver), all to relative residual ~1e-13:
+results equal the sparse path to round-off (tests/test_time_dependent_matrix_free.py).  An exact zero mode that
+overlaps the source makes the DC solve stall: inf is returned, as in the other modes.
 
 2. COHERENT LINEAR DYNAMICS OF THE DENSITY MATRIX (CoherentResponse)
 ---------------------------------------------------------------------
@@ -196,21 +203,39 @@ class LinearBoltzmann:
         C : symmetric positive semidefinite operator (P, P) (dense or sparse), W : (P,) the thermal measure.
     Modes with W <= w_floor * max(W) (no thermal weight) are pinned at phi = 0 (active mask).  Vectors given to the
     methods have the full length P.
-    mode: 'eigen' (dense eigen-decomposition, the default for small operators), 'krylov' (sparse; module text) or
-    'auto' (krylov from linalg.SPARSE_MIN active modes on)."""
+    mode: 'eigen' (dense eigen-decomposition, the default for small operators), 'krylov' (sparse; module text),
+    'matrix_free' (C a LinearOperator with diagonal(), e.g. matrix_free.OperatorForm; module text) or 'auto' (krylov
+    from linalg.SPARSE_MIN active modes on; matrix_free when C is a LinearOperator).
+    solver_rtol: relative residual of the matrix-free GMRES / CG solves."""
 
-    def __init__(self, C, W, tol=1e-9, w_floor=1e-14, name="linear Boltzmann", mode="auto"):
+    def __init__(self, C, W, tol=1e-9, w_floor=1e-14, name="linear Boltzmann", mode="auto", solver_rtol=1e-13):
         W = np.asarray(W, float)
         self.P, self.name = len(W), name
         act = W > w_floor * max(float(np.max(W)), 1e-300)
         self.active = np.flatnonzero(act)
-        if mode not in ("auto", "eigen", "krylov"):
-            raise ValueError("mode must be 'auto', 'eigen' or 'krylov'")
+        if mode not in ("auto", "eigen", "krylov", "matrix_free"):
+            raise ValueError("mode must be 'auto', 'eigen', 'krylov' or 'matrix_free'")
+        is_op = isinstance(C, spla.LinearOperator) and not sp.issparse(C)
+        if mode == "auto" and is_op:
+            mode = "matrix_free"
         self.mode = mode if mode != "auto" else ("krylov" if LA.want_sparse(len(self.active)) else "eigen")
         Wa = W[self.active]
         self.W, self.tol = Wa, tol
         self._sq = np.sqrt(Wa)
         self._eig = None
+        self.solver_rtol = float(solver_rtol)
+        if self.mode == "matrix_free":
+            from . import matrix_free as MF
+            if not is_op:
+                Cs = sp.csr_matrix(C) if not sp.issparse(C) else C.tocsr()
+                Cs = LA.symmetrize(Cs)
+                C = MF.OperatorForm(lambda X: Cs @ X, Cs.diagonal())
+            self.C = C.submatrix(self.active) if hasattr(C, "submatrix") else \
+                MF.OperatorForm(lambda X: C.matmat(X), np.asarray(C.diagonal())).submatrix(self.active)
+            self._A = self.C.scaled(1.0 / self._sq, 1.0 / self._sq)
+            return
+        if is_op:
+            C = C.toarray() if hasattr(C, "toarray") else C.matmat(np.eye(self.P))
         if self.mode == "krylov":
             Ca = LA.symmetrize(LA.submatrix(sp.csr_matrix(C), self.active))
             self.C = Ca
@@ -225,7 +250,9 @@ class LinearBoltzmann:
         """Dense eigen-decomposition (the spectrum: rates, V, zero); on demand in mode 'krylov'."""
         if self._eig is None:
             sq = self._sq
-            Ca = self.C.toarray() if sp.issparse(self.C) else self.C
+            Ca = self.C.toarray() if (sp.issparse(self.C) or self.mode == "matrix_free") else self.C
+            if self.mode == "matrix_free":
+                Ca = 0.5 * (Ca + Ca.T)
             lam, U = np.linalg.eigh(Ca / sq[:, None] / sq[None, :])
             scale = max(float(np.max(np.abs(lam))), 1e-300)
             rates = np.where(lam > self.tol * scale, lam, 0.0)
@@ -256,6 +283,10 @@ class LinearBoltzmann:
         st = life.states
         s = st.m if life.T is None else st.m * st.weights(life.T)
         mode = kw.get("mode", "auto")
+        if mode == "matrix_free":                          # (s C + C^T s)/2 applied, never stored
+            from . import matrix_free as MF
+            F, s = MF.lifetimes_form(life)
+            return cls(F, s, **kw)
         if mode == "krylov" or (mode == "auto" and LA.want_sparse(st.P)):
             return cls(LA.scale(life.sparse_operator(), left=s), s, **kw)
         return cls(s[:, None] * np.asarray(life.operator(), float), s, **kw)
@@ -300,11 +331,15 @@ class LinearBoltzmann:
 
     @classmethod
     def from_phonons(cls, states, channels, T, method="full", **kw):
-        """Phonons (phonon_scattering): W = m n0 (n0 + 1), C = collision_matrix(states, channels, T, method)."""
+        """Phonons (phonon_scattering): W = m n0 (n0 + 1), C = collision_matrix(states, channels, T, method).
+        mode 'matrix_free': 'callaway' and 'rta' as the structured CallawayOperator (O(P) memory); 'full' applies its CSR
+        matrix."""
         from .phonon_scattering import collision_matrix
         w = states.m * T * _minus_dn(states.E, T)
         mode = kw.get("mode", "auto")
-        sparse = method != "callaway" and (mode == "krylov" or (mode == "auto" and LA.want_sparse(states.P)))
+        if mode == "matrix_free" and method in ("callaway", "rta"):         # diagonal + rank-2, never dense
+            return cls(collision_matrix(states, channels, T, method, structured=True).linear_operator(), w, **kw)
+        sparse = method != "callaway" and (mode in ("krylov", "matrix_free") or (mode == "auto" and LA.want_sparse(states.P)))
         return cls(collision_matrix(states, channels, T, method, sparse=sparse), w, **kw)
 
     @staticmethod
@@ -337,20 +372,21 @@ class LinearBoltzmann:
         """|C x| <= rtol |C| |x| W-weighted: x (P,) is a collision invariant."""
         xa = self._a(x)
         r = self.C @ xa
-        return float(np.max(np.abs(r))) <= rtol * LA.abs_max(self.C) * float(np.max(np.abs(xa)))
+        cmax = float(np.max(np.abs(self.C.diagonal()))) if self.mode == "matrix_free" else LA.abs_max(self.C)
+        return float(np.max(np.abs(r))) <= rtol * cmax * float(np.max(np.abs(xa)))
 
     def relaxation_rate(self, x):
         """Rayleigh quotient <x, C x> / <x, W x>: the decay rate of the pattern x (exact for an eigenmode; first-order
         degenerate perturbation theory for a slow mode, e.g. the chemical potential of a nearly conserved number)."""
         xa = self._a(x)
-        return float(xa @ self.C @ xa / (xa @ (self.W * xa)))
+        return float(xa @ (self.C @ xa) / (xa @ (self.W * xa)))
 
     def projected_rates(self, X):
         """Rates of the slow subspace spanned by the columns of X (P, n): eigenvalues of <X, C X> y = lambda
         <X, W X> y (first-order degenerate perturbation theory when the patterns X are nearly conserved, e.g. number
         and energy of fast number- and energy-conserving collisions with a weak relaxing channel)."""
         Xa = self._a(np.asarray(X, float).T).T
-        return np.sort(sla.eigh(Xa.T @ self.C @ Xa, Xa.T @ (self.W[:, None] * Xa), eigvals_only=True))
+        return np.sort(sla.eigh(Xa.T @ (self.C @ Xa), Xa.T @ (self.W[:, None] * Xa), eigvals_only=True))
 
     # ---------------------------------------------------------------- time evolution
     def _krylov_drive(self, b, t, drive, t0):
@@ -362,36 +398,73 @@ class LinearBoltzmann:
         if not np.any(after):
             return out
         x = t[after] - t0
+        mf = self.mode == "matrix_free"
+        if mf:
+            from . import matrix_free as MF
         if drive == "delta":
-            out[after] = LA.expm_action(self._A, bt, x)
+            out[after] = MF.expm_action_operator(self._A, bt, x) if mf else LA.expm_action(self._A, bt, x)
         elif drive == "step":
             n = len(bt)
-            aug = sp.bmat([[self._A, sp.csr_matrix(-bt[:, None])], [None, sp.csr_matrix((1, 1))]], format="csr")
             e = np.zeros(n + 1)
             e[-1] = 1.0
-            out[after] = LA.expm_action(aug, e, x)[:, :n]
+            if mf:                                       # [[A, -b~], [0, 0]] and its transpose, applied
+                A = self._A
+
+                def mm(X):
+                    return np.vstack([A @ X[:n] - bt[:, None] * X[n:], np.zeros((1, X.shape[1]))])
+
+                def rmm(X):
+                    return np.vstack([A @ X[:n], -(bt @ X[:n])[None, :]])
+                aug = MF.OperatorForm(mm, np.r_[A.diagonal(), 0.0], rmm)
+                out[after] = MF.expm_action_operator(aug, e, x)[:, :n]
+            else:
+                aug = sp.bmat([[self._A, sp.csr_matrix(-bt[:, None])], [None, sp.csr_matrix((1, 1))]], format="csr")
+                out[after] = LA.expm_action(aug, e, x)[:, :n]
         else:
-            raise ValueError("drive must be 'delta' or 'step' in mode 'krylov' (gaussian: mode 'eigen')")
+            raise ValueError("drive must be 'delta' or 'step' in modes 'krylov' and 'matrix_free' (gaussian: 'eigen')")
         return out
+
+    def _mf_solve(self, M_apply, diag, B, method):
+        """Matrix-free solve of M y = B (Jacobi-preconditioned; 'cg' block CG, 'gmres' complex GMRES)."""
+        from . import matrix_free as MF
+        if method == "cg":
+            sol = MF.MatrixFreeSolver(M_apply, diag, len(diag), "cg", rtol=self.solver_rtol)
+            return sol.solve(B)
+        inv = 1.0 / np.where(np.abs(diag) > 0, diag, 1.0)
+        n = len(diag)
+        A = spla.LinearOperator((n, n), matvec=lambda v: M_apply(v.reshape(n, 1))[:, 0], dtype=complex)
+        Mp = spla.LinearOperator((n, n), matvec=lambda v: inv * v.ravel(), dtype=complex)
+        try:
+            y, info = spla.gmres(A, B, M=Mp, rtol=self.solver_rtol, atol=0.0, restart=200, maxiter=200)
+        except TypeError:
+            y, info = spla.gmres(A, B, M=Mp, tol=self.solver_rtol, atol=0.0, restart=200, maxiter=200)
+        if info != 0:
+            import warnings
+            warnings.warn(f"LinearBoltzmann (matrix_free): GMRES did not reach rtol {self.solver_rtol:g} (info {info})")
+        return y
 
     def propagate(self, phi0, t):
         """Free relaxation phi(t) (len(t), P) from phi(0) = phi0."""
-        if self.mode == "krylov":
-            y = LA.expm_action(self._A, self._sq * self._a(phi0), t)
+        if self.mode in ("krylov", "matrix_free"):
+            if self.mode == "krylov":
+                y = LA.expm_action(self._A, self._sq * self._a(phi0), t)
+            else:
+                from . import matrix_free as MF
+                y = MF.expm_action_operator(self._A, self._sq * self._a(phi0), t)
             return self._full(y / self._sq[None, :])
         c = self.V.T @ (self.W * self._a(phi0))
         return self._full(np.exp(-np.outer(np.asarray(t, float), self.rates)) * c[None, :] @ self.V.T)
 
     def response(self, b, t, drive="delta", t0=0.0, width=None):
         """phi(t) (len(t), P) driven by b F(t) from equilibrium, F of drive_kernel ('delta', 'step', 'gaussian')."""
-        if self.mode == "krylov" and drive in ("delta", "step"):
+        if self.mode in ("krylov", "matrix_free") and drive in ("delta", "step"):
             return self._full(self._krylov_drive(b, t, drive, t0) / self._sq[None, :])
         K = drive_kernel(self.rates, t, drive, t0, width)
         return self._full((K * (self.V.T @ self._a(b))[None, :]) @ self.V.T)
 
     def signal(self, o, b, t, drive="delta", t0=0.0, width=None):
         """Observable o.phi(t) of the driven response (impulse response for 'delta')."""
-        if self.mode == "krylov" and drive in ("delta", "step"):
+        if self.mode in ("krylov", "matrix_free") and drive in ("delta", "step"):
             return self._krylov_drive(b, t, drive, t0) @ (self._a(o) / self._sq)
         K = drive_kernel(self.rates, t, drive, t0, width)
         return K @ ((self.V.T @ self._a(o)) * (self.V.T @ self._a(b)))
@@ -400,7 +473,7 @@ class LinearBoltzmann:
         """Direct time integration of W dphi/dt = -C phi + b F(t) (no eigenmodes; an independent check):
         F callable F(t).  Returns phi (len(t), P)."""
         ba = self._a(b) / self.W
-        Cw = LA.scale(self.C, left=1.0 / self.W)
+        Cw = LA.scale(self.C, left=1.0 / self.W) if self.mode != "matrix_free" else self.C.scaled(1.0 / self.W)
         y0 = np.zeros(len(self.active)) if phi0 is None else self._a(phi0)
         sol = solve_ivp(lambda tt, y: -Cw @ y + ba * F(tt), (t[0], t[-1]), y0, t_eval=t, method=method,
                         rtol=rtol, atol=atol)
@@ -419,6 +492,20 @@ class LinearBoltzmann:
                 M = sp.csc_matrix(self.C.astype(complex) - 1j * w * sp.diags(self.W))
                 out[i] = oa @ spla.splu(M).solve(ba.astype(complex))
             return out
+        if self.mode == "matrix_free":
+            oa, ba = self._a(o), self._a(b)
+            dC = self.C.diagonal()
+            out = np.empty(len(om), complex)
+            for i, w in enumerate(om):
+                if w == 0.0:
+                    out[i] = self.dc(o, b)
+                    continue
+
+                def M_apply(X, w=w):                    # (C - i w W) X, C applied to the real and imaginary parts
+                    X = np.asarray(X)
+                    return (self.C @ X.real) + 1j * (self.C @ X.imag) - 1j * w * self.W[:, None] * X
+                out[i] = oa @ self._mf_solve(M_apply, dC - 1j * w * self.W, ba.astype(complex), "gmres")
+            return out
         po, pb = self.V.T @ self._a(o), self.V.T @ self._a(b)
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.sum((po * pb)[None, :] / (self.rates[None, :] - 1j * om[:, None]), axis=1)
@@ -429,6 +516,15 @@ class LinearBoltzmann:
             with np.errstate(invalid="ignore"):
                 y = LA.solve_psd(self.C, self._a(b))
             return np.inf if not np.all(np.isfinite(y)) else float(self._a(o) @ y)
+        if self.mode == "matrix_free":
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                try:
+                    y = self._mf_solve(lambda X: self.C @ X, self.C.diagonal(), self._a(b), "cg")
+                except (RuntimeWarning, UserWarning):
+                    return np.inf                          # stalled: the source overlaps an exact zero mode
+            return float(self._a(o) @ y)
         po, pb = self.V.T @ self._a(o), self.V.T @ self._a(b)
         prod = po * pb
         nz = ~self.zero
@@ -441,7 +537,7 @@ class LinearBoltzmann:
         """phi^T C phi >= 0 for every row of phi (times 1/T for the phi of interspecies; the psi of Lifetimes is
         already scaled)."""
         pa = np.atleast_2d(self._a(phi))
-        if sp.issparse(self.C):
+        if sp.issparse(self.C) or self.mode == "matrix_free":
             return np.sum((self.C @ pa.T).T * pa, axis=1)
         return np.einsum("ti,ij,tj->t", pa, self.C, pa)
 

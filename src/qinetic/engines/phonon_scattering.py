@@ -744,7 +744,50 @@ def heat_capacity(states, T):
 
 
 # ====================================================================== the phonon block of a coupled (drag) problem
-def collision_matrix(states, channels, T, method="full", normal=("normal",), sparse=False):
+class CallawayOperator:
+    """Sigma = diag(d) - Y M^-1 Y^T with M = q^T Y (collision_matrix(..., 'callaway', structured=True)): the diagonal d =
+    m w Gamma_C and the rank-k (k = 2: crystal momentum) momentum-restoring term, stored as factors (Y, M^-1 Y^T).
+    Products X -> Sigma X cost O(P k); diagonal(), toarray() (the dense matrix, as collision_matrix builds it),
+    linear_operator() (a matrix_free.OperatorForm for LinearBoltzmann(..., mode='matrix_free')), shape, @."""
+
+    def __init__(self, d, Y=None, q=None):
+        self.d = np.asarray(d, float)
+        self.shape = (len(self.d), len(self.d))
+        if Y is None:
+            self.Y = self.Z = None
+        else:
+            self.Y = np.asarray(Y, float)
+            self.Z = np.linalg.solve(np.asarray(q, float).T @ self.Y, self.Y.T)          # M^-1 Y^T  (k, P)
+
+    def matmat(self, X):
+        X = np.asarray(X)
+        one = X.ndim == 1
+        X2 = X.reshape(self.shape[0], -1)
+        out = self.d[:, None] * X2
+        if self.Y is not None:
+            out = out - self.Y @ (self.Z @ X2)
+        return out[:, 0] if one else out
+
+    def __matmul__(self, X):
+        return self.matmat(X)
+
+    def diagonal(self):
+        if self.Y is None:
+            return self.d.copy()
+        return self.d - np.einsum("lk,kl->l", self.Y, self.Z)
+
+    def toarray(self):
+        out = np.diag(self.d)
+        if self.Y is not None:
+            out -= self.Y @ self.Z
+        return out
+
+    def linear_operator(self):
+        from .matrix_free import OperatorForm
+        return OperatorForm(self.matmat, self.diagonal())
+
+
+def collision_matrix(states, channels, T, method="full", normal=("normal",), sparse=False, structured=False):
     """The phonon collision operator in the symmetric form of a coupled linearized Boltzmann problem,
         Sigma = diag(m n0 (n0 + 1)) C,     phi.Sigma.phi = sum_l m_l n0_l (n0_l + 1) phi_l (C phi)_l,
     (n = n0 + n0 (n0 + 1) phi; the measure of engines.electron_phonon.LatticeDrag2D and engines.interspecies), with
@@ -759,7 +802,10 @@ def collision_matrix(states, channels, T, method="full", normal=("normal",), spa
       'rta'       diag(m w sum of the rates).
     states: phonon States (stats 'bose'; their crystal momentum states.q, else states.k).
     sparse: False (dense, the default), True (CSR) or None (CSR from linalg.SPARSE_MIN states); 'callaway' is dense
-    in any case (its momentum-restoring term has rank 2 but fills the matrix)."""
+    in any case (its momentum-restoring term has rank 2 but fills the matrix).
+    structured=True ('callaway', 'rta'): the operator diag(m w Gamma_C) - Y M^-1 Y^T, Y = m w Gamma_N q, as a
+    CallawayOperator (diagonal + rank-2 factors, O(P) memory, products in O(P k)): equal to the dense matrix to round-off
+    (tests), for time_dependent.LinearBoltzmann(..., mode='matrix_free') and large grids."""
     chs = _at(channels, T)
     st = states
     w = T * minus_df0("bose", st.E, T)                          # n0 (n0 + 1)
@@ -775,11 +821,16 @@ def collision_matrix(states, channels, T, method="full", normal=("normal",), spa
         return float(np.mean(st.m)) * S[:, None] * Om * S[None, :]
     rates = _rates(st, chs)
     if method == "rta":
+        if structured:
+            return CallawayOperator(mw * sum(rates.values(), np.zeros(st.P)), None, None)
         return LA.diag_matrix(mw * sum(rates.values(), np.zeros(st.P)), use)
     if method != "callaway":
         raise ValueError("method must be 'full', 'callaway' or 'rta'")
     GN = sum((r for n, r in rates.items() if n in normal), np.zeros(st.P))
     GC = sum(rates.values(), np.zeros(st.P))
+    if structured:
+        return CallawayOperator(mw * GC, (mw * GN)[:, None] * getattr(st, "q", st.k) if np.any(GN > 0) else None,
+                                getattr(st, "q", st.k))
     out = np.diag(mw * GC)
     if np.any(GN > 0):
         q = getattr(st, "q", st.k)

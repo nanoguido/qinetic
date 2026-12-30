@@ -12,11 +12,13 @@
        c. Koopmans' classification: Ni and Co (295 K) are type I (minimum within ~ the electron-phonon time), Gd
           (120 K, S = 7/2) is type II (a fast first step and a slow second step over tens of ps).
        d. Ni at a higher start temperature (T. Roth et al., PRX 2, 021006 (2012): at 3.5 mJ/cm^2 the quench grows
-          and the dynamics slows from 300 K to 480 K, where two steps of ~0.2 ps and ~4 ps appear): the larger,
-          slower quench is reproduced; the slow second step is not (Roth et al. needed a refined M3TM; printed).
-       e. Beaurepaire's 3TM of Ni (E. Beaurepaire et al., PRL 76, 4250 (1996): 22 nm film, 60 fs pulses, minimum of
-          the magnetization after ~2 ps) with its couplings G_el, G_es, G_sl: slower than the M3TM, but with the
-          accessible heat capacities the minimum comes at 0.2-0.5 ps, not 2 ps (printed, not checked).
+          and the dynamics slows from 300 K to 480 K, where two steps of ~0.2 ps and ~4 ps appear): with Koopmans'
+          inputs the larger, slower quench is reproduced but not the second step; the refined M3TM (C_e(T_e) and
+          g_ep(T_e) of Lin, Zhigilei and Celli, PRB 77, 075133 (2008), Roth's a_sf = 0.08) gives the second step at
+          480 K and one step at 300 K.
+       e. Beaurepaire's 3TM of Ni with the paper's parameters (E. Beaurepaire et al., PRL 76, 4250 (1996): 22 nm
+          film, T_e max 675 K, minimum of the magnetization after ~2 ps): the 2 ps lies between a constant small
+          C_s and the Weiss C_s(T_s) of the Ni atoms; the constant C_s implied by 2 ps is printed (not a measurement).
        f. Electron-phonon coupling: Allen's G = 3 hbar gamma lambda<omega^2> / (pi k_B) (P. B. Allen, PRL 59, 1460
           (1987)) in SI = time_dependent.allen_coupling (the formula the Holstein collision operator of check.py
           reproduces), and the lambda<omega^2> (and Debye-model lambda) implied by each tabulated g_ep.
@@ -113,17 +115,12 @@ r.true("Gd: two time scales, tau2 / tau1 > 10 and tau2 > 10 ps (slow second step
 ni = DM.material("Ni")
 E_roth = DM.equilibrium_energy(ni, 300.0, 400.0)
 roth = {}
+t_r = np.r_[np.linspace(-0.3, 3.0, 1321), np.linspace(3.02, 30.0, 900)]
 for T0 in (300.0, 480.0):
-    t = np.r_[np.linspace(-0.3, 3.0, 1321), np.linspace(3.02, 30.0, 900)]
-    tr = DM.m3tm(ni, t, E_roth, 0.05, T0=T0)
+    tr = DM.m3tm(ni, t_r, E_roth, 0.05, T0=T0)
     feat = DM.demag_features(tr["t"], tr["m"])
     roth[T0] = dict(tr=tr, feat=feat)
-    print(f"Ni T0 = {T0:.0f} K: m_min/m0 = {feat['m_min']:.3f} at {feat['t_min']:.2f} ps")
-q480 = roth[480.0]["tr"]["m"] / roth[480.0]["tr"]["m0"]
-i10 = int(np.searchsorted(roth[480.0]["tr"]["t"], 10.0))
-print(f"Ni 480 K: m/m0 at 10 ps = {q480[i10]:.3f} > m_min/m0 = {roth[480.0]['feat']['m_min']:.3f}: recovery, no slow "
-      "second step with these inputs (Roth et al. observe ~0.2 ps + ~4 ps with their refined M3TM: spin specific heat, "
-      "C_e of Meschter et al.)")
+    print(f"Ni T0 = {T0:.0f} K (Koopmans inputs): m_min/m0 = {feat['m_min']:.3f} at {feat['t_min']:.2f} ps")
 r.true("Ni: larger quench at 480 K than at 300 K (same absorbed energy)",
        roth[480.0]["feat"]["m_min"] < roth[300.0]["feat"]["m_min"],
        f"{roth[300.0]['feat']['m_min']:.2f} -> {roth[480.0]['feat']['m_min']:.2f}",
@@ -132,32 +129,76 @@ r.true("Ni: slower demagnetization at 480 K (later minimum)",
        roth[480.0]["feat"]["t_min"] > roth[300.0]["feat"]["t_min"],
        f"{roth[300.0]['feat']['t_min']:.2f} -> {roth[480.0]['feat']['t_min']:.2f} ps",
        source="Roth et al., PRX 2, 021006 (2012)")
+# refined M3TM in the spirit of Roth et al.: temperature-dependent C_e(T_e) (Roth: measured, Meschter et al.; here the
+# DFT tables of Lin, Zhigilei and Celli, PRB 77, 075133 (2008)), g_ep(T_e) of the same tables, and Roth's fitted
+# a_sf = 0.08 (inputs; R rescaled as R a_sf g_ep(T_e) / (a_sf g_ep)_Koopmans).  Same absorbed energy (100 K heating
+# with these C_e, C_p).
+from scipy.integrate import quad  # noqa: E402
+Ce_lin, G_lin = DM.lin2008_table("Ni", "Ce"), DM.lin2008_table("Ni", "G")
+E_ref = quad(Ce_lin, 300.0, 400.0)[0] + ni.C_p * 100.0
+VAR = {"Koopmans": dict(), "C_e, G (Lin)": dict(Ce=Ce_lin, g_ep=G_lin),
+       "C_e, G (Lin) + a_sf 0.08": dict(Ce=Ce_lin, g_ep=G_lin, a_sf=0.08),
+       "  + spin energy": dict(Ce=Ce_lin, g_ep=G_lin, a_sf=0.08, spin_heat=True)}
+ref = {}
+print("Ni, M3TM variants (same absorbed energy): m/m0 at 0.2, 0.5, 1 and 4 ps; minimum")
+for name, kw in VAR.items():
+    for T0 in (300.0, 480.0):
+        tr = DM.m3tm(ni, t_r, E_roth if name == "Koopmans" else E_ref, 0.05, T0=T0, **kw)
+        q = tr["m"] / tr["m"][0]
+        ft = DM.demag_features(tr["t"], tr["m"])
+        ref[name, T0] = dict(tr=tr, q=q, feat=ft, at=lambda x, q=q, tt=tr["t"]: float(np.interp(x, tt, q)))
+        a_ = ref[name, T0]["at"]
+        print(f"  {name:26s} {T0:4.0f} K: {a_(0.2):.3f} {a_(0.5):.3f} {a_(1.0):.3f} {a_(4.0):.3f}   "
+              f"min {ft['m_min']:.3f} at {ft['t_min']:.2f} ps")
+rf = ref["C_e, G (Lin) + a_sf 0.08", 480.0]
+slow = (rf["at"](0.5) - rf["feat"]["m_min"]) / (1 - rf["feat"]["m_min"])
+r.true("refined M3TM, Ni at 480 K: fast first step, then a slow second step to a minimum after a few ps",
+       rf["feat"]["t_min"] > 2.0 and slow > 0.25 and ref["Koopmans", 480.0]["feat"]["t_min"] < 0.5,
+       f"minimum at {rf['feat']['t_min']:.1f} ps, {slow:.0%} of the quench after 0.5 ps (Koopmans inputs: "
+       f"{ref['Koopmans', 480.0]['feat']['t_min']:.2f} ps)", source="Roth et al. 2012: ~0.2 ps + ~4 ps at 480 K")
+r.true("  same inputs at 300 K: one step, minimum within ~1 ps, then recovery",
+       ref["C_e, G (Lin) + a_sf 0.08", 300.0]["feat"]["t_min"] < 1.5
+       and ref["C_e, G (Lin) + a_sf 0.08", 300.0]["at"](10.0) > ref["C_e, G (Lin) + a_sf 0.08", 300.0]["feat"]["m_min"],
+       f"minimum at {ref['C_e, G (Lin) + a_sf 0.08', 300.0]['feat']['t_min']:.2f} ps",
+       source="Roth et al. 2012: type I at 300 K")
+print("  (with the spin energy paid by the electrons the quench is smaller and the second step weaker: printed only)")
 stamp("Roth")
 
 # ====================================================================== e. Beaurepaire's 3TM
+# the paper's parameters (inputs): C_e = gamma_e T_e (6e3 J m^-3 K^-2), C_l 2.2e6 J m^-3 K^-1, G_el 8e17, G_es 6e17,
+# G_sl 3e16 W m^-3 K^-1; the absorbed energy is set by the measured T_e maximum (675 K), as in the paper.  Their C_s(T_s)
+# (measured specific heat minus the linear parts) is not tabulated: Weiss C_s(T_s) of the Ni atoms (an assumption) or
+# a constant (the one implied by the 2 ps is printed)
 B = DM.BEAUREPAIRE_NI
-tb = np.r_[np.linspace(-0.3, 5.0, 1061), np.linspace(5.02, 20.0, 750)]
-T0b = 300.0
-m0b = float(DM.weiss_m(T0b, ni.T_C)[0])
-bea = {}
-for dT in (50.0, 100.0, 150.0):
-    Eb = DM.equilibrium_energy(ni, T0b, T0b + dT) + B["C_s"] * dT
-    s3 = DM.three_temperature_si(tb, ni.gamma_e, B["C_s"], ni.C_p, B["G_el"], B["G_es"], B["G_sl"], Eb, B["fwhm_ps"],
-                                 T0=T0b)
-    m3 = DM.weiss_m(s3["Ts"], ni.T_C) / m0b
-    mk = DM.m3tm(ni, tb, Eb, B["fwhm_ps"], T0=T0b)
-    bea[dT] = dict(s3=s3, m3=m3, mk=mk, f3=DM.demag_features(tb, m3), fk=DM.demag_features(mk["t"], mk["m"]))
-    print(f"Beaurepaire 3TM, dT = {dT:.0f} K: m_min = {bea[dT]['f3']['m_min']:.3f} at {bea[dT]['f3']['t_min']:.2f} ps"
-          f";  M3TM (Koopmans): m_min = {bea[dT]['fk']['m_min']:.3f} at {bea[dT]['fk']['t_min']:.2f} ps")
-tmins = [bea[d]["f3"]["t_min"] for d in bea]
-print(f"Beaurepaire experiment: minimum after ~{B['t_min_ps']:g} ps.  3TM with these inputs: {min(tmins):.2f}-"
-      f"{max(tmins):.2f} ps; the spin bath equilibrates in C_s/G_es = {B['C_s'] / B['G_es'] / DM.PS:.2f} ps, "
-      "so no electron "
-      "heat capacity brings the minimum to 2 ps (gamma_e up to 1e4 J m^-3 K^-2 gives < 1 ps): Beaurepaire's own C_s, "
-      "C_e, C_l (not accessible here) are needed for that comparison.")
-r.true("M3TM with Koopmans' Ni parameters demagnetizes faster than the 3TM (t_min, every excitation)",
-       all(bea[d]["fk"]["t_min"] < bea[d]["f3"]["t_min"] for d in bea),
-       ", ".join(f"{bea[d]['fk']['t_min']:.2f}" for d in bea) + " ps", source=KOOP)
+tb = np.r_[np.linspace(-0.5, 5.0, 1101), np.linspace(5.02, 20.0, 750)]
+bea = {"weiss": DM.beaurepaire_3tm(tb, "weiss"), "constant": DM.beaurepaire_3tm(tb, "constant")}
+from scipy.optimize import brentq  # noqa: E402
+
+
+def _t_peak(Cs):
+    P = dict(B)
+    P["C_s"] = Cs
+    return DM.beaurepaire_3tm(tb, "constant", params=P)["features"]["t_Ts_max"]
+
+
+Cs_2ps = brentq(lambda c: _t_peak(c) - B["t_min_ps"], 2e5, 1e6, xtol=1e3)
+P2 = dict(B)
+P2["C_s"] = Cs_2ps
+bea["implied"] = DM.beaurepaire_3tm(tb, "constant", params=P2)
+print("Beaurepaire 3TM (paper parameters, T_e max = 675 K): T_s max, time of the T_s max (= magnetization minimum)")
+for k, lab in (("weiss", "C_s Weiss (Ni atoms)"), ("constant", f"C_s = {B['C_s']:.0e} (constant)"),
+               ("implied", f"C_s = {Cs_2ps:.2e} (implied by 2 ps)")):
+    fb = bea[k]["features"]
+    print(f"  {lab:32s} T_s max {fb['Ts_max']:5.0f} K at {fb['t_Ts_max']:.2f} ps, m_min {fb['m_min']:.3f}, "
+          f"T_e(20 ps) {fb['Te_end']:.0f} K")
+print(f"  experiment: T_s max ~{B['Ts_max']:.0f} K at ~{B['t_min_ps']:g} ps, plateau ~{B['Te_plateau']:.0f} K")
+fw, fc = bea["weiss"]["features"], bea["constant"]["features"]
+r.true("Beaurepaire's 3TM: the measured ~2 ps lies between a constant small C_s and the Weiss C_s(T_s)",
+       fc["t_Ts_max"] < B["t_min_ps"] < fw["t_Ts_max"],
+       f"{fc['t_Ts_max']:.2f} ps < 2 ps < {fw['t_Ts_max']:.2f} ps; constant C_s for 2 ps: {Cs_2ps:.1e} J m^-3 K^-1",
+       source="Beaurepaire et al., PRL 76, 4250 (1996)")
+r.close("  late electron temperature (20 ps, Weiss C_s) / measured plateau", fw["Te_end"] / B["Te_plateau"], 1.0,
+        rtol=0.1, source="Beaurepaire et al. 1996: ~550 K")
 stamp("Beaurepaire")
 
 # ====================================================================== f. electron-phonon coupling
@@ -212,26 +253,28 @@ a.legend(fontsize=7, loc="lower left")
 a = ax[1, 0]
 for T0, ls in ((300.0, "-"), (480.0, "--")):
     d = roth[T0]["tr"]
-    a.plot(d["t"], d["m"] / d["m0"], ls, color=COLOR["spin"], label=f"Ni, $T_0$ = {T0:.0f} K")
-a.set_xlim(-0.2, 15.0)
+    a.plot(d["t"], d["m"] / d["m0"], ls, color=MUTED, lw=1.0, label=f"Koopmans inputs, $T_0$ = {T0:.0f} K")
+    d = ref["C_e, G (Lin) + a_sf 0.08", T0]
+    a.plot(d["tr"]["t"], d["q"], ls, color=COLOR["spin"], label=rf"refined ($C_e$, $G$ of Lin; $a_{{sf}}$ = 0.08), {T0:.0f} K")
+a.set_xlim(-0.2, 10.0)
 a.set_xlabel("t (ps)")
 a.set_ylabel(r"$m/m_0$")
 a.set_title("(c) Ni at 300 K and 480 K, same absorbed energy (cf. Roth et al. 2012)", fontsize=9)
-a.legend(fontsize=7)
+a.legend(fontsize=6.5)
 a = ax[1, 1]
-d = bea[100.0]
-a.plot(tb, d["m3"], color=COLOR["spin"], label="3TM (Beaurepaire couplings)")
-a.plot(d["mk"]["t"], d["mk"]["m"] / d["mk"]["m0"], "--", color=COLOR["spin"], label="M3TM (Koopmans)")
+for k, ls, lab in (("weiss", "-", "Weiss $C_s(T_s)$"), ("implied", "--", rf"$C_s$ = {Cs_2ps:.1e} (2 ps)"),
+                   ("constant", ":", rf"$C_s$ = {B['C_s']:.0e}")):
+    a.plot(tb, bea[k]["m"], ls, color=COLOR["spin"], label=f"3TM, {lab}")
 a.axvline(B["t_min_ps"], color=MUTED, lw=0.8, label="experiment: minimum ~2 ps")
 a2 = a.twinx()
-a2.plot(tb, d["s3"]["Te"], color=COLOR["heat"], lw=0.8, label=r"$T_e$")
-a2.plot(tb, d["s3"]["Ts"], ":", color=COLOR["heat"], lw=0.8, label=r"$T_s$")
-a2.set_ylabel("T (K)", color=COLOR["heat"])
+a2.plot(tb, bea["weiss"]["Te"], color=COLOR["heat"], lw=0.8)
+a2.plot(tb, bea["weiss"]["Ts"], ":", color=COLOR["heat"], lw=0.8)
+a2.set_ylabel(r"$T_e$, $T_s$ (K, Weiss $C_s$)", color=COLOR["heat"])
 a.set_xlim(-0.2, 8.0)
 a.set_xlabel("t (ps)")
 a.set_ylabel(r"$m/m_0$")
-a.set_title("(d) Ni: Beaurepaire's 3TM vs the M3TM", fontsize=9)
-a.legend(fontsize=7, loc="lower right")
+a.set_title("(d) Ni: Beaurepaire's 3TM (paper parameters)", fontsize=9)
+a.legend(fontsize=6.5, loc="lower right")
 f.tight_layout()
 save_figure(f, "tutorial_52_3tm_materials", out)
 stamp("figure")

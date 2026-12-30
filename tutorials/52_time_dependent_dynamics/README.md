@@ -99,9 +99,13 @@ both equal the existing collision operators to 1e-15; the H theorem holds at eve
 ![nonlinear dynamics](../../docs/images/tutorial_52_nonlinear_dynamics.png)
 
 **Real ferromagnets** (`check_3tm_materials.py`). Koopmans' M3TM with literature parameters: Ni and Co demagnetize
-in ~0.1 ps and recover (type I); Gd falls in two steps, ~2 ps then ~20 ps (type II). Beaurepaire's 3TM is shown for Ni.
-Not reproduced with these inputs: the 2 ps minimum of Beaurepaire's experiment and the slow second step of Ni at 480 K
-(Roth et al., PRX 2, 021006 (2012)).
+in ~0.1 ps and recover (type I); Gd falls in two steps, ~2 ps then ~20 ps (type II).
+* Ni at 480 K (Roth et al., PRX 2, 021006 (2012)): with temperature-dependent C_e and g_ep (Lin, Zhigilei and Celli,
+  PRB 77, 075133 (2008)) and Roth's a_sf = 0.08, a fast step is followed by a slow one to a minimum near 4 ps;
+  at 300 K the same inputs give one step. Koopmans' constant inputs give one step at both temperatures.
+* Beaurepaire's 3TM with the paper's parameters (T_e max 675 K): the measured ~2 ps minimum lies between a constant
+  C_s = 2e5 J m⁻³K⁻¹ (1.0 ps) and the Weiss spin heat capacity of the Ni atoms (3.8 ps). The paper takes C_s(T_s)
+  from the measured specific heat without tabulating it; 2 ps needs a constant C_s ≈ 5e5 J m⁻³K⁻¹.
 
 ![real ferromagnets](../../docs/images/tutorial_52_3tm_materials.png)
 

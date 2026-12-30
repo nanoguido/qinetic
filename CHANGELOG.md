@@ -68,6 +68,18 @@
   Ni, Co, Fe, Gd; Koopmans type I/II classification. Tutorial 52 `check_3tm_materials.py`.
 * Faster `torus_profile` (8× with 12 workers), transmission (stacked decimation, 28×), mean field, viscosity Galerkin
   build, parallel self-trapping bisection; results unchanged.
+* Matrix-free real-time kinetics: `LinearBoltzmann(mode='matrix_free')` (`matrix_free.OperatorForm`, `lifetimes_form`,
+  `expm_action_operator`; propagate/response/signal/ac/dc without storing C; equal to Krylov to 1e-15; AFM lifetimes
+  N = 120 (28800 states) in 0.36 GB where the CSR path fails at N = 72). `phonon_scattering.CallawayOperator`
+  (`collision_matrix(..., structured=True)`): Callaway normal processes as diagonal + rank 2, equal to the dense matrix.
+* `engines.slater_koster`: spd Slater-Koster bcc Fe / fcc Ni (Shi & Papaconstantopoulos, PRB 70, 205101 (2004)) + ξL·S;
+  spin/orbital moments, ⟨L·S⟩ at the Fermi surface and the orbital-to-spin conversion (positive, larger in Ni, as in
+  Lee et al. 2021). Tutorial 51 §7.
+* `demagnetization`: Beaurepaire et al. parameters and `beaurepaire_3tm` (Weiss or constant C_s); refined M3TM options
+  (C_e(T), g_ep(T), C_p(T), a_sf, spin heat), Lin-Zhigilei-Celli tables (`lin2008_table`), Weiss spin and Debye heat
+  capacities. Ni at 480 K shows a slow second step (Roth et al. 2012).
+* `magnon_torque.inhomogeneous_thickness_series`, `rise_width`: thickness and T_N spread smooth the NiO onset.
+* `bec.lattice_gp`: bitwise-identical faster right-hand side; `lattice_gp_runs` (parallel, bitwise equal to serial).
 * `engines.orbital_torque`: orbital torque of p×spin ferromagnets through λL·S. First-order closed form (spin
   polarization of the orbital Edelstein accumulation), j = 1/2 doublet = spin Rashba FM (α' = 2α/3, Δ' = −Δ/3),
   Landé conversion limits with the sign of ⟨L·S⟩, bilayer σ_SH + C_FM σ_OH (Lee et al. 2021) with the sign-change

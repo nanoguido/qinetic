@@ -14,7 +14,8 @@ Checks:
   5. field-like torque from Im g: in-plane threshold closed form alpha(B_K + B_d/2)/(1 - alpha beta) (or the saddle at |beta| B_J ~ B_K);
      beta = 0 reproduces section 4; perpendicular static threshold vs beta;
   6. NiO thickness (Wang et al. 2019): tunneling electron torque + magnon torque through a film whose Neel order
-     follows finite-size scaling: minimum near the ordering thickness, rise, magnon decay.
+     follows finite-size scaling: minimum near the ordering thickness, rise, magnon decay; an inhomogeneous film
+     (roughness, spread of T_N) averaged over its columns smooths the rise (inhomogeneous_thickness_series).
 Materials numbers are inputs (typical values, not fits).  Writes docs/images/tutorial_51_magnon_torque.png and
 tutorial_51_magnon_torque_thickness.png."""
 import math
@@ -141,6 +142,23 @@ r.true("torque vs NiO thickness: minimum, then a rise once the film orders, then
 print(f"\nNiO thickness series (inputs above): minimum at {dw[imin] / nm:.1f} nm (d_c = {dc / nm:.1f} nm), maximum at "
       f"{dw[imax] / nm:.1f} nm, theta(25 nm)/theta(max) = {np.interp(25 * nm, dw, ser['total']) / ser['total'][imax]:.2f}, "
       f"theta(25 nm)/theta(1 nm) = {np.interp(25 * nm, dw, ser['total']) / ser['total'][0]:.2f}")
+# inhomogeneous film (inputs: roughness sigma_d = 3 nm, grain-to-grain spread of T_N sigma_TN = 10 %): the area average
+# of the local torque smooths the ordering onset (the two widths are inputs, not fits)
+SD, STN = 3 * nm, 0.10
+inh = {sd: MT.inhomogeneous_thickness_series(dw, src, TW, 1e6, 100 * nm, TNb, xi0, g1, g2, ell, sigma_d=sd,
+                                             sigma_TN=(STN if sd > 0 else 0.0), j_c=jc) for sd in (0.0, 1.5 * nm, SD)}
+r.close("inhomogeneous film with sigma_d = sigma_TN = 0 = homogeneous series (max rel. dev.)",
+        float(np.max(np.abs(inh[0.0]["total"] / ser["total"] - 1))), 0.0, atol=1e-13, source="same closed form")
+rw0, rw = MT.rise_width(dw / nm, ser["total"]), MT.rise_width(dw / nm, inh[SD]["total"])
+r.true(f"roughness {SD / nm:.0f} nm + 10 % T_N spread: the rise (10-90 %) widens and the maximum moves to thicker NiO",
+       rw["width"] > 3 * rw0["width"] and rw["d_max"] > rw0["d_max"] + 2,
+       f"{rw0['d_lo']:.1f}-{rw0['d_hi']:.1f} nm -> {rw['d_lo']:.1f}-{rw['d_hi']:.1f} nm, max {rw0['d_max']:.1f} -> {rw['d_max']:.1f} nm",
+       source="Wang et al. 2019: gradual rise from ~10 to 25 nm")
+print("\nNiO thickness, homogeneous vs inhomogeneous film (rise = 10-90 % of the increase after the minimum):")
+print("  sigma_d (nm)  sigma_TN   minimum (nm)  rise (nm)        maximum (nm)")
+for sd, s_ in inh.items():
+    q = MT.rise_width(dw / nm, s_["total"])
+    print(f"  {sd / nm:10.1f}  {s_['sigma_TN']:7.2f}   {q['d_min']:10.1f}   {q['d_lo']:5.1f}-{q['d_hi']:5.1f}      {q['d_max']:6.1f}")
 
 # ---------------------------------------------------------------- magnon torque efficiency and J_c vs NiO thickness
 ds = np.linspace(0, 40, 81) * nm
@@ -210,6 +228,8 @@ a = ax[0]
 a.plot(dw / nm, ser["total"], color=COLOR["spin"], label="total")
 a.plot(dw / nm, ser["electron"], "--", color=MUTED, label="electron (tunneling)")
 a.plot(dw / nm, ser["magnon"], ":", color=COLOR["spin"], label="magnon")
+a.plot(dw / nm, inh[SD]["total"], color=INK, lw=1.6,
+       label=rf"total, rough film ($\sigma_d$ = {SD / nm:.0f} nm, $\sigma_{{T_N}}$ = {STN * 100:.0f} %)")
 a.axvline(25, color=MUTED, lw=0.8, ls="--")
 a2 = a.twinx(); a2.plot(dw / nm, ser["T_N"], color=INK, lw=0.8, alpha=0.6); a2.axhline(TW, color=INK, lw=0.5, ls=":")
 a2.set_ylabel(r"$T_N(d)$ (K)")
