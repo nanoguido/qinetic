@@ -1,0 +1,27 @@
+{
+ "check.py": {
+  "input.toml LSWT bands vs 4JS sqrt(1 - g^2)": 1.7763568394002505e-15,
+  "square AFM, T = 0: Z_c": 1.1579409980124529,
+  "square AFM: E / N J (Hartree-Fock)": -0.6704136774390378,
+  "square AFM: moment reduction S - <S^z> (Richardson N = 64, 128)": 0.19658725446088288,
+  "square AFM: Z_c(T) - Z_c(0), T = 0.05 J": -2.9019722914469526e-05,
+  "cubic FM: 1 - D(T)/D(0), T = 0.05 JS": 2.6895097809953583e-06,
+  "cubic FM: 1 - D(T)/D(0), T = 0.1 JS": 2.4694574739747566e-05,
+  "FM four-magnon rate, lattice vs continuum, eps_k/T = 0.45": 1.0830492315603573,
+  "FM four-magnon rate, lattice vs continuum, eps_k/T = 1.20": 4.649938829251459,
+  "FM four-magnon rate, lattice vs continuum, eps_k/T = 4.20": 17.29622984464069,
+  "FM four-magnon rate, eps_k >> T: continuum / closed form (x -> inf)": 1.0000470557350292,
+  "triangular LSWT constant c0 (Richardson N = 600, 1200)": 1.5747323265966036,
+  "triangular LSWT constant c1 (Richardson N = 600, 1200)": -0.1042535856774324,
+  "triangular LSWT constant c2 (Richardson N = 600, 1200)": 0.34444628946270095,
+  "triangular LSWT constant dS (Richardson N = 600, 1200)": 0.26130276687894827,
+  "cubic vertex: max |M|^2 / (27/2 J^2 S G1^2) - 1": 1.0169642905566434e-13,
+  "Gamma_k on G-K: median |ours - CZ| / CZ (Gamma > 0.01 J)": 0.04507231008699795,
+  "Gamma_k on G-K: max |ours - CZ| / CZ (Gamma > 0.01 J)": 0.14125170522643052,
+  "Gamma_k on M-G: median |ours - CZ| / CZ (Gamma > 0.01 J)": 0.04957656621825283,
+  "Gamma_k on M-G: max |ours - CZ| / CZ (Gamma > 0.01 J)": 0.06070426508076786,
+  "Gamma_k near Gamma: max |ours - CZ| / CZ (Fig. 5 dots)": 0.11198117473136504,
+  "Gamma_k ~ k^2 as k -> 0: (Gamma/k^2)(0.04) / (Gamma/k^2)(0.02)": 1.0025833859204558,
+  "M point stable, 0.2 pi on Gamma-K decays": true
+ }
+}

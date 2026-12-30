@@ -29,7 +29,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from checks import Report, save_figure, style  # noqa: E402
+from checks import Report, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import orbital_torque as OT                    # noqa: E402
 from qinetic.engines import slater_koster as SK                     # noqa: E402
@@ -43,7 +43,7 @@ Z = (0.0, 0.0, 1.0)
 
 def cont(lam, EF, kF, Delta=D):
     make = lambda m: OT.orbital_ferromagnet(A, Delta, lam, m)
-    return OT.orbital_torque(make, Z, TQ.polar_grid(kF + 0.6, 12000, 16), EF, TS, Delta)
+    return OT.orbital_torque(make, Z, TQ.polar_grid(kF + 0.6, pick(12000, 1500), 16), EF, TS, Delta)
 
 
 # ---------------------------------------------------------------- 1. lambda = 0
@@ -57,7 +57,7 @@ r.close("  orbital Edelstein d<L_y>/tau (two spins)", R0["dL_boltzmann"][1], -2 
 # ---------------------------------------------------------------- 2. small lambda
 # lattice, mu = 0.5: first order = (lambda/Delta) x spin polarization of the orbital Edelstein accumulation
 mk = lambda lam: (lambda m: OT.orbital_ferromagnet_lattice(1.0, A, D, lam, m))
-g_l = TQ.bz_grid(mk(0.0)(Z), 200)
+g_l = TQ.bz_grid(mk(0.0)(Z), pick(200, 32))
 lin = {l: OT.orbital_torque(mk(l), Z, g_l, 0.5, 0.03, D) for l in (1e-3, 2e-3, -1e-3)}
 fo = OT.first_order_spin_density(OT.orbital_rashba_lattice(1.0, A), g_l, 0.5, 0.03, D, 1e-3)
 r.close("small lambda (lattice, mu = 0.5): odd part of d<sigma_y>/tau / first-order closed form",
@@ -91,7 +91,7 @@ r.close("  tau_FL: deviation(20) / deviation(40)", (dbl_fl[-2] - 1) / (dbl_fl[-1
 cf40 = dbl[-1][4]
 tq_eff = TQ.spin_orbit_torque(lambda m: TQ.rashba_ferromagnet(cf40["alpha_eff"], cf40["Delta_eff"], m), Z,
                               TQ.polar_grid(TQ.rashba_closed_forms(cf40["alpha_eff"], cf40["Delta_eff"], cf40["EF_eff"])["k_minus"] + 0.6,
-                                           12000, 16), cf40["EF_eff"], TS, cf40["Delta_eff"])
+                                           pick(12000, 1500), 16), cf40["EF_eff"], TS, cf40["Delta_eff"])
 r.close("  closed form = existing SOT engine on the effective model (tau_DL)",
         TQ.torque_components(tq_eff["intrinsic"], Z)[1], cf40["tau_DL"], rtol=1e-4, source="engines.torques")
 r.close("  eta_LS (Boltzmann), 2 X(40) - X(20)", 2 * dbl[-1][2] - dbl[-2][2], OT.lande_conversion(1, 0.5)[0], atol=3e-3,
@@ -110,7 +110,7 @@ for n_el in (NA, NB):
     rows = []
     for lam in lams:
         make = lambda m, lam=lam: OT.orbital_ferromagnet_lattice(1.0, A, D, lam, m)
-        g = TQ.bz_grid(make(Z), 200)
+        g = TQ.bz_grid(make(Z), pick(200, 32))
         mu = TQ.chemical_potential(make(Z), g, n_el, TL, lo=-80.0, hi=80.0)
         R = OT.orbital_torque(make, Z, g, mu, TL, D)
         rows.append(dict(mu=mu, fl=R["boltzmann_FL_DL"][0], dl=R["intrinsic_FL_DL"][1], etaB=R["eta_LS_boltzmann"],
@@ -133,7 +133,7 @@ r.true("strong SOC (lambda >= 2t): sign of eta_LS = sign of <L.S>_FS, both filli
 lam_w = 1e-3
 for n_el, rows in ((NA, s1), (NB, s4)):
     mk_w = lambda lam: (lambda m: OT.orbital_ferromagnet_lattice(1.0, A, D, lam, m))
-    g_w = TQ.bz_grid(mk_w(0.0)(Z), 200)
+    g_w = TQ.bz_grid(mk_w(0.0)(Z), pick(200, 32))
     fl_pm = [OT.orbital_torque(mk_w(l), Z, g_w, rows[1]["mu"], TL, D)["boltzmann_FL_DL"][0] for l in (lam_w, -lam_w)]
     fo_w = OT.first_order_spin_density(OT.orbital_rashba_lattice(1.0, A), g_w, rows[1]["mu"], TL, D, lam_w)
     scale = lam_w * abs(fo_w["dL_up"][1])                       # one spin sector alone
@@ -153,7 +153,7 @@ for n_el, rows in ((NA, s1), (NB, s4)):
 # ---------------------------------------------------------------- 5. bilayer with the Go et al. source
 go = TQ.go2018_sp_cubic(alpha_so=0.1)
 Lop, Sop = TQ.p_orbital_operators(), TQ.spin_operators(4)
-Rgo = TQ.response(go, TQ.bz_grid(go, 40), {"OH": ("current", Lop[2], 1), "SH": ("current", Sop[2], 1)}, -1.0, 0.01,
+Rgo = TQ.response(go, TQ.bz_grid(go, pick(40, 12)), {"OH": ("current", Lop[2], 1), "SH": ("current", Sop[2], 1)}, -1.0, 0.01,
                   (1, 0, 0))
 sOH, sSH = Rgo["OH"]["intrinsic"], Rgo["SH"]["intrinsic"]
 print(f"\nGo et al. s+p model at E_F = -1.0 eV: SHC/OHC = {sSH / sOH:+.3f} (opposite signs, as for Ta)")
@@ -177,7 +177,7 @@ r.true(f"  strong positive converter (lattice n = {NB}, j = 3/2) gives the orbit
 # intrinsic (damping-like) part at first order in lambda: closed form on the spinless model (p and d shells)
 for l in (1, 2):
     mk6 = lambda lam, l=l: (lambda m: OT.orbital_ferromagnet_lattice(1.0, A, D, lam, m, l=l))
-    g6 = TQ.bz_grid(mk6(0.0)(Z), 160)
+    g6 = TQ.bz_grid(mk6(0.0)(Z), pick(160, 24))
     lam6 = 1e-4
     odd6 = 0.5 * (OT.orbital_torque(mk6(lam6), Z, g6, 0.5, TL, D)["dsigma_intrinsic"][0]
                   - OT.orbital_torque(mk6(-lam6), Z, g6, 0.5, TL, D)["dsigma_intrinsic"][0])
@@ -187,7 +187,7 @@ for l in (1, 2):
 # with a cubic crystal field the spin-flip and orbital denominators of the grid come down to ~1e-3: the remainder of
 # the closed form is relative (lambda / x_min)^2, so it is checked at lambda = 1e-6 (at 1e-4 it is 5e-4 on 160^2)
 mk6c = lambda lam: (lambda m: OT.orbital_ferromagnet_lattice(1.0, A, D, lam, m, l=2, crystal_field=0.4))
-g6c = TQ.bz_grid(mk6c(0.0)(Z), 100)
+g6c = TQ.bz_grid(mk6c(0.0)(Z), pick(100, 20))
 dev6c = []
 for lam6c in (1e-5, 1e-6):
     odd6c = 0.5 * (OT.orbital_torque(mk6c(lam6c), Z, g6c, 0.5, TL, D)["dsigma_intrinsic"][0]
@@ -197,13 +197,13 @@ for lam6c in (1e-5, 1e-6):
 r.close("d shell + crystal field (10Dq = 0.4), lambda = 1e-6: odd part / first-order closed form", 1 + dev6c[1], 1.0,
         rtol=1e-7, source="first order in lambda L.sigma")
 r.close("  remainder(1e-5) / remainder(1e-6)", dev6c[0] / dev6c[1], 100.0, rtol=0.05, source="lambda^2 (third order)")
-fo_c = OT.first_order_intrinsic(TQ.orbital_rashba(A), TQ.polar_grid(2.3, 12000, 16), 2.0, TS, D, 1e-3)
+fo_c = OT.first_order_intrinsic(TQ.orbital_rashba(A), TQ.polar_grid(2.3, pick(12000, 1500), 16), 2.0, TS, D, 1e-3)
 r.true("  continuum p shell: first-order intrinsic part vanishes", np.max(np.abs(fo_c["dsigma"])) < 1e-14,
        f"|d<sigma>| = {np.max(np.abs(fo_c['dsigma'])):.1e}", source="as the Boltzmann part (lambda^2 start)")
 # d shell, strong SOC: Lande limits j = 3/2 (lower for lambda > 0) and j = 5/2
 for n_el, jj, LSv in ((1.0, 1.5, -1.5), (5.5, 2.5, 1.0)):
     mk_d = lambda m: OT.orbital_ferromagnet_lattice(1.0, A, D, 20.0, m, l=2)
-    g_d = TQ.bz_grid(mk_d(Z), 120)
+    g_d = TQ.bz_grid(mk_d(Z), pick(120, 24))
     mu_d = TQ.chemical_potential(mk_d(Z), g_d, n_el, TL, lo=-120.0, hi=120.0)
     R_d = OT.orbital_torque(mk_d, Z, g_d, mu_d, TL, D)
     lande_d, _ = OT.lande_conversion(2, jj)
@@ -220,7 +220,7 @@ for name, Dl, n_el in FM3D:
     rows = []
     for lam in lam3:
         mk3 = lambda m, lam=lam, Dl=Dl: OT.orbital_ferromagnet_lattice(1.0, A, Dl, lam, m, l=2, crystal_field=0.4)
-        g3 = TQ.bz_grid(mk3(Z), 120)
+        g3 = TQ.bz_grid(mk3(Z), pick(120, 24))
         mu3 = TQ.chemical_potential(mk3(Z), g3, n_el, TL, lo=-60.0, hi=60.0)
         R3 = OT.orbital_torque(mk3, Z, g3, mu3, TL, Dl)
         rows.append(dict(dl=R3["intrinsic_FL_DL"][1], fl=R3["boltzmann_FL_DL"][0], etaI=R3["eta_LS_intrinsic"],
@@ -247,7 +247,7 @@ for el in ("Fe", "Ni"):
     sm = SK.spin_moments(el, 24, T=0.005)
     r.close(f"{el}: spin moment without SOC (mu_B)", sm["moment"], SK.SHI2004[el]["moment"][0], rtol=0.05,
             source=f"Shi & Papaconstantopoulos 2004 TB {SK.SHI2004[el]['moment'][0]} (exp. {SK.SHI2004[el]['moment'][1]})")
-TSK, NSK = 0.02, 24
+TSK, NSK = 0.02, pick(24, 10)
 sk = {}
 for el in ("Fe", "Ni"):
     for xi in (0.02, 0.05, 0.1, SK.XI_3D[el]):

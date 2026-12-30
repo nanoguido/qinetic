@@ -22,7 +22,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, inputs, save_figure, style  # noqa: E402
+from checks import Report, results_folder, inputs, save_figure, style, pick  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 out = results_folder("tutorial_32")
@@ -54,8 +54,8 @@ def resistance_dev(Tm, Tref):
 
 # ------------------------------------------------------------------ 1. Qi-Wu-Zhang Hall bar
 qwz = C.model_from_config(cfg)
-C_qwz = topology(qwz, N=60)["chern"][0]                        # filled (lower) band
-Nx, Ny, w = 30, 12, 8
+C_qwz = topology(qwz, N=pick(60, 24))["chern"][0]                        # filled (lower) band
+Nx, Ny, w = pick((30, 12, 8), (16, 8, 4))
 leads = MT.hall_bar_leads(Nx, Ny, width=w)
 bar = MT.MultiTerminal(qwz, Nx, Ny, leads)
 res = bar.transmission([0.0, 0.3], eta=ETA)                     # E - mu: mid-gap and closer to the band edge
@@ -143,8 +143,8 @@ q = 5
 hof = hofstadter(q)
 lo, hi = band_edges(hof)
 gaps = [(hi[g - 1] + lo[g]) / 2 for g in range(1, q)]
-craw = np.asarray(topology(hof, N=60)["chern"])                 # lattice (FHS) Chern numbers, (1, 1, -4, 1, 1)
-Hx, Hy, Hw = 12, 28, 4                                         # magnetic cells: 60 x 28 sites, side leads 20 sites
+craw = np.asarray(topology(hof, N=pick(60, 24))["chern"])                 # lattice (FHS) Chern numbers, (1, 1, -4, 1, 1)
+Hx, Hy, Hw = pick((12, 28, 4), (8, 16, 2))                                        # magnetic cells: 60 x 28 sites, side leads 20 sites
 hl = MT.hall_bar_leads(Hx, Hy, width=Hw)
 hres = MT.MultiTerminal(hof, Hx, Hy, hl).transmission(gaps, eta=ETA)
 hrev = MT.MultiTerminal(hofstadter(q, sign=-1), Hx, Hy, hl).transmission(gaps, eta=ETA)
@@ -183,8 +183,9 @@ hal_cfg = {"model": {"hamiltonian": "quadratic", "statistics": "fermi", "mu": 0.
                        {"bonds": [[0, 0, 1, 0, 0.0, 0.1], [0, 0, -1, 1, 0.0, 0.1], [0, 0, 0, -1, 0.0, 0.1],
                                   [1, 1, 1, 0, 0.0, -0.1], [1, 1, -1, 1, 0.0, -0.1], [1, 1, 0, -1, 0.0, -0.1]]}]}
 hal = C.model_from_config(hal_cfg)
-C_hal = topology(hal, N=60)["chern"][0]
-hb = MT.hall_bar_resistances(MT.MultiTerminal(hal, 30, 20, MT.hall_bar_leads(30, 20, width=8))
+C_hal = topology(hal, N=pick(60, 24))["chern"][0]
+HAL = pick((30, 20), (16, 10))                                 # Haldane Hall bar (cells)
+hb = MT.hall_bar_resistances(MT.MultiTerminal(hal, *HAL, MT.hall_bar_leads(*HAL, width=pick(8, 4)))
                              .transmission([0.0], eta=ETA)["T"][0])
 r.close("Haldane (C = %+d): R_xy (h/e^2)" % C_hal, hb["Rxy"], -1 / C_hal, atol=1e-5, source="-1/C")
 r.close("Haldane: R_xx (h/e^2)", hb["Rxx"], 0.0, atol=1e-5, source="Buttiker 1988")

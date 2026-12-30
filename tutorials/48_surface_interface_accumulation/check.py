@@ -22,7 +22,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, results_folder, save_figure, style, pick, run_subscripts  # noqa: E402
 
 from qinetic.engines import accumulation as AC                # noqa: E402
 from qinetic.engines import lifetimes as LT                   # noqa: E402
@@ -110,7 +110,7 @@ r.close("orbital accumulation profile, max |phi - closed form| / phi_edge",
         0.0, atol=1e-12, source="Go and Lee 2020 (drift-diffusion of L)")
 
 # ============================================================ 2. coefficients from the engine (code units)
-T, tau, alpha_G, N = 1.0, 2.0, 0.01, 60
+T, tau, alpha_G, N = 1.0, 2.0, 0.01, pick(60, 24)
 model = C.model_from_config(C.load(os.path.join(HERE, "input.toml")))
 g = QKTGrid(model, N=N)
 A = g.cell_area
@@ -189,7 +189,7 @@ fig.tight_layout()
 save_figure(fig, "tutorial_48_surface_interface_accumulation", out)
 
 # ============================================================ the other sections
-for script in ("check_microscopic.py", "check_strained_cut.py"):
+for script in ("check_microscopic.py", "check_strained_cut.py") if run_subscripts() else ():
     path = os.path.join(HERE, script)
     if os.path.isfile(path):
         res = subprocess.run([sys.executable, path, out], capture_output=True, text=True)

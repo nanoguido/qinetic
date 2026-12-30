@@ -12,7 +12,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, load, inputs  # noqa: E402
+from checks import Report, results_folder, load, inputs, pick  # noqa: E402
 
 out = results_folder("tutorial_27")
 cfg = inputs(out)
@@ -33,7 +33,7 @@ r = Report("Tutorial 27: Landauer transport through the Haldane Chern insulator"
 clean = TR.transmission(model, Ny, E)["T"]
 r.close("clean: max |T - nearest integer|", np.max(np.abs(clean - np.round(clean))), 0.0, atol=1e-5,
         source="open channels")
-C_band = topology(model, N=60)["chern"]
+C_band = topology(model, N=pick(60, 24))["chern"]
 r.close("clean, in the gap: T", np.mean(clean[in_gap]), abs(C_band[0]), atol=1e-6, source="T = |C| (tutorial 18)")
 r.close("disorder W = 1, in the gap: T", np.mean(T[in_gap]), 1.0, atol=2e-3, source="chiral channel: no backscattering")
 band = (np.abs(E + mu) > 1.0) & (clean > 0)

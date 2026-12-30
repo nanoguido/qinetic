@@ -1,0 +1,17 @@
+{
+ "check.py": {
+  "bands vs the closed form, max deviation": 4.440892098500626e-16,
+  "Majorana number for mu = -2.5, -1.9, 0, 1, 1.9, 2.1, 3": "[1, -1, -1, -1, -1, 1, 1]",
+  "30 sites: Majoranas at opposite ends": true,
+  "mu = 0: splitting E0(20) / E0(10)": 0.0009765581926676391,
+  "G(0), barrier U = 1 (qkt run)": 1.9999997994333947,
+  "G(0), barrier U = 0": 1.9999998830333976,
+  "G(0), barrier U = 1": 1.9999998420314602,
+  "G(0), barrier U = 3": 1.9999993655785198,
+  "the peak narrows with the barrier: G(0.05) for U = 0, 1, 3": true,
+  "trivial wire (mu = 2.5): G(0)": 1.7742006907429594e-10,
+  "s-wave, transparent: G below the gap (e^2/h)": 3.988655624221769,
+  "s-wave, transparent: G far above the gap": 2.015579843301078,
+  "p + ip: kappa_xy / (pi^2 T / 3h)": -0.499999999999998
+ }
+}

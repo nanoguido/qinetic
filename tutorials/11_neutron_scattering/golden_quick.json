@@ -1,0 +1,13 @@
+{
+ "check.py": {
+  "line energy at X = (pi, 0)": 2.0000000000000004,
+  "line weight at X = (pi, 0)": 0.24999999999999997,
+  "line energy at (pi/2, 0)": 1.732051384919051,
+  "line weight at (pi/2, 0)": 0.1443376635224994,
+  "line energy at (pi, pi/2)": 1.732050230218513,
+  "line weight at (pi, pi/2)": 0.43301299056740206,
+  "max |energy error|, 166 q points": 1.9753768010222217e-06,
+  "max relative weight error, 166 q points": 6.392493717477521e-06,
+  "max |first-moment error|, 166 q points": 5.000000003474447e-07
+ }
+}

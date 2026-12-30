@@ -1,6 +1,9 @@
 #!/bin/bash
-# Full test suite (fast + slow) on iffslurm, with the 25 slowest tests listed.
-#   cd ~/magnon_qkt/qkt-magnons && sbatch benchmarks/cluster/tests.sbatch
+# Test suite on iffslurm, with the 25 slowest tests listed.
+#   cd ~/magnon_qkt/qkt-magnons && sbatch benchmarks/cluster/tests.sbatch            # fast suite (default; every
+#                                                                                   # tutorial in quick mode, ~10 min)
+#   sbatch benchmarks/cluster/tests.sbatch -m slow                                  # paper-level runs (hours)
+#   sbatch benchmarks/cluster/tests.sbatch -m slow -k "test_tutorial_paper and 36_" # one tutorial at paper level
 # Tests run in parallel with pytest-xdist: QKT_TEST_WORKERS processes (default: all allocated cores), each with
 # single-threaded BLAS so the node is not oversubscribed.  QKT_TEST_WORKERS=1 runs serially with threaded BLAS.
 #SBATCH --job-name=qkt-tests
@@ -24,7 +27,9 @@ python3 -c "import pytest" 2>/dev/null || python3 -m pip install --user -q pytes
 PAR=()
 if [ "$WORKERS" -gt 1 ]; then
     python3 -c "import xdist" 2>/dev/null || python3 -m pip install --user -q pytest-xdist
-    python3 -c "import xdist" 2>/dev/null && PAR=(-n "$WORKERS" --dist loadfile)
+    # loadgroup: each test file stays on one worker (as loadfile; tests/conftest.py groups them), except the
+    # tutorial scripts, which are spread one by one
+    python3 -c "import xdist" 2>/dev/null && PAR=(-n "$WORKERS" --dist loadgroup)
 fi
 echo "pytest workers: ${PAR[*]:-serial}, BLAS threads: $BLAS"
 python3 -m pytest -q -p no:cacheprovider --durations=25 "${PAR[@]}" "$@"

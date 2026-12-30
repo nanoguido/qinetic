@@ -9,7 +9,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, load, inputs  # noqa: E402
+from checks import Report, results_folder, load, inputs, pick  # noqa: E402
 
 out = results_folder("tutorial_19")
 row = load(out, "bulk.json")[0]
@@ -27,7 +27,7 @@ def H(k):
 
 
 b1 = 2 * np.pi * np.array([1 / np.sqrt(3), -1 / 3]); b2 = 2 * np.pi * np.array([0.0, 2 / 3])
-n, h = 240, 1e-6
+n, h = pick(240, 40), 1e-6
 D = np.zeros(2)
 for i in range(n):
     for j in range(n):

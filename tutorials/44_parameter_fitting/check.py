@@ -16,7 +16,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, inputs, save_figure, style  # noqa: E402
+from checks import Report, results_folder, inputs, save_figure, style, pick  # noqa: E402
 
 from qinetic.analysis import fitting as FT                     # noqa: E402
 from qinetic.cli.main import band_path                         # noqa: E402
@@ -48,14 +48,14 @@ for n, v, e, t in zip(P, f["values"], f["stderr"], true):
            source=f"true {t:g}")
 r.true("INS: chi^2 / dof", 0.5 < f["chi2_red"] < 1.6, f"{f['chi2_red']:.3f}", source=f"dof = {f['dof']}")
 mc = np.array([FT.fit_parameters(cfg, P, FT.synthetic(template, model, noise=noise, seed=100 + s), x0=true,
-                                 absolute_sigma=True)["values"] for s in range(40)])
+                                 absolute_sigma=True)["values"] for s in range(pick(40, 4))])
 ratio = mc.std(0, ddof=1) / f["stderr"]
 r.true("INS: Monte Carlo spread (40 fits) / Jacobian error bar, J D K B", np.all((ratio > 0.65) & (ratio < 1.45)),
        ", ".join(f"{v:.2f}" for v in ratio), source="1 within the 40-sample scatter (~ +-0.11 per 1 sigma)")
 
 # ------------------------------------------------------------------ 2. thermal Hall curve
 Ts = np.array(cfg["calculation"]["temperatures"], float)
-hall = FT.synthetic([FT.HallCurve(Ts, np.zeros(len(Ts)), N=36)], model, noise=0.02, seed=3, relative=True)
+hall = FT.synthetic([FT.HallCurve(Ts, np.zeros(len(Ts)), N=pick(36, 12))], model, noise=0.02, seed=3, relative=True)
 fD = FT.fit_parameters(cfg, {"D": P["D"]}, hall, x0=[0.15], absolute_sigma=True)
 r.true(f"kappa_xy(T) only (2 % noise): D = {fD['values'][0]:.4f} +- {fD['stderr'][0]:.4f}",
        abs(fD["values"][0] - true[1]) < 4 * fD["stderr"][0], f"{(fD['values'][0] - true[1]) / fD['stderr'][0]:+.2f} sigma",
@@ -92,8 +92,8 @@ for b in range(2):
 ax[0].set_xticks(td); ax[0].set_xticklabels(ld); ax[0].set_ylabel(r"$\hbar\omega$ ($J$)")
 ax[0].legend(fontsize=7)
 ax[0].set_title(", ".join(f"{n} = {v:.3f}±{e:.3f}" for n, v, e in zip(P, f["values"], f["stderr"])), fontsize=7)
-Tf = np.linspace(0.2, 2.2, 21)
-kfit = FT.HallCurve(Tf, np.zeros(len(Tf)), N=36).predict(FT.model_with(cfg, {"D": P["D"]}, fD["values"]))
+Tf = np.linspace(0.2, 2.2, pick(21, 5))
+kfit = FT.HallCurve(Tf, np.zeros(len(Tf)), N=pick(36, 12)).predict(FT.model_with(cfg, {"D": P["D"]}, fD["values"]))
 ax[1].errorbar(Ts, hall[0].kappa, yerr=hall[0].sigma, fmt="o", ms=3, color=MUTED, lw=0.8, label="synthetic data")
 ax[1].plot(Tf, kfit, color=COLOR["heat"], lw=1.2, label=f"fit: D = {fD['values'][0]:.3f}±{fD['stderr'][0]:.3f}")
 ax[1].set_xlabel(r"$k_BT$ ($J$)"); ax[1].set_ylabel(r"$\kappa_{xy}$ ($k_B^2/\hbar$ per area)")

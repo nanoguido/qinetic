@@ -41,7 +41,10 @@ from scipy.optimize import brentq, minimize_scalar
 from scipy.special import ellipe, ellipk, struve, y0
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, save_figure, style, pick, run_subscripts  # noqa: E402
+
+NR = pick(240, 60)                       # radial grid of the exciton solver (quick mode: coarse)
+LAD = pick((600, 1601), (60, 201))       # Raman ladder: cells per side, energies
 
 from qinetic.engines import bethe_salpeter as BS                # noqa: E402
 from qinetic.engines import magnon_interactions as MI           # noqa: E402
@@ -165,11 +168,12 @@ r.close(f"square lattice, K = ({n2}/{N2}) 2pi (1, 1): T-matrix vs 32 x 32 lattic
 
 # the square-lattice bound states along Gamma-X-M-Gamma (figure, threshold)
 path = []
-for s in np.linspace(0, 1, 41)[1:]:
+NP = pick(41, 6)
+for s in np.linspace(0, 1, NP)[1:]:
     path.append((s * pi, 0.0))
-for s in np.linspace(0, 1, 41)[1:]:
+for s in np.linspace(0, 1, NP)[1:]:
     path.append((pi, s * pi))
-for s in np.linspace(1, 0, 41)[1:-1]:
+for s in np.linspace(1, 0, NP)[1:-1]:
     path.append((s * pi, s * pi))
 path = np.array(path)
 sq_lo, sq_hi, sq_b = [], [], []
@@ -177,13 +181,13 @@ for K in path:
     lo, hi = fm2.continuum(K)
     sq_lo.append(lo)
     sq_hi.append(hi)
-    sq_b.append(fm2.bound_states(K, n=1024, n_scan=120))
+    sq_b.append(fm2.bound_states(K, n=pick(1024, 128), n_scan=pick(120, 30)))
 diag = [(i, K[0]) for i, K in enumerate(path) if abs(K[0] - K[1]) < 1e-12 and len(sq_b[i]) and np.min(sq_b[i]) < sq_lo[i]]
 say("square lattice: bound states along Gamma-M down to K =", min(x for _, x in diag) / pi, "pi")
 
 # ====================================================================== 2. Raman (B1g)
 R = BS.SquareAFMRaman(0.5, 1.0, "cf")
-lad = R.ladder(n=600, n_nu=1601)
+lad = R.ladder(n=LAD[0], n_nu=LAD[1])
 nu = lad.nu_mid
 ref = 8 * nu / pi ** 2 * ((2 - nu ** 2) * ellipk(nu ** 2) - 2 * ellipe(nu ** 2)) / np.sqrt(np.clip(1 - nu ** 2, 1e-300,
                                                                                                          None))
@@ -191,10 +195,11 @@ sel = (nu > 0.2) & (nu < 0.99)
 r.close("B1g pair density vs CF Eq. (46), 0.2 < wbar < 0.99: max rel. dev.",
         float(np.max(np.abs(lad.rho[0, 0, sel] / ref[sel] - 1))), 0.0, atol=1e-3,
         source="Chubukov-Frenkel 1995 (triangle-method error ~ 1/n^2)")
-w =np.linspace(0.5, 4.2, 1500)
+w = np.linspace(0.5, 4.2, pick(1500, 150))
 I_bare = R.intensity(w, False)
 I_cf = R.intensity(w, True)
 Rl = BS.SquareAFMRaman(0.5, 1.0, "lswt")
+Rl.ladder(n=LAD[0], n_nu=LAD[1])                               # (the default mesh in full mode)
 I_lswt = Rl.intensity(w, True)
 # the interacting peak is sharp and asymmetric: refine on a fine window (the ladders are cached)
 w_cf, w_lswt = R.peak(), Rl.peak()
@@ -220,7 +225,7 @@ res = minimize_scalar(lambda wb: np.imag(cf_I(wb) / (1 + cf_I(wb) / (4 * 0.5))),
 # ripple in the spectrum; R.peak() therefore fits a cubic to the top of the peak.  Remaining: mesh error ~ 1/n^2
 # (2.7e-5 at n = 200).
 R300 = BS.SquareAFMRaman(0.5, 1.0, "cf")
-R300.ladder(n=300, n_nu=1601)
+R300.ladder(n=pick(300, 40), n_nu=LAD[1])
 w_cf300 = R300.peak()
 say("Raman peak / 4J, mesh n = 300 / 600, dispersion integral:", w_cf300 / 4, w_cf / 4, res.x)
 r.close("B1g peak, S = 1/2, ladder: 2D triangle mesh (n = 600) vs CF Eq. (47) dispersion integral", w_cf / 4, res.x,
@@ -233,9 +238,9 @@ r.true("B1g peak with final-state interactions, S = 1/2 (CF vertex / LSWT vertex
 
 # ====================================================================== 3. excitons
 H = BS.IsotropicExcitons("parabolic", Eg=0.0, mu=0.5, eps=1.0)
-E0s, a0, kr, wr = H.solve(0, 240)
-E1p, *_ = H.solve(1, 240)
-E2d, *_ = H.solve(2, 240)
+E0s, a0, kr, wr = H.solve(0, NR)
+E1p, *_ = H.solve(1, NR)
+E2d, *_ = H.solve(2, NR)
 for n, E in ((1, E0s[0]), (2, E0s[1]), (3, E0s[2])):
     r.close(f"2D hydrogen, {n}s: E / Ry*", E / H.rydberg, -1 / (n - 0.5) ** 2, rtol=1e-4,
             source="-1/(n - 1/2)^2")
@@ -250,7 +255,7 @@ alphas = np.array([0.4, 0.2, 0.1, 0.05, 0.025, 0.0125])
 ratio = []
 for al in alphas:
     X = BS.IsotropicExcitons("dirac", Delta=1.0, v=1.0, eps=1 / al)
-    E, *_ = X.solve(0, 240)
+    E, *_ = X.solve(0, NR)
     ratio.append((E[0] - X.Eg) / (-4 * X.rydberg))
 ratio = np.array(ratio)
 dev = np.abs(ratio - 1)
@@ -262,9 +267,9 @@ r.true("massive Dirac 1s binding / 4 Ry* -> 1 as alpha = e^2/eps v -> 0 (alpha =
 al = 0.5
 Xp = BS.IsotropicExcitons("dirac", Delta=1.0, v=1.0, eps=1 / al, valley=1)
 Xm = BS.IsotropicExcitons("dirac", Delta=1.0, v=1.0, eps=1 / al, valley=-1)
-Ep1, *_ = Xp.solve(1, 240)
-Em1, *_ = Xp.solve(-1, 240)
-Ep1m, *_ = Xm.solve(-1, 240)
+Ep1, *_ = Xp.solve(1, NR)
+Em1, *_ = Xp.solve(-1, NR)
+Ep1m, *_ = Xm.solve(-1, NR)
 r.close("valley symmetry E_{m=+1}(K) - E_{m=-1}(K')", float(Ep1[0] - Ep1m[0]), 0.0, atol=1e-12,
         source="time reversal")
 r.true("2p(+1) - 2p(-1) splitting in valley K (Berry phase)", abs(Ep1[0] - Em1[0]) > 1e-3,
@@ -275,8 +280,8 @@ for X, tau in ((Xp, 1), (Xm, -1)):
     ct = X.cos_theta(np.hypot(kx, 0.4 * kx))
     r.close(f"interband circular polarization eta(k), valley {tau:+d}: max dev",
             float(np.max(np.abs(eta - 2 * tau * ct / (1 + ct ** 2)))), 0.0, atol=1e-12, source="Yao-Xiao-Niu 2008")
-Es, a_s, ks, ws = Xp.solve(0, 240)
-Ed, a_d, kd, wd = Xp.solve(-2, 240)
+Es, a_s, ks, ws = Xp.solve(0, NR)
+Ed, a_d, kd, wd = Xp.solve(-2, NR)
 r.true("valley K: sigma+ couples to s (m = 0), sigma- to d (m = -2) only",
        np.all(Xp.optical_amplitude(0, a_s, ks, ws, -1) == 0) and np.all(Xp.optical_amplitude(-2, a_d, kd, wd, 1) == 0)
        and abs(Xp.optical_amplitude(0, a_s, ks, ws, 1)[0]) > 0 and abs(Xp.optical_amplitude(-2, a_d, kd, wd, -1)[0]) > 0,
@@ -297,14 +302,15 @@ def real_space_levels(mu, eps, r0, n=20000, rmax=120.0, nlev=3):
     return eigh_tridiagonal(d / rr, e / (s[:-1] * s[1:]), select="i", select_range=(0, nlev - 1))[0]
 
 
-lev_h = [real_space_levels(0.5, 1.0, 0.0, n=n) for n in (20000, 40000)]
+NRS = pick((20000, 40000), (2000, 4000))
+lev_h = [real_space_levels(0.5, 1.0, 0.0, n=n) for n in NRS]
 lev_h = (4 * lev_h[1] - lev_h[0]) / 3
 r.close("real-space solver, hydrogen 1s (sanity of the reference)", lev_h[0] / H.rydberg, -4.0, rtol=1e-4,
         source="-4 Ry*")
 R0 = 5.0
 K = BS.IsotropicExcitons("parabolic", Eg=0.0, mu=0.5, eps=1.0, r0=R0)
-Ek, *_ = K.solve(0, 240)
-lev = [real_space_levels(0.5, 1.0, R0, n=n) for n in (20000, 40000)]
+Ek, *_ = K.solve(0, NR)
+lev = [real_space_levels(0.5, 1.0, R0, n=n) for n in NRS]
 lev = (4 * lev[1] - lev[0]) / 3
 for i, nm in enumerate(("1s", "2s")):
     r.close(f"Rytova-Keldysh, r0 = {R0 / H.bohr:g} a*: {nm} energy", Ek[i], lev[i], rtol=5e-4,
@@ -312,7 +318,7 @@ for i, nm in enumerate(("1s", "2s")):
 
 # ====================================================================== 4. RPA
 t, T, FILL = 1.0, 0.1, 0.6
-N = 400
+N = pick(400, 60)
 u = 2 * pi * (np.arange(N) + 0.37) / N
 kx_, ky_ = np.meshgrid(u, u, indexing="ij")
 e = -2 * t * (np.cos(kx_) + np.cos(ky_))
@@ -362,7 +368,7 @@ Kc = np.linspace(0, pi, 300)
 a.fill_between(Kc / pi, 2 * (1 - np.cos(Kc / 2)), 2 * (1 + np.cos(Kc / 2)), color=MUTED, alpha=0.25, lw=0,
                label="continuum, S = 1/2")
 a.plot(Kc / pi, 0.5 * (1 - np.cos(Kc)), color=MUTED, ls="--", lw=2.5, label="Bethe: JS(1 - cos K)")
-Kb = np.linspace(0.05, pi, 40)
+Kb = np.linspace(0.05, pi, pick(40, 4))
 a.plot(Kb / pi, [chain.bound_states(K)[0] for K in Kb], ".", color=COLOR["spin"], ms=5, label="T-matrix, S = 1/2")
 fD = BS.FerromagnetTwoMagnon(d=1, S=1.0, D=0.5)
 for K in Kb:
@@ -391,8 +397,8 @@ a.set(xlabel="Raman shift ω / J", ylabel="B1g intensity (norm.)", title="(c) tw
 a.legend(fontsize=7)
 a = ax[1, 0]
 # up to 1.5 Ry* above the gap: further up, the discrete radial grid (N = 200) shows as ripples in the continuum
-om = np.linspace(1 - 6 * Xp.rydberg, 1 + 1.5 * Xp.rydberg, 800)
-Ap, Am = Xp.absorption(om, +1, N=200), Xp.absorption(om, -1, N=200)
+om = np.linspace(1 - 6 * Xp.rydberg, 1 + 1.5 * Xp.rydberg, pick(800, 40))
+Ap, Am = Xp.absorption(om, +1, N=pick(200, 40)), Xp.absorption(om, -1, N=pick(200, 40))
 a.plot((om - 1) / Xp.rydberg, Ap, color=COLOR["light"], label="σ+ (valley K)")
 # sigma- couples only to m = -2 (d excitons from n = 3, at -0.16 Ry*, merged with the onset): weak, scaled up
 F = 10.0 ** np.round(np.log10(0.1 * Ap.max() / Am.max()))
@@ -412,7 +418,7 @@ a.plot(qs, wp, ".", color=COLOR["heat"], ms=6, label="RPA, Qinetic")
 a.set(xlabel="q / k_F", ylabel="ω / (k_F² / m)", title="(e) 2D plasmon (RPA), r_s = √2")
 a.legend(fontsize=7)
 a = ax[1, 2]
-Ts = np.linspace(0.05, 0.6, 12)
+Ts = np.linspace(0.05, 0.6, pick(12, 2))
 Us_f, Us_n, Ud_f, Ud_n = [], [], [], []
 for TT in Ts:
     m_ = BS.chemical_potential(e, FILL, TT)
@@ -434,6 +440,7 @@ say("figure written")
 
 # exciton Berry curvature at finite Q and the exciton Hall effect: own script (about 2 min)
 import subprocess  # noqa: E402
-rc = subprocess.call([sys.executable, os.path.join(HERE, "check_exciton_hall.py")] + sys.argv[1:2])
-r.true("exciton Hall section (check_exciton_hall.py)", rc == 0, "all pass" if rc == 0 else f"exit code {rc}")
+if run_subscripts():
+    rc = subprocess.call([sys.executable, os.path.join(HERE, "check_exciton_hall.py")] + sys.argv[1:2])
+    r.true("exciton Hall section (check_exciton_hall.py)", rc == 0, "all pass" if rc == 0 else f"exit code {rc}")
 r.finish()

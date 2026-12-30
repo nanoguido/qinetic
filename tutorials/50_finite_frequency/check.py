@@ -36,7 +36,7 @@ import numpy as np
 from scipy.integrate import quad
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import ac_response as AC              # noqa: E402
 from qinetic.engines import responses as R                 # noqa: E402
@@ -64,7 +64,7 @@ cfg = inputs(HERE)
 mu = cfg["model"]["mu"]
 T, gam = 0.025, 0.02                       # temperature; broadening = 1/tau (Drude and interband)
 tau = 1 / gam
-g = QKTGrid(C.model_from_config(cfg), N=901)        # 901: no Dirac point exactly on the grid
+g = QKTGrid(C.model_from_config(cfg), N=pick(901, 121))       # 901: no Dirac point exactly on the grid
 A = g.cell_area
 s0 = A / 8                                 # e^2/8hbar per cell (spinless, two valleys)
 say("graphene grid ready")
@@ -117,7 +117,7 @@ fs = AC.fsum_rule(g, T, 0)
 r.close("graphene f-sum rule: int_0^inf Re sigma_xx / (pi/2)<d^2H/dk^2>", wsum / fs, 1.0, rtol=2e-3,
         source="Maldague 1977 (Fermi-surface sampling, T = 0.025)")
 # curves and Kramers-Kronig
-wf = np.concatenate([np.linspace(0.0, 2.0, 501), np.linspace(2.05, 20.0, 360)])
+wf = np.concatenate([np.linspace(0.0, 2.0, pick(501, 101)), np.linspace(2.05, 20.0, pick(360, 72))])
 sg = AC.linear_ac(g, wf, T, tau)
 sxx = sg["sigma"][:, 0, 0]
 ev = np.array([0.3, 0.6, 1.0])
@@ -137,7 +137,7 @@ hcfg = {"model": {"name": "Haldane", "hamiltonian": "quadratic", "statistics": "
         "charges": {"charge": [1, 1]}}
 mD = 3 * np.sqrt(3) * 0.01                                 # Dirac mass of both valleys
 Th, gh = 0.005, 0.015
-gH = QKTGrid(C.model_from_config(hcfg), N=960)
+gH = QKTGrid(C.model_from_config(hcfg), N=pick(960, 120))
 say("Haldane grid ready")
 dc = R.linear(gH, Th, "charge", "electric")["hall"]
 r.close("Haldane sigma_xy^DC / (e^2/h) (responses.linear)", dc / A * 2 * np.pi, np.sign(dc), atol=2e-3,
@@ -200,17 +200,17 @@ r.close("h along the easy axis: one-magnon weight", float(np.max(np.abs(wz))), 0
 chi0, _ = AC.magnetic_susceptibility(square_afm(), [0.0], gamma=1e-9)
 r.close("chi_perp from the AFMR oscillator strength (per spin)", np.real(chi0[0, 0, 0]), 1 / (2 * 4 * J + 2 * kap),
         rtol=1e-8, source="Kittel: chi_perp = 1/(2zJ + 2 kappa)")
-wA = np.linspace(0.3, 1.5, 601)
+wA = np.linspace(0.3, 1.5, pick(601, 121))
 Pp = AC.magnetic_absorption(afm, wA, pol["sigma+"], gamma=0.01)
 Pm = AC.magnetic_absorption(afm, wA, pol["sigma-"], gamma=0.01)
 
-gA = QKTGrid(square_afm(), N=160)
+gA = QKTGrid(square_afm(), N=pick(160, 40))
 kx, ky = gA.k[..., 0], gA.k[..., 1]
 gk, gt = 0.5 * (np.cos(kx) + np.cos(ky)), 0.5 * (np.cos(kx) - np.cos(ky))
 Aon = 4 * J * S + 2 * kap * S
 Om = np.sqrt(Aon ** 2 - (4 * J * S * gk) ** 2)
 amp2 = (4 * S * gt * Aon / Om) ** 2
-w2 = np.linspace(0.0, 9.5, 951)
+w2 = np.linspace(0.0, 9.5, pick(951, 191))
 tm2 = AC.susceptibility(gA, w2, 0.02, square_afm(vertex=True), gamma=0.03)
 r.close("two-magnon B1g weight int chi'' dw/pi (per magnetic cell)", tm2["weight"]["pair"], float(np.mean(amp2)),
         rtol=1e-9, source="closed form <(4S g~ A/Omega)^2>")
@@ -225,7 +225,7 @@ say("AFM done")
 
 # ====================================================================== 4. nonlinear Hall at 2 omega
 ncfg = C.load(os.path.join(os.path.dirname(HERE), "19_nonlinear_hall", "input.toml"))
-gN = QKTGrid(C.model_from_config(ncfg), N=240)
+gN = QKTGrid(C.model_from_config(ncfg), N=pick(240, 48))
 Tn, tn = 0.05, 100.0                                        # semiclassical regime: 1/tau, omega << interband energies
 chi1 = R.second_order(gN, Tn, "charge", "electric")[1]
 ref1 = tn * chi1[1, 0, 0]                                   # j_y for E along x: tau chi^(1)_{y;xx}

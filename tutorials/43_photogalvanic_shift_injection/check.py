@@ -22,7 +22,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, inputs, save_figure, style  # noqa: E402
+from checks import Report, results_folder, inputs, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import photogalvanic as PG                # noqa: E402
 from qinetic.inputs import config as C                         # noqa: E402
@@ -37,8 +37,8 @@ De = cfg["onsite"][0]["eps"]
 tin, tout = cfg["hopping"][0]["bonds"][0][4], cfg["hopping"][0]["bonds"][1][4]
 t, dl = (tin + tout) / 2, (tin - tout) / 2
 rm = PG.BlochTable.from_model(C.model_from_config(cfg))
-N, broad = 4000, 0.03
-w = np.linspace(1.0, 4.8, 191)
+N, broad = pick(4000, 800), 0.03
+w = np.linspace(1.0, 4.8, pick(191, 39))
 res = PG.shift_current(rm, w, N=(N, 1), shift=0.5, broadening=broad, components=["xxx"])
 sig = res["sigma"]["xxx"]
 
@@ -60,7 +60,7 @@ r.close("Rice-Mele sigma^xxx(w): package vs geometric closed form, max dev. / ma
         np.max(np.abs(sig - closed_broad)) / scale, 0.0, atol=1e-9, source="same broadening, 191 frequencies")
 wmin, wmax = 2 * np.sqrt(4 * dl ** 2 + De ** 2), 2 * np.sqrt(4 * t ** 2 + De ** 2)
 w_in = np.array([2.0, 2.8, 3.6])
-fine = PG.shift_current(rm, w_in, N=(40000, 1), shift=0.5, broadening=0.002, components=["xxx"])["sigma"]["xxx"]
+fine = PG.shift_current(rm, w_in, N=(pick(40000, 4000), 1), shift=0.5, broadening=0.002, components=["xxx"])["sigma"]["xxx"]
 r.close("Rice-Mele sigma^xxx at w = 2.0, 2.8, 3.6 (narrow broadening 0.002) vs exact delta, max rel. dev.",
         np.max(np.abs(fine / closed_exact(w_in) - 1)), 0.0, atol=1e-4,
         source=f"{', '.join(f'{x:.5f}' for x in closed_exact(w_in))}; O(broadening^2) curvature")
@@ -76,7 +76,7 @@ for name, c2 in (("delta", dict(tin=tout, tout=tin)), ("Delta", dict(De=-De))):
     r.close(f"Rice-Mele: sigma(-{name}) + sigma({name}), max / max", np.max(np.abs(s2 + sig)) / scale, 0.0,
             atol=1e-10, source=f"odd in {name}")
 trap = getattr(np, "trapezoid", None) or np.trapz
-wsr = np.linspace(0.0, 6.0, 3001)
+wsr = np.linspace(0.0, 6.0, pick(3001, 601))
 rs = PG.shift_current(rm, wsr, N=(N, 1), shift=0.5, broadening=broad, components=["xxx"])
 r.close("sum rule: int dw sigma^xxx(w) / delta-free integral", trap(rs["sigma"]["xxx"], wsr) / rs["integrated"]["xxx"],
         1.0, rtol=1e-8, source=f"{rs['integrated']['xxx']:+.6f}")
@@ -117,8 +117,8 @@ def graphene(De):
     return PG.BlochTable.from_model(C.model_from_config(c))
 
 
-wg = np.linspace(0.6, 6.5, 119)
-gg = PG.shift_current(graphene(0.5), wg, N=120, broadening=0.06)
+wg = np.linspace(0.6, 6.5, pick(119, 31))
+gg = PG.shift_current(graphene(0.5), wg, N=pick(120, 40), broadening=0.06)
 s = gg["sigma"]
 big = np.max(np.abs(s["yyy"]))
 r.close("gapped graphene: max |sigma^xxx, xyy, yxy, yyx| / max |sigma^yyy|",
@@ -127,7 +127,7 @@ r.close("gapped graphene: max |sigma^xxx, xyy, yxy, yyx| / max |sigma^yyy|",
 r.close("gapped graphene: max |sigma^yxx + sigma^yyy|, |sigma^xxy + sigma^yyy| / max",
         max(np.max(np.abs(s["yxx"] + s["yyy"])), np.max(np.abs(s["xxy"] + s["yyy"]))) / big, 0.0, atol=1e-10,
         source="C3")
-s2 = PG.shift_current(graphene(-0.5), wg, N=120, broadening=0.06, components=["yyy"])["sigma"]["yyy"]
+s2 = PG.shift_current(graphene(-0.5), wg, N=pick(120, 40), broadening=0.06, components=["yyy"])["sigma"]["yyy"]
 r.close("gapped graphene: sigma^yyy(-Delta) + sigma^yyy(Delta), max / max", np.max(np.abs(s2 + s["yyy"])) / big, 0.0,
         atol=1e-10, source="odd in the staggered potential")
 r.true("gapped graphene: no absorption below the gap 2 Delta = 1",
@@ -152,11 +152,11 @@ Jac = np.diag([1.0, 1.0, -np.sin(np.pi / 2)])
 Cnode = int(np.sign(np.linalg.det(Jac)))
 wy = weyl(lam)
 q = PG.cpge_quantum(1.0, Cnode)
-box = PG.injection_current(wy, [0.8], mu=lam, N=56, shift=0.5, box=([0, 0, np.pi / 2], 1.0), broadening=0.1)
+box = PG.injection_current(wy, [0.8], mu=lam, N=pick(56, 20), shift=0.5, box=([0, 0, np.pi / 2], 1.0), broadening=0.1)
 r.close("Weyl node: Im tr beta, window w0 = 0.8 +- 0.1, box around the node", box["trace"][0].imag, q.imag, rtol=1e-3,
         source=f"q^3 C / 4 pi, C = {Cnode} (de Juan et al. Eq. 1)")
-wz = np.linspace(0.2, 3.0, 29)
-full = PG.injection_current(wy, wz, mu=lam, N=128, shift=0.5, broadening=0.1)
+wz = np.linspace(0.2, 3.0, pick(29, 8))
+full = PG.injection_current(wy, wz, mu=lam, N=pick(128, 24), shift=0.5, broadening=0.1)
 i08 = int(np.argmin(np.abs(wz - 0.8)))
 r.close("Weyl semimetal, whole zone (N = 128^3): Im tr beta at w0 = 0.8", full["trace"][i08].imag, q.imag, rtol=1e-3,
         source="only the node at +lam is active")
@@ -169,7 +169,7 @@ r.true("Weyl semimetal: both nodes active (w >> 4 lam = 2) -> tr beta -> 0",
 # ------------------------------------------------------------------ reference figure
 plt, COLOR, INK, MUTED = style()
 fig, ax = plt.subplots(1, 3, figsize=(10, 3))
-wf = np.linspace(1.0, 4.8, 800)
+wf = np.linspace(1.0, 4.8, pick(800, 50))
 ax[0].plot(wf, closed_exact(wf), color=MUTED, lw=1.0, label="closed form (exact δ)")
 ax[0].plot(w, sig, color=COLOR["light"], lw=1.4, label=f"Qinetic (broadening {broad})")
 ax[0].set_ylim(1.3 * np.min(sig), -0.5 * np.min(sig))

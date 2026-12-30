@@ -1,0 +1,8 @@
+{
+ "check.py": {
+  "exponent of |dT_perp(2w)| vs |dT_par(w)|": 1.9999999999999107,
+  "[dT_perp/dT_par^2](l = 400 um) / (l = 200 um)": 0.2500565564021844,
+  "trefoil: max |residual of A sin(3 theta)| / |A|": 5.705536459894431e-07,
+  "signal at 30 deg / signal at 90 deg": -1.0000000344987596
+ }
+}

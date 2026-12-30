@@ -19,7 +19,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.inputs import config as C                        # noqa: E402
 from qinetic.models.lattice import Lattice, preset            # noqa: E402
@@ -58,7 +58,7 @@ r.close("120 deg, 3-site cell: max |omega^2 - closed form^2|", np.max(np.abs(SP.
 # ------------------------------------------------------------------ 2. the same order as a spiral (one site)
 tri = preset("triangular")
 btri = iso_bonds(tri, J)
-Qopt, _, Eq = SP.optimal_q(tri, btri, S, z)
+Qopt, _, Eq = SP.optimal_q(tri, btri, S, z, ngrid=pick(24, 8))
 r.close("optimal Q: cos(Q.a1), cos(Q.a2)", float(np.max(np.abs(np.cos([Qopt @ tri.a1, Qopt @ tri.a2]) + 0.5))), 0.0,
         atol=1e-8, source="K point, 120 deg")
 r.close("classical energy per spin", Eq, -1.5 * J * S ** 2, rtol=1e-10, source="3JS^2 cos 120")
@@ -74,7 +74,7 @@ r.close("lab branches w(k), w(k+-Q) vs 3-site bands", np.max(np.abs(SP.lab_branc
 J1, J2 = 1.0, 0.6
 ch = Lattice([1.0, 0.0], [0.0, 40.0], [[0.0, 0.0]])
 bch = [NC.Bond(0, 0, (s * d, 0), Jx * np.eye(3)) for d, Jx in ((1, J1), (2, J2)) for s in (1, -1)]
-Qh, dh, _ = SP.optimal_q(ch, bch, S, z)
+Qh, dh, _ = SP.optimal_q(ch, bch, S, z, ngrid=pick(24, 8))
 r.close("J1-J2 helix: cos Q", np.cos(Qh[0]), -J1 / (4 * J2), rtol=1e-8, source="Yoshimori 1959; cos Q = -J1/4J2")
 mh = SP.build_spiral_model(ch, dh, Qh, z, S, bch)
 kc = np.column_stack([np.linspace(-np.pi, np.pi, 401), np.zeros(401)])
@@ -103,16 +103,16 @@ r.close("Larmor mode omega(k = 0)", float(SP.bdg_energies(mc, np.zeros((1, 2)))[
         source="Larmor theorem")
 
 # ------------------------------------------------------------------ 5. skyrmion crystal
-L = 8                                              # magnetic cell 8 x 8 (64 spins); see README
+L = pick(8, 6)                                     # magnetic cell 8 x 8 (64 spins); see README (quick: 6 x 6)
 E_L = {}
-for Lx in (7, 8, 9):
+for Lx in pick((7, 8, 9), (L,)):
     E_L[Lx] = TX.skyrmion_crystal(Lx)["E_per_spin"]
 sk = TX.skyrmion_crystal(L)
 r.close("skyrmion number per magnetic cell", abs(sk["Q_sk"]), 1.0, atol=1e-8, source="Berg-Luscher")
 r.true("skyrmion crystal below the saturated state", sk["E_per_spin"] < TX.ferromagnet_energy_per_spin(),
        f"{sk['E_per_spin']:.5f} < {TX.ferromagnet_energy_per_spin():.5f}", source="RNF Fig. 1")
 msk = TX.skyrmion_model(sk)
-gsk = QKTGrid(msk, N=24, shift=0.37)
+gsk = QKTGrid(msk, N=pick(24, 8), shift=0.37)
 top = topology(msk, gsk)
 nb = gsk.d // 2
 chern = top["chern"][:nb][::-1]                     # ascending energy
@@ -123,7 +123,7 @@ r.equal("total Chern number of bands 4-6", sum(chern[3:6]) if None not in chern[
         source="RNF 2016")
 Esk = gsk.L[..., :nb][..., ::-1]
 gap45 = float(np.min(Esk[..., 4] - Esk[..., 3]))
-T_list = [0.05, 0.1, 0.2]
+T_list = pick([0.05, 0.1, 0.2], [0.1])
 # R.linear gives the coefficient per magnetic cell; divided by the cell area: the sheet conductance (k_B = hbar = 1)
 kxy = [R.linear(gsk, T, "heat")["hall"] / sk["lattice"].cell_area for T in T_list]
 
@@ -132,7 +132,7 @@ plt, COLOR, INK, MUTED = style()
 fig, ax = plt.subplots(2, 2, figsize=(9.2, 7.4))
 
 
-def path(P, n=120):
+def path(P, n=pick(120, 20)):
     seg = [np.linspace(P[i], P[i + 1], n, endpoint=False) for i in range(len(P) - 1)] + [np.array([P[-1]])]
     kp = np.vstack(seg)
     x = np.r_[0, np.cumsum(np.linalg.norm(np.diff(kp, axis=0), axis=1))]
@@ -167,7 +167,7 @@ fig.colorbar(sc, ax=a, fraction=0.04, label=r"$m_z$")
 a.set_title(rf"(c) skyrmion crystal, ${L}\times{L}$ cell, $Q_{{sk}} = {sk['Q_sk']:+.0f}$", fontsize=10)
 
 a = ax[1, 1]
-kpm, xm, tm = path([G, Mp / L, Kp / L, G], n=60)
+kpm, xm, tm = path([G, Mp / L, Kp / L, G], n=pick(60, 10))
 Em = SP.bdg_energies(msk, kpm)
 ylab = Em[-1, :10].copy()                           # Chern labels at Gamma, pushed apart where bands nearly touch
 for b in range(1, 10):

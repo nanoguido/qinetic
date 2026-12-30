@@ -31,7 +31,7 @@ import numpy as np
 from scipy.integrate import IntegrationWarning, quad
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, inputs, ROOT  # noqa: E402
+from checks import Report, results_folder, inputs, ROOT, pick, QUICK  # noqa: E402
 
 # the shell integrand has integrable 1/sqrt edges where the shell is tangent to a circle |q| = const; quad reaches
 # its relative tolerance only to ~1e-6 there, far below the 1 % comparisons below
@@ -51,8 +51,8 @@ from qinetic.engines.statistics import bose, fermi             # noqa: E402
 # ------------------------------------------------------------------ partners and couplings (not TOML tables yet)
 T_HOP, MU, J_SD = 1.0, -3.0, 0.05                 # electrons: hopping, chemical potential, s-d exchange
 K_L, K_T, MASS, DJ = 0.04, 0.01, 1.0, 0.5         # phonons: springs, mass; exchange striction dJ/dr
-N_RATE, A_SMEAR = 1000, 0.5                       # boson grid of the single-mode rates; adaptive width factor
-N_GRID, T_GRID = 32, 0.1                          # common grid of the collision operator and the drag
+N_RATE, A_SMEAR = pick(1000, 200), 0.5                      # boson grid of the single-mode rates; adaptive width factor
+N_GRID, T_GRID = pick(32, 12), 0.1                         # common grid of the collision operator and the drag
 
 mag = C.model_from_config(cfg)
 S = cfg["model"]["S"]; J = -cfg["interaction"][0]["J"]; GAP = cfg["field"]["Bz"]
@@ -70,7 +70,7 @@ v_mp = V.exchange_striction(mag, ph, DJ, S, [(0, 0, 1, 0), (0, 0, 0, 1)])
 
 
 # ------------------------------------------------------------------ independent quadrature of a golden-rule shell
-def shell_integral(F, h, qmax, points=(), nth=4000):
+def shell_integral(F, h, qmax, points=(), nth=pick(4000, 1000)):
     """(1/(2 pi)^2) int d^2q h(q, th) delta(F(q, th)) = (1/(2 pi)^2) int q dq sum_{roots th} h / |d_th F|.
     F, h vectorized in th; roots bracketed on nth angles and bisected."""
     th = np.linspace(0.0, 2 * np.pi, nth + 1)
@@ -88,7 +88,7 @@ def shell_integral(F, h, qmax, points=(), nth=4000):
         return q * np.sum(h(q, t) / np.abs((F(q, t + e) - F(q, t - e)) / (2 * e)))
     pts = sorted(p for p in points if 0 < p < qmax)
     edges = [1e-9] + pts + [qmax]
-    return sum(quad(inner, x0, x1, limit=400, epsrel=1e-8)[0] for x0, x1 in zip(edges[:-1], edges[1:])) \
+    return sum(quad(inner, x0, x1, limit=400, epsrel=pick(1e-8, 1e-6))[0] for x0, x1 in zip(edges[:-1], edges[1:])) \
         / (2 * np.pi) ** 2
 
 
@@ -117,7 +117,7 @@ def em_closed(T):
 r = Report("Tutorial 33: collisions between species (electron-magnon, magnon-phonon, magnon drag)")
 t0 = time.time()
 Bm = IS.Bands(mag, N_RATE)
-T_EM = np.array([0.004, 0.006, 0.01, 0.02, 0.04])
+T_EM = np.array(pick([0.004, 0.006, 0.01, 0.02, 0.04], [0.004, 0.006, 0.04]))
 em = {}
 for T in T_EM:
     eng = IS.carrier_rate_at(el, [kF, 0.0], 0, Bm, v_em, T, sigma=1e-4, resolve=SZ, adaptive=A_SMEAR)["total"]
@@ -188,7 +188,7 @@ def mp_classical_slope(k):
 
 Bp = IS.Bands(ph, N_RATE)
 K_FAST, K_SLOW = (0.8, 0.0), (0.2, 0.0)
-T_MP = np.array([1e-4, 0.02, 0.05, 0.1, 0.2])
+T_MP = np.array(pick([1e-4, 0.02, 0.05, 0.1, 0.2], [1e-4, 0.1]))
 mp = {}
 for T in T_MP:
     eng = IS.carrier_rate_at(mag, K_FAST, 0, Bp, v_mp, T, sigma=1e-4, adaptive=A_SMEAR)["total"]
@@ -295,6 +295,8 @@ else:
 
 # ------------------------------------------------------------------ figure
 try:
+    if QUICK:                                    # coarse grids: keep the reference figure
+        raise ImportError
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

@@ -1,0 +1,13 @@
+{
+ "check.py": {
+  "clean: max |T - nearest integer|": 4.0164328485303713e-07,
+  "clean, in the gap: T": 0.9999998998018937,
+  "disorder W = 1, in the gap: T": 0.9731445472517579,
+  "disorder W = 1, in the bands: T / T_clean": false,
+  "trivial phase (M = 0.7): T in the gap": 7.309980601253332e-16,
+  "T = 0.005: G (e^2/h)": 0.984396588053539,
+  "T = 0.005: Lorenz number": 3.2656355486386794,
+  "T = 0.01: G (e^2/h)": 0.9792141177817655,
+  "T = 0.01: Lorenz number": 3.239109007136392
+ }
+}

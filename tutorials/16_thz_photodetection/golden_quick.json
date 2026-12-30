@@ -1,0 +1,8 @@
+{
+ "check.py": {
+  "V(2 E0) / V(E0)": 4.0,
+  "V(2 L) / V(L)": 2.0,
+  "spread of V / J over 3 photon energies": 2.0019519703621988e-16,
+  "V_ISHE at 0.15 meV (V)": -2.286433393437003e-19
+ }
+}

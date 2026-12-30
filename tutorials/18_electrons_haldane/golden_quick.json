@@ -1,0 +1,9 @@
+{
+ "check.py": {
+  "Chern number of the filled band (Kubo, here)": -0.9999999999724406,
+  "sigma_xy / (e^2/h), T = 0.01": 0.9999829029437266,
+  "Lorenz ratio kappa_xy / (T sigma_xy), T = 0.01": 3.2899243817178343,
+  "sigma_xy / (e^2/h), T = 0.02": 0.9999828956824582,
+  "Lorenz ratio kappa_xy / (T sigma_xy), T = 0.02": 3.289922066728616
+ }
+}

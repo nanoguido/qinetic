@@ -68,6 +68,16 @@
   Ni, Co, Fe, Gd; Koopmans type I/II classification. Tutorial 52 `check_3tm_materials.py`.
 * Faster `torus_profile` (8× with 12 workers), transmission (stacked decimation, 28×), mean field, viscosity Galerkin
   build, parallel self-trapping bisection; results unchanged.
+* Tutorials in two modes. Quick mode (`QKT_QUICK=1`; regression in CI): the same code on coarse grids
+  (`tutorials/NN_*/quick.toml` merged into `input.toml`, `pick(full, quick)` in the scripts), every `Report` row compared
+  with `tutorials/NN_*/golden_quick.json` (rtol 1e-8); reference figures are not rewritten. Full mode (the default by
+  hand; paper level, optional) compares with the publications as before. `tools/update_golden.py` rewrites the golden
+  values after an intended change (`--check` compares only). `tutorials/harness.py` runs a tutorial as its README does
+  (`qkt check / bands / run`, then the scripts).
+* Tests: the default `pytest` deselects `slow` tests and runs every tutorial script in quick mode (one test per
+  script, `tests/test_tutorials.py::test_tutorial_quick`); `pytest -m slow` runs them at paper level
+  (`test_tutorial_paper`). `benchmarks/cluster/tests.sbatch`: fast suite by default, `--dist loadgroup` (one xdist group
+  per test file, tutorial scripts spread over the workers).
 * FLEUR wannierlib import (`inputs.fleur`): WF*_hr.dat, the full position matrix WF*_r.dat, rspauli.1, anglmomrs.1,
   rssocmat.1 (Hartree), rstorque.1, out.xml centres, inp.xml cell; collinear WF1+WF2 as one 2N model (`with_soc()`);
   gzip everywhere (also `inputs.wannier90`, new `wannier90.read_r`). `engines.wannier_berry.anomalous_hall`:

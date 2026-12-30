@@ -1,0 +1,11 @@
+{
+ "check.py": {
+  "S^z_A / S at B = 10 meV": -0.45839194761708735,
+  "S^z_B / S at B = 10 meV": -0.41645810446094,
+  "in-plane parts antiparallel": -1.0,
+  "phases at B1 (1 -+ 0.01) = 2.18, 2.224 meV": "('AFM', 'spin flop')",
+  "phases at B2 (1 -+ 0.002) = 22.81, 22.91 meV": "('spin flop', 'polarized')",
+  "B1, Eq. (5) vs Table I": 2.202459224941352,
+  "B2, Eq. (6) vs Table I": 22.860205310878484
+ }
+}

@@ -27,7 +27,7 @@ import numpy as np
 from scipy.optimize import brentq
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import channels as CH                    # noqa: E402
 from qinetic.engines import lifetimes as LT                   # noqa: E402
@@ -56,7 +56,7 @@ def rel_drift(x):
 
 # ====================================================================== 5. antiferromagnetic magnons
 pa = p.get("afm", {})
-N, T, sig = pa.get("N", 8), pa.get("T", 0.7), pa.get("sigma", 0.3)
+N, T, sig = pa.get("N", pick(8, 5)), pa.get("T", 0.7), pa.get("sigma", 0.3)
 hc = MI.AntiferromagnetQuartic.honeycomb()
 st = LT.grid_states(hc.quadratic_model(), N, (0.0, np.inf), sig, shift=0.0)
 E, m, one = st.E, st.m, np.ones(st.P)
@@ -176,7 +176,7 @@ lat = preset("square")
 blocks = [(i, j, a, b, spring_block(d, kL=2.0)) for (i, j, a, b, d) in lat.shell(1)] + \
          [(i, j, a, b, spring_block(d, kL=1.0)) for (i, j, a, b, d) in lat.shell(2)]
 dyn = PS.Dynamics(build_phonons(lat, [1.0], blocks, directions="xy"))
-sp_ = PS.grid_states(dyn, pp.get("N", 9), sigma=pp.get("sigma", 0.3))
+sp_ = PS.grid_states(dyn, pp.get("N", pick(9, 6)), sigma=pp.get("sigma", 0.3))
 tr = PS.ThreePhononTriples(sp_, dyn, PS.cubic_bonds(dyn.lattice, {1: 6.0, 2: 3.0}))
 Tp = pp.get("T", 1.0)
 w, mp, onep, q = sp_.E, sp_.m, np.ones(sp_.P), sp_.q

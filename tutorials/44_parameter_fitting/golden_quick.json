@@ -1,0 +1,36 @@
+{
+ "check.py": {
+  "INS, noise-free: max |fit - true| over J, D, K, B": 3.5110803153770576e-13,
+  "INS, noise 0.01: J = 0.9980 +- 0.0012": true,
+  "INS, noise 0.01: D = 0.3000 +- 0.0009": true,
+  "INS, noise 0.01: K = -0.1008 +- 0.0010": true,
+  "INS, noise 0.01: B = 0.2015 +- 0.0014": true,
+  "INS: chi^2 / dof": true,
+  "INS: Monte Carlo spread (40 fits) / Jacobian error bar, J D K B": false,
+  "kappa_xy(T) only (2 % noise): D = 0.3004 +- 0.0019": true,
+  "joint INS + kappa_xy fit: every parameter within 4 sigma": true,
+  "joint fit: error bar of D below the INS-only one": true,
+  "ferromagnet: K and B along the moments not separable": true
+ },
+ "check_mnps3.py": {
+  "published J's: omega(Gamma) (meV)": 0.49515044178473616,
+  "published J's: omega(K) (meV), both branches": 1.2434497875801753e-14,
+  "published J's: omega(K) vs the published curve (meV)": 11.108599999999985,
+  "published J's: zone-centre gap (meV)": 0.49515044178473616,
+  "fit: chi^2/dof = 2.77 (21 dof)": true,
+  "fit: J1 = 1.551(0.292) meV vs published": 1.5506822783181604,
+  "fit: J2 = 0.144(0.099) meV vs published": 0.1437970286267254,
+  "fit: J3 = 0.384(0.024) meV vs published": 0.3838978738540843,
+  "fit: anisotropy field 8.58(1.26) ueV vs g mu_B H_A": 0.00857587165582251,
+  "fit with absolute sigmas: same values": true,
+  "D2 = 0.01 meV: splitting of the two branches at K": 0.0,
+  "omega(K) - omega(-K) per unit D2": 25.980762113533196,
+  "omega(M) - omega(-M), D2 = 0.01 meV": 0.0,
+  "dispersion fit with D2 free: D2 = 33.0(38.4) ueV, consistent with 0": 0.03295180009586199,
+  "IN8 J/N asymmetry corrected by P: 19(19) ueV, consistent with 0": 0.018518518518518462,
+  "95 % bound from the J/N centres: |D2| < 2.1 ueV": true,
+  "width bound: no excess width over the resolution": true,
+  "2021 IN8 centre at J/N (K) (meV) vs fitted model": 11.515,
+  "2021 IN8 centre at P (M) (meV) vs fitted model": 11.41
+ }
+}

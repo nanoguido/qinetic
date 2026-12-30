@@ -1,0 +1,12 @@
+{
+ "check.py": {
+  "sigma(w = 0.4), gamma = 0.02": -0.0020183505509211103,
+  "sigma(w = 1), gamma = 0.02": -0.002302088585512592,
+  "sigma(w = 1.6), gamma = 0.02": -0.003788338655179936,
+  "sigma(w = 1.9), gamma = 0.02": -0.008231465730648237,
+  "sign of sigma = sign of Eq. (33) (negative for dJ > 0)": true,
+  "sigma near the band edge, w = 1.9": -0.008231465730648237,
+  "injection current (linear light)": 9.237055564881303e-16,
+  "E perpendicular to the chain": 0.0
+ }
+}

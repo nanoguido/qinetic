@@ -1,0 +1,9 @@
+{
+ "check.py": {
+  "Gamma(2 nm) / Gamma(5 nm), 2 GHz": 9.28742264771078,
+  "Gamma(300 K) / Gamma(4 K), 2 GHz": 74.99640198228931,
+  "Gamma(4 GHz) / Gamma(2 GHz), 2 nm": 0.5419149383462306,
+  "spread of Gamma / Eq. (16) form, 24 points": 0.0033097983625979253,
+  "absolute: qubit rate / Eq. (16)": 9.679328980852045
+ }
+}

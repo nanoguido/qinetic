@@ -26,7 +26,7 @@ import numpy as np
 from scipy.integrate import quad
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, load, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, load, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import viscosity as V                    # noqa: E402
 from qinetic.engines.kinetic import QKTGrid, band_curvature   # noqa: E402
@@ -38,7 +38,7 @@ out = results_folder("tutorial_38")
 cfg = inputs(HERE)
 t0 = time.time()
 r = Report("Tutorial 38: viscosity of the kagome FM and the Neel AFM; bulk and rotational viscosities")
-GRID = dict(n_radial=32, n_angle=48)
+GRID = pick(dict(n_radial=32, n_angle=48), dict(n_radial=10, n_angle=12))     # Galerkin grid (quick: coarse)
 
 
 def fm(lattice, D=0.0, shell_D=None, K=-0.02, extra=None):
@@ -112,14 +112,14 @@ J, S = 1.0, cfg["model"]["S"]
 kz = -cfg["anisotropy"]["K"]
 D_pkg = cfg["interaction"][1]["D"]
 from qinetic.cli.main import topology                         # noqa: E402
-ch = topology(kag, N=60)["chern"]
+ch = topology(kag, N=pick(60, 24))["chern"]
 r.equal("Chern numbers (lowest band first)", list(ch), [1, 0, -1], source="SM: (+1, 0, -1) for D_ms > 0")
 D = abs(D_pkg) * ch[0]                                         # D_ms
 Nk = cfg["viscosity"]["N"]
 g = QKTGrid(kag, N=Nk)
 Om, kf = band_curvature(g)[..., 0], V.folded_k(g)
 kk = np.sum(kf ** 2, -1)
-sel = (kk > 1e-6) & (kk < 0.0025)
+sel = (kk > 1e-6) & (kk < pick(0.0025, 0.04))                  # quick mode: coarse grid, k < 0.2
 om2 = np.mean(Om[sel] / kk[sel])
 r.close("Omega_1 / (D/J) k^2 near Gamma, D = 0.1 (k < 0.05)", om2 / D, 2 / (9 * np.sqrt(3)), rtol=0.02,
         source="SM: 2/9sqrt3 + O(D^2, k^2)")
@@ -188,7 +188,7 @@ def afm(B=0.0, bdg=False, D=0.1, K=-0.02):
         "anisotropy": {"K": K}, "field": {"Bz": B}})
 
 
-KA, BF, NA = -0.02, 0.05, 240
+KA, BF, NA = -0.02, 0.05, pick(240, 60)
 mpg0 = V.allowed_components(SY.magnetic_point_group(afm(0.0, bdg=True)))
 mpgB = V.allowed_components(SY.magnetic_point_group(afm(BF, bdg=True)))
 r.equal("AFM, B = 0: odd coefficients allowed (magnetic point group)", " ".join(mpg0["odd"]) or "none", "none",
@@ -243,7 +243,7 @@ print(f"AFM: {time.time() - t0:.0f} s")
 plt, COLOR, INK, MUTED = style()
 fig, ax = plt.subplots(1, 3, figsize=(11, 3.2))
 a = ax[0]
-zz = np.linspace(-1.5, 6.0, 91)
+zz = np.linspace(-1.5, 6.0, pick(91, 7))
 for G, lab, ls, ref in ((Gb, r"$F_\zeta$ (bulk, $l=0$)", "-", V.SM_F_ZETA), (G4, r"$F_4$ (rotation, square)", "--", V.SM_F4),
                         (G6, r"$F_6/25$ (rotation, hexagonal)", ":", V.SM_F6)):
     sc = 25.0 if G is G6 else 1.0
@@ -258,15 +258,15 @@ a = ax[1]
 tt = np.array(Ts)
 a.loglog(tt, [abs(V.isotropic_coefficients(V.intrinsic_tensor(g, t))["eta_H"]) for t in tt], "o-", ms=4,
          color=COLOR["heat"], label=r"$|\eta_H|$ lattice Kubo bubble")
-tf = np.geomspace(tt[0], tt[-1], 40)
+tf = np.geomspace(tt[0], tt[-1], pick(40, 5))
 a.loglog(tf, [abs(V.eta_H_intrinsic_kagome(t, J, S, D, np.exp(-kz / t))) for t in tf], "--", color=MUTED,
          label=r"$\frac{1}{36\sqrt{3}\pi}\frac{D}{J}t^3{\rm Li}_3(z)$ (MT)")
 a.set_xlabel(r"$t = k_BT/JS$"); a.set_ylabel(r"$|\eta_H|$  ($\hbar/a^2$)"); a.legend(fontsize=7)
 a.set_title("kagome ferromagnet", fontsize=9)
 a = ax[2]
-Bs = np.linspace(-0.1, 0.1, 9)
+Bs = np.linspace(-0.1, 0.1, pick(9, 3))
 for T, ls in ((0.1, "-"), (0.2, "--")):
-    a.plot(Bs, [V.isotropic_coefficients(V.intrinsic_tensor(QKTGrid(afm(b), N=120), T))["eta_H"] for b in Bs], ls,
+    a.plot(Bs, [V.isotropic_coefficients(V.intrinsic_tensor(QKTGrid(afm(b), N=pick(120, 30)), T))["eta_H"] for b in Bs], ls,
            marker="o", ms=3, color=COLOR["heat"], label=f"T = {T} JS")
 a.axhline(0, color=MUTED, lw=0.6); a.axvline(0, color=MUTED, lw=0.6)
 a.set_xlabel(r"field $B$ ($JS$)"); a.set_ylabel(r"$\eta_H$  ($\hbar/a^2$)"); a.legend(fontsize=7)

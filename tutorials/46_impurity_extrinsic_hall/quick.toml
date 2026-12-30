@@ -1,0 +1,11 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller sizes
+[impurity.dirac]
+n_phi = 32
+
+[impurity.magnon_cone]
+n_energy = 8
+n_phi = 16
+
+[impurity.lattice]
+N = 18
+N_intrinsic = 30

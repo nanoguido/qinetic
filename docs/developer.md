@@ -36,9 +36,44 @@ summary; the library leaves the matplotlib backend alone (inline figures).
 
 ```bash
 pip install -e ".[test]"
-pytest -m "not slow"       # fast set (minutes): the paper's tables, gradient vs force, MnPS3 in W/m, heater, ...
-pytest                    # everything, including the slow paper-level grids
+pytest                    # fast set (default; slow tests are deselected): includes every tutorial in quick mode
+pytest -m slow            # paper-level runs only (hours on one node; optional)
+pytest -m "slow or not slow"   # everything
 ```
+
+On the cluster (`sbatch` only, never the login node):
+
+```bash
+sbatch benchmarks/cluster/tests.sbatch                     # fast suite, 12 xdist workers (--dist loadgroup), ~10 min
+sbatch benchmarks/cluster/tests.sbatch -m slow -k "test_tutorial_paper and 36_"   # one tutorial at paper level
+```
+
+### Tutorials: quick mode and full mode
+
+Every tutorial script (`tutorials/NN_*/check.py` and its `check_*.py` sections) runs in two modes:
+
+* **quick mode = regression in CI.** `QKT_QUICK=1`: the same code paths on coarse grids. `tutorials/NN_*/quick.toml`
+  (merged into `input.toml`) shrinks the tables of `qkt run`; `pick(full, quick)` from `tutorials/checks.py` shrinks
+  the sizes chosen in the scripts (k and q grids, frequencies, temperatures, time steps, iterations, samples). Coarse
+  grids do not reproduce the papers, so `Report` compares every row with the value stored by the same quick run in
+  `tutorials/NN_*/golden_quick.json` (rtol 1e-8; values that vanish on the scale of the publication value); the
+  publication column is printed for information. Reference figures are not rewritten. Seconds per tutorial:
+  `tests/test_tutorials.py::test_tutorial_quick` runs one test per script in the default suite.
+* **full mode = paper-level, optional.** The default when a script is run by hand; every row is compared with the
+  publication. Minutes to an hour per tutorial: run it when you want the fine results
+  (`pytest -m slow -k test_tutorial_paper`, or `qkt run` + `python check.py` as in each README).
+
+```bash
+QKT_QUICK=1 python tutorials/36_magnon_viscosity/check.py <results folder>   # one script in quick mode
+python tools/update_golden.py 36 38          # intended change: rewrite the golden values (on the cluster)
+python tools/update_golden.py --check        # compare only, nothing written
+git diff tutorials/*/golden_quick.json       # what moved
+```
+
+Run `tools/update_golden.py` where the tests run (it uses single-threaded BLAS and `QKT_WORKERS=1`, as the test
+suite) and say in the commit message why the numbers moved. A new tutorial needs a `golden_quick.json` (and a
+`quick.toml` when its input file has large tables); `test_every_tutorial_is_complete` checks it. A row that is not
+reproducible by construction (a wall-clock timing) takes `golden=False`.
 
 `tests/regression/golden.json` holds reference numbers of eight small models (bands, linear, second-order and light
 responses); `tests/test_regression.py` fails on any numerical change. If a change is intended, regenerate them with

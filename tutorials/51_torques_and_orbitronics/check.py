@@ -22,7 +22,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from checks import Report, inputs, save_figure, style  # noqa: E402
+from checks import Report, inputs, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import torques as TQ                          # noqa: E402
 from qinetic.experiments import orbital_pumping as OP              # noqa: E402
@@ -41,7 +41,7 @@ rfm = TQ.rashba_ferromagnet(alpha, Delta)
 
 def continuum(EF, model=rfm, ops=OPS, a=alpha, D=Delta):
     kF = TQ.rashba_closed_forms(a, max(D, 1e-12), EF)["k_minus"]
-    return TQ.response(model, TQ.polar_grid(kF + 0.6, 12000, 16), ops, EF, T_SMEAR, (1, 0))
+    return TQ.response(model, TQ.polar_grid(kF + 0.6, pick(12000, 1500), 16), ops, EF, T_SMEAR, (1, 0))
 
 
 EF0 = 2.0
@@ -83,7 +83,7 @@ kk = np.random.default_rng(0).uniform(-np.pi, np.pi, (40, 2))
 r.true("input.toml model = rashba_lattice(t = 1, lam = 0.3, Delta = 0.5) - mu",
        np.allclose(lat_model.H(kk), make((0, 0, 1)).H(kk) - cfg["model"]["mu"] * np.eye(2), atol=1e-12))
 mu_l = cfg["model"]["mu"]
-gl = TQ.bz_grid(make((0, 0, 1)), 300)
+gl = TQ.bz_grid(make((0, 0, 1)), pick(300, 60))
 tq = TQ.spin_orbit_torque(make, (0, 0, 1), gl, mu_l, 0.01, Delta)
 fl_b, dl_b = TQ.torque_components(tq["boltzmann"], (0, 0, 1))
 fl_i, dl_i = TQ.torque_components(tq["intrinsic"], (0, 0, 1))
@@ -96,7 +96,7 @@ r.close(f"  Gamma = {G}: broadened interband DL / clean intrinsic", TQ.torque_co
         rtol=2e-3, source="Li et al. 2015, O(Gamma^2)")
 # low filling: the lattice tends to the continuum (mass 1/2t, alpha = lam, energies from -4t)
 mu_low, Tl = -4.3, 0.02
-gl2 = TQ.bz_grid(make((0, 0, 1)), 700)
+gl2 = TQ.bz_grid(make((0, 0, 1)), pick(700, 100))
 tql = TQ.spin_orbit_torque(make, (0, 0, 1), gl2, mu_low, Tl, Delta)
 cfl = TQ.rashba_closed_forms(lam, Delta, mu_low + 4 * t_hop, mass=1 / (2 * t_hop))
 r.close(f"  mu = {mu_low}: lattice tau_DL / continuum closed form",
@@ -107,7 +107,7 @@ r.close(f"  mu = {mu_low}: lattice tau_FL / continuum closed form",
         source="lattice corrections O(k_F^2 a^2)")
 
 # curves for the figure: continuum torques vs E_F
-EFs = np.linspace(-0.4, 3.0, 18)
+EFs = np.linspace(-0.4, 3.0, pick(18, 4))
 EFc = np.linspace(-0.45, 3.0, 300)
 tfl_num = [-Delta * continuum(e)["sy"]["boltzmann_per_tau"] for e in EFs]
 tdl_num = [-Delta * continuum(e)["sx"]["intrinsic"] for e in EFs]
@@ -123,7 +123,7 @@ GO = dict(oh_peak=2.25, oh_peak_E=-1.10, oh_zero=0.45, sh_zero=-0.22, sh_m10=-0.
 Lop, Sop = TQ.p_orbital_operators(), TQ.spin_operators(4)
 hops = {"OH": ("current", Lop[2], 1), "SH": ("current", Sop[2], 1)}
 mus = np.round(np.arange(-2.0, 1.0001, 0.05), 3)
-Tgo, Ngo = 0.01, 60
+Tgo, Ngo = 0.01, pick(60, 16)
 go = {}
 for aso in (0.1, 0.0):
     mod = TQ.go2018_sp_cubic(alpha_so=aso)
@@ -207,7 +207,7 @@ pv = OP.pumping_voltage(d["st"], d["sim"]["j_s"][len(d["sim"]["H"]) // 2])
 r.close("  V_pump / (spin + orbital ISHE voltage at resonance)", d["own"]["decomposition"]["pump"] / pv["total"], 1.0,
         rtol=0.03, source="field-swept lineshape ~ Lorentzian")
 tN = np.array([3, 6, 10, 15]) * 1e-9
-tN_f = np.linspace(2e-9, 16e-9, 60)
+tN_f = np.linspace(2e-9, 16e-9, pick(60, 15))
 thick = {}
 for m in (nb, pt):
     st0 = OP.Stack(m, ni, **drive)

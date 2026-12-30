@@ -1,0 +1,9 @@
+{
+ "check.py": {
+  "alpha^s_xy at T = 0.2": -1.1822585095586658e-05,
+  "alpha^s_xy at T = 0.5": -0.0007589432209995131,
+  "alpha^s_xy at T = 1": -0.0029093189292913623,
+  "alpha^s_xy at T = 2": -0.004433091260457089,
+  "no longitudinal spin Seebeck current (alpha^s_xx = 0)": true
+ }
+}

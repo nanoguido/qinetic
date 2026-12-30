@@ -1,0 +1,18 @@
+{
+ "check.py": {
+  "Py|Pt: V_ISHE from j_s and the Pt strip (uV per mm)": 1092.4378558634744,
+  "Py|Pt: j_s of the driven LLG film (J/m^2)": 3.980985275236479e-08,
+  "  elliptical / circular-cone estimate": 0.12980810872904439,
+  "Py(15 nm)|Pt: Delta alpha -> linewidth -> g_r": 2.1e+19,
+  "YIG film, k = 0 magnon (GHz), L = 8, 16 -> 1/L = 0": 4.642005921399134,
+  "  precession ellipse |m_z|/|m_y| (rms over layers, 1/L -> 0)": 0.6030253595265386,
+  "  pumped spin per magnon, sum over layers / (2 w n / S)": 1.0000000000000002,
+  "AFM k = 0 modes: lower (GHz)": 233.07113513370197,
+  "AFM k = 0 modes: upper (GHz)": 289.0711351337012,
+  "MnF2 antiferromagnetic resonance w_0 (GHz)": 261.0711351337016,
+  "  lower mode: cone^2 down / up sublattice": 1.4228938035526435,
+  "  pumped spin per magnon / ferromagnet (u^2 + v^2)": 5.729319709105248,
+  "  the two modes pump opposite spins": true,
+  "  ISHE voltage of the lower mode (uV per mm)": true
+ }
+}

@@ -30,7 +30,7 @@ import numpy as np
 from scipy.special import spence
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, inputs, save_figure, style  # noqa: E402
+from checks import Report, results_folder, inputs, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines.kinetic import QKTGrid                    # noqa: E402
 from qinetic.experiments import nonlocal_pt as NL              # noqa: E402
@@ -44,7 +44,7 @@ cfg = inputs(HERE)
 r = Report("Tutorial 13, part 2: temperature dependence (nonlocal and LSSE)")
 MEV = 1.602176634e-22
 model = C.model_from_config(cfg)
-g = QKTGrid(model, N=600, shift=C.grid_shift(model))      # fine grid: thermal k ~ 0.1 at 0.5 K
+g = QKTGrid(model, N=pick(600, 80), shift=C.grid_shift(model))      # fine grid: thermal k ~ 0.1 at 0.5 K
 units = dict(energy_unit=cfg["units"]["energy_meV"] * MEV, length_unit=cfg["units"]["length_A"] * 1e-10,
              layer_spacing=cfg["units"]["layer_spacing_A"] * 1e-10)
 tau = 1e-13
@@ -72,7 +72,8 @@ r.true("deviation shrinks as T -> 0 (lattice corrections)", devs[0] < devs[1] < 
        ", ".join(f"{x:.1e}" for x in devs))
 
 # ------------------------------------------------------------------ 2. sweeps
-Ts = np.array([3.0, 5.0, 10.0, 20.0, 35.0, 50.0, 75.0, 100.0, 150.0, 200.0, 250.0, 300.0])
+Ts = pick(np.array([3.0, 5.0, 10.0, 20.0, 35.0, 50.0, 75.0, 100.0, 150.0, 200.0, 250.0, 300.0]),
+          np.array([3.0, 10.0, 50.0, 150.0, 300.0]))
 bulk = [NL.bulk_from_engine(g, T, tau, alpha_G=1e-3, **units) for T in Ts]
 sig_m = np.array([b.sigma_m for b in bulk]); lam_T = np.array([b.lambda_m for b in bulk])
 r.true("sigma_m(T) decreases on cooling (constant tau)", np.all(np.diff(sig_m) > 0),
@@ -102,7 +103,7 @@ from qinetic.models.phonons import build_phonons, spring_block  # noqa: E402
 import time                                                    # noqa: E402
 
 t0 = time.time()
-LIFE = dict(N_channels=48, N_four_magnon=12, sigma=0.8,        # k grids of the rates; elastic delta width (meV)
+LIFE = dict(N_channels=pick(48, 16), N_four_magnon=pick(12, 6), sigma=0.8,        # k grids of the rates; elastic delta width (meV)
             impurity_density=float(os.environ.get("QKT_T13_IMP", 0.06)), impurity_V0=10.0,   # per cell; Born (meV)
             alpha_G=1e-3,                                      # Gilbert damping (also the magnon-number relaxation)
             dJ=0.2,                                            # exchange striction dJ/dr (meV per lattice constant)
@@ -132,7 +133,8 @@ r.close("impurities: Born rate of the 2-8 meV magnons, mean (meV)", float(np.mea
         rtol=0.1, source="2 pi n V0^2 A_c rho(E), exact square-lattice DOS (2D limit n V0^2 A_c / 2D)")
 r.close("Gilbert: 1/tau = 2 alpha E, max rel. dev.", float(np.max(np.abs(r_gil / (2 * LIFE["alpha_G"] * stc.E) - 1))),
         0.0, atol=1e-10, source="LLG, ferromagnet")
-TsL = np.array([3.0, 5.0, 10.0, 20.0, 35.0, 50.0, 75.0, 100.0, 150.0, 200.0, 250.0, 300.0])
+TsL = pick(np.array([3.0, 5.0, 10.0, 20.0, 35.0, 50.0, 75.0, 100.0, 150.0, 200.0, 250.0, 300.0]),
+           np.array([3.0, 10.0, 50.0, 150.0, 300.0]))
 taus, shares, mp_low, fs_all = [], [], [], []
 for TK in TsL:
     Tm = K_B * TK / MEV
@@ -140,7 +142,8 @@ for TK in TsL:
     mp_low.append(float(np.mean(r_mp[low])))
     st4 = LT.grid_states(fmm, LIFE["N_four_magnon"], (0.0, min(10 * Tm, E_top)), LIFE["sigma"], shift=0.5, pad=0.0)
     if st4.P:
-        r_4m = CH.FourMagnonChannel(fm, Tm).rates(st4)
+        r_4m = CH.FourMagnonChannel(fm, Tm, patches=lambda k, T: CH.default_patches(fm, k, T, n_q=pick(32, 12),
+                                                                                 n_kp=pick(96, 32))).rates(st4)
         f4 = SS.rate_of_energy(st4.E, r_4m, n_bins=12, E_min=stc.E.min(), E_max=E_top)
     else:
         f4 = lambda e: np.zeros_like(np.asarray(e, float))

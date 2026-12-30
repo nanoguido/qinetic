@@ -1,0 +1,10 @@
+{
+ "check.py": {
+  "kappa_xy at T = 0.2": 0.0013256059859125075,
+  "kappa_xy at T = 0.5": 0.04387120633673427,
+  "kappa_xy at T = 1": 0.10094992427226496,
+  "kappa_xy at T = 2": 0.12851696735887239,
+  "kappa_xy at T = 5": 0.13794036870361032,
+  "sign: kappa_xy x C_lower < 0": true
+ }
+}

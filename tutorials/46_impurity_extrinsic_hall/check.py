@@ -20,7 +20,7 @@ import numpy as np
 from scipy.integrate import quad
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import impurity as IM                    # noqa: E402
 from qinetic.engines import responses as RS                   # noqa: E402
@@ -227,7 +227,7 @@ ax.set_xlabel(r"$\Delta/E_F$"); ax.set_ylabel(r"$\sigma_{xy}$ ($e^2/h$)")
 ax.set_title(rf"(b) versus the mass, $E_F$ = {EF:g}", fontsize=9); ax.legend(fontsize=7)
 # (c) magnon cone
 ax = axs[1, 0]
-Tf = np.linspace(0.06, max(q["temperatures"]) * 1.05, 40)
+Tf = np.linspace(0.06, max(q["temperatures"]) * 1.05, pick(40, 4))
 for key, lk in (("side_jump", "sj+adist"), ("skew4", "skew4"), ("skew3", "skew3")):
     m, ls, lab = MK[lk]
     fac = 2.0 if key == "side_jump" else 1.0                       # adist = side jump for the Dirac cone

@@ -1,0 +1,16 @@
+{
+ "check.py": {
+  "gap at K (meV)": 45.0,
+  "kappa_xy (time reversal)": -1.6075018446963442e-15,
+  "valley Hall kappa_v, FE-up, T/J1 = 0.5": 0.0596451342865334,
+  "  the same with the paper's exp(-ik.delta) (K <-> K')": -0.0596451342865334,
+  "valley Hall reversed by switching": -0.05964513428653574,
+  "orbital Hall nonzero": true,
+  "orbital Hall unchanged by switching": 0.6694154883993869,
+  "nonlinear Hall without strain (qkt run)": 1.3222194481274684e-07,
+  "3% strain along y: kappa^(1)_{y;xx}": true,
+  "reversed by ferroelectric switching": 0.4819163229739076,
+  "compressive vs tensile: opposite signs": true,
+  "linear in the strain: chi(3%) / chi(1.5%)": 2.0293520214591125
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "check.py": {
+  "magnons, A0 = 0.1: photo-induced gap at K": 0.0022436789019790737,
+  "magnons: E(Gamma)": 0.3076864915028925,
+  "magnons: Chern numbers, left / right": "[[1, -1], [-1, 1]]",
+  "magnons: kappa_xy (T = 0.5), left": true,
+  "  qkt run vs the API (another k-grid offset)": -0.03249382799865527,
+  "  right = -left (same grid)": 0.03249382799865529,
+  "  linear": 3.106523633558796e-17,
+  "graphene: gap at K": 0.004487357803958372,
+  "graphene: gap at K'": 0.004487357803958371,
+  "graphene: Chern, left / right": "[[1, -1], [-1, 1]]",
+  "graphene, A0 = 0.5: |sigma_xy| (e^2/h), mu in the gap": 0.9984538175180415,
+  "graphene, linear light: smallest gap": 8.99760248056705e-15,
+  "H_eff vs exact quasienergies: error(6) / error(12)": 4.112982488637799
+ }
+}

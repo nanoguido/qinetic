@@ -1,0 +1,13 @@
+{
+ "check.py": {
+  "bulk kappa2_{x;yy}": 0.20261656461464664,
+  "bulk kappa0_{x;yy}": -0.04035434962250018,
+  "bulk kappa1 (all components)": 1.7763568394002508e-17,
+  "ribbon centre, tau = 1": 0.14287485718498305,
+  "ribbon magnetization at the centre": -3.1628132910816947e-07,
+  "torus local coefficient, tau = 1": 0.14260628577764728,
+  "torus net current / peak current": 2.0156526763207818e-12,
+  "flake continuity, spin (orders 0, 1, 2)": 1.6375789613221059e-15,
+  "flake continuity, energy (orders 0, 1, 2)": 2.914335439641036e-15
+ }
+}

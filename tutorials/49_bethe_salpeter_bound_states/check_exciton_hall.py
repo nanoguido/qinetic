@@ -21,7 +21,7 @@ import numpy as np
 from qinetic import parallel
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import bethe_salpeter as BS                # noqa: E402
 
@@ -32,13 +32,14 @@ say = lambda *a: print(f"[{time.time() - t0:6.0f} s]", *a, flush=True)
 
 AL = 0.5                                                          # e^2 / (eps hbar v)
 X = {tau: BS.IsotropicExcitons("dirac", Delta=1.0, v=1.0, eps=1 / AL, valley=tau) for tau in (1, -1)}
-F = {tau: BS.FiniteMomentumExcitons(X[tau], N=40, n_phi=24) for tau in (1, -1)}
+F = {tau: BS.FiniteMomentumExcitons(X[tau], N=pick(40, 16), n_phi=pick(24, 10)) for tau in (1, -1)}
 Xp, Fp = X[1], F[1]
 
 # ------------------------------------------------------------------ 1. Q = 0 against the radial solver
 E0, *_ = Fp.solve([0.0, 0.0], 4)                                # 1s, 2p(-1), 2s, 2p(+1) in valley K
-s_ = Xp.solve(0, 240)[0]
-ref = (s_[0], Xp.solve(-1, 240)[0][0], s_[1], Xp.solve(1, 240)[0][0])
+NR = pick(240, 60)
+s_ = Xp.solve(0, NR)[0]
+ref = (s_[0], Xp.solve(-1, NR)[0][0], s_[1], Xp.solve(1, NR)[0][0])
 for lab, E, R in zip(("1s", "2p(-1)", "2s", "2p(+1)"), E0, ref):
     r.close(f"Q = 0, valley K: {lab} energy (Delta)", E, R, rtol=2e-5, source="radial BSE (check.py)")
 
@@ -64,14 +65,14 @@ r.close("isotropy: Omega_X(Q along 45 deg) / Omega_X(Q along x) - 1", Om_r / Om_
         source="rotation symmetry")
 Om_m, _ = F[-1].berry_curvature([Qt, 0.0])
 r.close("valley-odd: Omega_X(K') / Omega_X(K)", Om_m / Om_t, -1.0, rtol=1e-8, source="time reversal")
-Om_fine, _ = BS.FiniteMomentumExcitons(Xp, N=60, n_phi=32).berry_curvature([Qt, 0.0])
+Om_fine, _ = BS.FiniteMomentumExcitons(Xp, N=pick(60, 20), n_phi=pick(32, 12)).berry_curvature([Qt, 0.0])
 r.close("convergence: Omega_X(0.2), k grid 40 x 24 vs 60 x 32", Om_t, Om_fine, rtol=1e-3, source="finer grid")
 
 # ------------------------------------------------------------------ 4. flux of the band term (rigid envelope)
 _, b0, _, _ = Fp.solve([0.0, 0.0], 1)
 w0 = np.abs(b0[:, 0]) ** 2
 w0 /= w0.sum()
-tq, wq = np.polynomial.legendre.leggauss(400)
+tq, wq = np.polynomial.legendre.leggauss(pick(400, 100))
 tq, wq = 0.5 * (tq + 1), 0.5 * wq
 Qn = np.tan(0.5 * pi * tq)
 wQ = wq * 0.5 * pi / np.cos(0.5 * pi * tq) ** 2
@@ -82,7 +83,7 @@ r.close("band term with the Q = 0 envelope: flux / 2 pi", flux / (2 * pi), -1.0,
         source="two half-quantized Dirac fluxes, -tau")
 
 # ------------------------------------------------------------------ 5. Omega_X(Q), E(Q) and the Hall coefficient
-Qs = np.r_[np.linspace(0.0, 0.2, 11), np.linspace(0.25, 1.2, 20)]
+Qs = np.r_[np.linspace(0.0, 0.2, pick(11, 6)), np.linspace(0.25, 1.2, pick(20, 5))]
 OmQ, EQ = map(np.asarray, Fp.berry_curvatures(np.c_[Qs, np.zeros_like(Qs)]))
 BtQ = np.array(parallel.pmap(lambda Q: Fp.band_term([Q, 0.0]), list(Qs)))
 say("Omega_X(Q):", np.round(OmQ, 4))
@@ -101,7 +102,7 @@ T_cold, ZETA = 0.002, 0.1
 s_cold = BS.exciton_hall_coefficient(Qs, OmQ, EQ, T_cold, density_zeta=ZETA)
 r.close(f"cold gas (T = {T_cold} Delta): sigma_K / (n_X Omega_X(0))", s_cold / (density(T_cold, ZETA) * OmQ[0]), 1.0,
         rtol=1e-2, source="Yao-Niu: J = C x (1/hbar) int f Omega, Omega ~ Omega(0)")
-Ts = np.geomspace(0.002, 0.05, 12)
+Ts = np.geomspace(0.002, 0.05, pick(12, 4))
 sig_full = np.array([BS.exciton_hall_coefficient(Qs, OmQ, EQ, T, density_zeta=ZETA) for T in Ts])
 sig_band = np.array([BS.exciton_hall_coefficient(Qs, BtQ, EQ, T, density_zeta=ZETA) for T in Ts])
 nX = np.array([density(T, ZETA) for T in Ts])

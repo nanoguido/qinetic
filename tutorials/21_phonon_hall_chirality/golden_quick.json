@@ -1,0 +1,15 @@
+{
+ "check.py": {
+  "Chern numbers are integers (here)": 1.1102230246251565e-15,
+  "Chern numbers (increasing w)": "[1, 0, 0, -1]",
+  "no Chern numbers without the Raman term": "[0, 0, 0, 0]",
+  "kappa_xy, T = 0.2": -0.06436529109767974,
+  "kappa_xy, T = 0.5": -0.2169771916694982,
+  "kappa_xy, T = 1": -0.32220243941671667,
+  "J(h) + J(-h), T = 0.5": 2.7755575615628914e-17,
+  "J without the Raman term": 1.1095805600764718e-17,
+  "J with the Raman term": true,
+  "J mechanical (u x du/dt, default), T = 0.5": 0.11013052409162642,
+  "J canonical (q x pi), T = 0.5": -0.6386229303892456
+ }
+}

@@ -7,7 +7,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, reference, results_folder, load  # noqa: E402
+from checks import Report, reference, results_folder, load, pick  # noqa: E402
 
 out = results_folder("tutorial_06")
 gh = reference("ghader2021_bilayers")
@@ -21,7 +21,7 @@ r = Report("Tutorial 06: AB bilayer, Ghader (2021)")
 r.close("largest band difference on the path", np.abs(np.sort(d[:, 3:], 1) - gh.bands(H(d[:, 1:3]))).max(), 0.0,
         atol=1e-10, source="Suppl. Note 1")
 r.equal("Chern numbers [C4, C3, C2, C1]", top["chern"], [0, -2, 0, 2], source="text: D model")
-E, B = gh.kubo_curvature(H, gh.grid(240))                   # Berry curvature of the paper's matrix
+E, B = gh.kubo_curvature(H, gh.grid(pick(240, 48)))                   # Berry curvature of the paper's matrix
 for row in rows:
     T = row["T"]
     ours = row["linear_heat_gradient"]["hall"] / gh.CELL_AREA        # per cell -> per area

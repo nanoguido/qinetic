@@ -1,0 +1,11 @@
+{
+ "check.py": {
+  "number of corner states": 8,
+  "(corner, spin) pairs present": 8,
+  "spin polarization, min |<sz>|": 0.4999999999999992,
+  "all energies different": true,
+  "max |E - on-site energy of the corner orbital|": 0.0003847444143993961,
+  "V_d = 0: weight split between two opposite corners": 0.9999999999907995,
+  "trivial phase (u = 2, w = 4): corner states": 0
+ }
+}

@@ -37,7 +37,7 @@ import numpy as np
 from scipy.special import gamma, spence, zeta
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import magnon_interactions as MI           # noqa: E402
 from qinetic.inputs import config as C                          # noqa: E402
@@ -66,19 +66,19 @@ r.close("input.toml LSWT bands vs 4JS sqrt(1 - g^2)",
         atol=1e-8, source="Anderson 1952")
 
 afm = MI.square_afm(S, J)
-hf = MI.hartree_fock(afm, 0.0, N=128)
+hf = MI.hartree_fock(afm, 0.0, N=pick(128, 32))
 r.close("square AFM, T = 0: Z_c", float(hf.factors[0]), 1 + R_OGUCHI / (2 * S), rtol=2e-6, source="Oguchi 1960")
 r.close("square AFM: E / N J (Hartree-Fock)", float(hf.energy / 2), -2 * (S + R_OGUCHI / 2) ** 2, rtol=1e-6,
         source="Oguchi 1960")
-m64 = MI.hartree_fock(afm, 0.0, N=64).magnetization[0]
+m64 = MI.hartree_fock(afm, 0.0, N=pick(64, 16)).magnetization[0]
 r.close("square AFM: moment reduction S - <S^z> (Richardson N = 64, 128)", S - (2 * hf.magnetization[0] - m64),
         0.196602, rtol=1e-4, source="Hamer et al. 1992")
 
 T_afm = np.array([0.02, 0.05, 0.1, 0.15, 0.2])
-Z0 = float(MI.hartree_fock(afm, 0.0, N=256).factors[0])
+Z0 = float(MI.hartree_fock(afm, 0.0, N=pick(256, 48)).factors[0])
 dZ = []
 for T in T_afm:
-    dZ.append(float(MI.hartree_fock(afm, T, N=256).factors[0]) - Z0)
+    dZ.append(float(MI.hartree_fock(afm, T, N=pick(256, 48)).factors[0]) - Z0)
 dZ = np.array(dZ)
 dZ_ref = -(sqrt2 * zeta(3) / (pi * S)) * (T_afm / (2 * sqrt2 * S * J * Z0)) ** 3
 say("AFM Z(T) - Z(0):", dZ, "T^3 law:", dZ_ref, "ratio", dZ / dZ_ref)
@@ -88,7 +88,7 @@ r.close("square AFM: Z_c(T) - Z_c(0), T = 0.05 J", dZ[1], dZ_ref[1], rtol=0.01, 
 fm3 = MI.cubic_fm(1.0, 1.0)
 T_fm = np.array([0.05, 0.1, 0.2, 0.3, 0.4])
 D3 = 1.0
-soft = np.array([1 - float(MI.hartree_fock(fm3, T, N=48).factors[0]) for T in T_fm])
+soft = np.array([1 - float(MI.hartree_fock(fm3, T, N=pick(48, 12)).factors[0]) for T in T_fm])
 dyson = pi * zeta(2.5) * (T_fm / (4 * pi * D3)) ** 2.5
 dyson2 = dyson + gamma(3.5) * zeta(3.5) * T_fm ** 3.5 / (192 * pi ** 2 * D3 ** 3.5)
 say("cubic FM 1 - D(T)/D(0):", soft, "Dyson:", dyson, "with T^7/2:", dyson2)
@@ -100,7 +100,7 @@ r.close("cubic FM: 1 - D(T)/D(0), T = 0.1 JS", soft[1], dyson2[1], rtol=2e-3, so
 ETA = 0.2                                              # h / T: a small gap keeps n_q finite at q -> 0 in 2D
 
 
-def continuum_rate(x, eta=ETA, ymax=6.5, nr=160, nt=64, nphi=2048):
+def continuum_rate(x, eta=ETA, ymax=6.5, nr=pick(160, 40), nt=pick(64, 16), nphi=pick(2048, 256)):
     """(pi/2) int d^2y (x.y)^2 <B>_circle: the Born rate in units T^3 / (4 pi^3 S^2 D^2) (energies in T, momenta
     in sqrt(T/D)), Dyson vertex, eps = y^2 + eta."""
     n = lambda e: 1.0 / np.expm1(np.minimum(e, 700.0))
@@ -132,8 +132,8 @@ xs_lat = [0.5, 1.0, 2.0]
 lat_rate, cont_lat = [], []
 for x in xs_lat:
     s = np.sqrt(T4)
-    rate = fm2.relaxation_rate(np.array([x * s, 0.0]), T4, MI.Patch.square((0, 0), 6 * s, 48),
-                               MI.Patch.square((0, 0), (np.sqrt(x * x + 36) + 0.5) * s, 160))
+    rate = fm2.relaxation_rate(np.array([x * s, 0.0]), T4, MI.Patch.square((0, 0), 6 * s, pick(48, 12)),
+                               MI.Patch.square((0, 0), (np.sqrt(x * x + 36) + 0.5) * s, pick(160, 40)))
     lat_rate.append(rate * 4 * pi ** 3 / T4 ** 3)
     cont_lat.append(continuum_rate(x))
     say(f"four magnons x = {x}: lattice {lat_rate[-1]:.5f}, continuum {cont_lat[-1]:.5f}")
@@ -147,12 +147,12 @@ coef = np.polyfit(1 / xs_big, ratio_big, 2)                         # ratio = a 
 say("continuum / asymptote at x = 8, 16, 32:", ratio_big, "extrapolated:", coef[-1])
 r.close("FM four-magnon rate, eps_k >> T: continuum / closed form (x -> inf)", coef[-1], 1.0, rtol=5e-3,
         source="k^2 T^2 Li_2 / 16 pi S^2 D")
-xs_plot = np.linspace(0.25, 6.0, 24)
+xs_plot = np.linspace(0.25, 6.0, pick(24, 3))
 cont_plot = np.array([continuum_rate(x) for x in xs_plot])
 
 # ====================================================================== 3. triangular AFM, three-magnon decay
 tr = MI.TriangularAFM(S=0.5, J=1.0)
-c6, c12 = tr.lswt_constants(600), tr.lswt_constants(1200)
+c6, c12 = tr.lswt_constants(pick(600, 60)), tr.lswt_constants(pick(1200, 120))
 for key, ref in (("c0", 1.5747334), ("c1", -0.1042539), ("c2", 0.3444458), ("dS", 0.2613032)):
     r.close(f"triangular LSWT constant {key} (Richardson N = 600, 1200)", 2 * c12[key] - c6[key], ref, atol=2e-5,
             source="CZ App. A")
@@ -173,7 +173,7 @@ def kpoint(path, x):
     return np.array([pi * x, 0.0]) if path in ("GK", "G0", "KG") else x * Mpt
 
 
-def gamma_line(path, xs, n=1200):
+def gamma_line(path, xs, n=pick(1200, 120)):
     return np.array([tr.decay_rate(kpoint(path, x), n=n) for x in xs])
 
 
@@ -183,7 +183,7 @@ lines = {}
 for path, sing in (("GK", [0.5472, 0.6080]), ("MG", [0.5517, 0.5655])):
     sel = dig["path"] == path
     xd, gd = dig["x"][sel], dig["gamma"][sel]
-    xs = np.linspace(0.05, xd.max() - 0.02, 40)
+    xs = np.linspace(0.05, xd.max() - 0.02, pick(40, 6))
     ours = gamma_line(path, xs)
     ref = np.interp(xs, xd, gd)
     ok = (ref > 0.01) & np.all(np.abs(xs[:, None] - np.array(sing)[None]) > 0.02, axis=1)
@@ -199,20 +199,20 @@ for path, sing in (("GK", [0.5472, 0.6080]), ("MG", [0.5517, 0.5655])):
 # dots near Gamma (Fig. 5): patches around +-Q
 sel = dig["path"] == "G0"
 x0, g0 = dig["x"][sel][2::6], dig["gamma"][sel][2::6]
-ours0 = np.array([tr.decay_rate(kpoint("G0", x), tr.small_k_patches(kpoint("G0", x), n=400)) for x in x0])
+ours0 = np.array([tr.decay_rate(kpoint("G0", x), tr.small_k_patches(kpoint("G0", x), n=pick(400, 60))) for x in x0])
 dev0 = np.abs(ours0 / g0 - 1)
 say("near Gamma: x", x0, "ours", ours0, "CZ", g0)
 r.close("Gamma_k near Gamma: max |ours - CZ| / CZ (Fig. 5 dots)", float(np.max(dev0)), 0.0, atol=0.06,
         source="CZ Fig. 5")
-small = [tr.decay_rate(np.array([kx, 0.0]), tr.small_k_patches(np.array([kx, 0.0]), n=400)) / kx ** 2
+small = [tr.decay_rate(np.array([kx, 0.0]), tr.small_k_patches(np.array([kx, 0.0]), n=pick(400, 60))) / kx ** 2
          for kx in (0.02, 0.04)]
 say(f"Gamma_k / k^2 at k = 0.02, 0.04: {small}  (CZ Eq. (63) prints 0.789 J; their Fig. 5 dots give ~0.08 J)")
 r.close("Gamma_k ~ k^2 as k -> 0: (Gamma/k^2)(0.04) / (Gamma/k^2)(0.02)", small[1] / small[0], 1.0, rtol=0.01,
         source="CZ Sec. IV.A")
 
-kd, ed, E2 = tr.decay_map(120)
+kd, ed, E2 = tr.decay_map(pick(120, 30))
 frac = float(np.mean(E2 < ed - 1e-9))
-r.true("M point stable, 0.2 pi on Gamma-K decays", tr.threshold(Mpt, N=300) <= 1e-12 < tr.threshold([0.2 * pi, 0.0]),
+r.true("M point stable, 0.2 pi on Gamma-K decays", tr.threshold(Mpt, N=pick(300, 60)) <= 1e-12 < tr.threshold([0.2 * pi, 0.0]),
        f"decay region: {frac:.2f} of the zone", source="CZ Sec. V")
 
 # ====================================================================== figure

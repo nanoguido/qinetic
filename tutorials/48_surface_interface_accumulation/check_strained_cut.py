@@ -34,7 +34,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.analysis import tools as AN                       # noqa: E402
 from qinetic.engines import accumulation as AC                 # noqa: E402
@@ -49,7 +49,7 @@ r = Report("Tutorial 48 (strained cut): net second-order heat current and kappa_
 t0 = time.time()
 
 T, TAU, U = 1.0, 2.0, 0.1
-NK, NYS, NKX = 96, (120, 200), 60
+NK, NYS, NKX = pick(96, 30), pick((120, 200), (30, 50)), pick(60, 20)
 base = C.load(os.path.join(HERE, "input.toml"))
 
 

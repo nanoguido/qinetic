@@ -1,0 +1,9 @@
+{
+ "check.py": {
+  "filled bands": "[0]",
+  "Chern number of the filled band": 0,
+  "winding of the Zak phase (x, y)": "[0, 0]",
+  "|P_x| (units of e a)": 0.49999999999999983,
+  "|P_y| (units of e a)": 0.49999999999999983
+ }
+}

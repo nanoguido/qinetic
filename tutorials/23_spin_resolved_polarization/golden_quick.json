@@ -1,0 +1,14 @@
+{
+ "check.py": {
+  "P_up   (D + V on A)": 0.11101016258302993,
+  "P_down (V - D on A)": -0.06106356282073244,
+  "case 1 (V = 0): charge dipole P_up + P_down": 0.0,
+  "case 1 (V = 0): spin dipole P_up - P_down": true,
+  "spin dipole odd in D": -2.7755575615628914e-17,
+  "case 2 (V = 0.2): charge dipole P_e": true,
+  "P_e odd in V": -9.499303603166531e-07,
+  "one electron per cell (D = 1.5, V = 0.8): filled bands (up, down)": "(1, 0)",
+  "one electron per cell: magnetization (hbar per cell)": 0.5,
+  "one electron per cell: P_e = P_up": 0.15681666477577433
+ }
+}

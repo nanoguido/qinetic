@@ -19,7 +19,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import photogalvanic as PG                # noqa: E402
 
@@ -76,8 +76,8 @@ r.true("same, Abelian (per-band U(1)) transport: changes with the twist",
        f"spread {np.ptp(G_band) / abs(ref):.2f} |ref|", source="the Abelian recipe fails")
 
 # ------------------------------------------------------------------ 2. spectra: sectors, selection rules
-w = np.linspace(0.5, 7.0, 53)
-kw = dict(N=72, broadening=0.1)
+w = np.linspace(0.5, 7.0, pick(53, 14))
+kw = dict(N=pick(72, 24), broadening=0.1)
 st = PG.shift_tensor(tb, w, **kw)
 ij = PG.injection_current(tb, w, **kw)
 gmax, emax = np.max(np.abs(st["gyration"])), np.max(np.abs(ij["eta"].real))

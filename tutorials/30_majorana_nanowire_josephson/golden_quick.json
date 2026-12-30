@@ -1,0 +1,33 @@
+{
+ "check.py": {
+  "transition V_z where M flips (bisection)": 0.36055512772873044,
+  "Majorana number for V_z = 0, 0.2, 0.6, 1": "[1, 1, -1, -1]",
+  "gap at k = 0": 0.2394448724536009,
+  "150 sites, V_z = 0.6: one Majorana at each end": false,
+  "lowest level, 100 -> 150 sites: V_z = 0.6 falls, V_z = 0.2 stays": false,
+  "G(0), barrier U = 1 (qkt run)": 1.9999996052317972,
+  "G(0), barrier U = 0": 1.99999978740747,
+  "G(0), barrier U = 3": 1.9999998155893626,
+  "trivial wire (V_z = 0.2): G(0), U = 3, 6, 12": true,
+  "trivial wire: G(0) / tau_N^2, U = 12 vs U = 6": 0.1683557519571805,
+  "tau_N, barrier U = 1 (Caroli, both spins / 2)": 0.8144712345469319,
+  "Andreev level, spin (Kramers) degeneracy": 2.7755575615628914e-16,
+  "ABS / Delta, tau = 1, phi = pi/2 (Delta -> 0)": 0.7136736799885365,
+  "ABS / Delta, U = 1, phi = 0.5 pi (Delta -> 0)": 0.7870561236533534,
+  "ABS / Delta, U = 1, phi = 1 pi (Delta -> 0)": 0.4453516910944395,
+  "current, tau = 1, T = 0, phi = pi/2: hbar I / e Delta (Delta -> 0)": 0.7000976460060956,
+  "current, U = 1, T = Delta/2, phi = pi/2 (Delta -> 0)": 0.3389849340451434,
+  "I = (2e/hbar) dF/dphi (U = 1, T = Delta/2)": 0.05867849526438673,
+  "tunnel limit (tau = 0.011): I_c R_N / (pi Delta / 2e), T = 0 (Delta -> 0)": 1.0003188767951534,
+  "tunnel limit (tau = 0.011): I_c R_N / (pi Delta / 2e), T = 0.5 Delta (Delta -> 0)": 0.7603314032829942,
+  "Kitaev junction, U = 1: E(0) / (Delta_0 sqrt(tau)) (Delta -> 0)": 1.0011992903053333,
+  "Kitaev junction: E(2 pi) / E(0), level followed": -0.9999999999999988,
+  "Kitaev junction: E(4 pi) / E(0)": 1.0,
+  "Kitaev junction: the level changes sign in": true,
+  "nanowire junction (V_z = 0.6, U = 1): E(2 pi) / E(0)": -1.0000000000000029,
+  "s-wave junction (U = 1): level followed from pi to 3 pi stays > 0 and returns": true,
+  "[josephson] levels E_n(phi) vs JosephsonJunction.andreev_levels, max deviation": 0.0,
+  "[josephson] current I(phi), T = 0 and 0.05, vs JosephsonJunction.current": 0.0,
+  "[josephson] followed level: max |E(phi + 2 pi) + E(phi)| / E(0.05 pi)": 1.0045817227531257
+ }
+}

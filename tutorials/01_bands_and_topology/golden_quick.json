@@ -1,0 +1,9 @@
+{
+ "check.py": {
+  "largest band difference on the path": 3.552713678800501e-15,
+  "gap at Gamma": 0.09999999999999887,
+  "gap at K": 0.5196152422706655,
+  "|Chern numbers| (lower, upper band)": "[1, 1]",
+  "opposite Chern numbers": true
+ }
+}

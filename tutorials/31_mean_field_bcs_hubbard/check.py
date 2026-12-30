@@ -26,7 +26,7 @@ from scipy.optimize import brentq
 from scipy.special import ellipkm1, zeta
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, inputs, save_figure, style  # noqa: E402
+from checks import Report, results_folder, inputs, save_figure, style, pick  # noqa: E402
 
 out = results_folder("tutorial_31")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,9 +37,9 @@ from qinetic.inputs import config as C                         # noqa: E402
 from qinetic.models import meanfield as MF                      # noqa: E402
 
 # ------------------------------------------------------------------ mean-field parameters (not yet a TOML table)
-U_BCS, N_BCS = -1.5, 240             # attractive U; k grid
-N_FM, T_FM, FILL_FM = 200, 0.05, 0.7  # Stoner: k grid, temperature, electrons per site
-U_AF, U_AF2, N_AF = 4.0, 2.0, 120     # Neel: U at T = 0, U of the T scan, k grid of the two-site cell
+U_BCS, N_BCS = -1.5, pick(240, 60)            # attractive U; k grid
+N_FM, T_FM, FILL_FM = pick(200, 50), 0.05, 0.7 # Stoner: k grid, temperature, electrons per site
+U_AF, U_AF2, N_AF = 4.0, 2.0, pick(120, 30)    # Neel: U at T = 0, U of the T scan, k grid of the two-site cell
 MIXING = 0.5                          # linear mixing x <- (1 - a) x + a x_out (BCS: a = 1, the gap map is monotone)
 
 t = -cfg["hopping"][0]["bonds"][0][4]
@@ -60,7 +60,7 @@ def eps_integral(h, center, s, points=()):
     to_u = lambda e: np.arcsinh((e - center) / s)
     br = sorted({to_u(-4 * t), to_u(4 * t), to_u(0.0)} | {to_u(p) for p in points})
     g = lambda u: h(center + s * np.sinh(u)) * s * np.cosh(u)
-    return sum(quad(g, a, b, limit=500, epsabs=1e-13, epsrel=1e-10)[0] for a, b in zip(br[:-1], br[1:]))
+    return sum(quad(g, a, b, limit=500, epsabs=1e-13, epsrel=pick(1e-10, 1e-7))[0] for a, b in zip(br[:-1], br[1:]))
 
 
 def gap_sum(D, T, center):
@@ -138,7 +138,7 @@ kF = np.arccos(-mu / (4 * t))                                  # (kF, kF) on the
 EFS = np.linalg.eigvalsh(bcs0.model.H(np.array([kF, kF])))
 r.close("Bogoliubov energies on the Fermi surface: max |E| - Delta", np.max(np.abs(np.abs(EFS) - D0)), 0.0,
         atol=1e-12, source="E = sqrt(xi^2 + Delta^2)")
-g = QKTGrid(bcs0.model, N=60, shift=0.37)                      # the converged model runs in every engine
+g = QKTGrid(bcs0.model, N=pick(60, 24), shift=0.37)                      # the converged model runs in every engine
 r.true("converged model: BdG superconductor, spectrum in +-E pairs, gap >= Delta",
        bcs0.model.extra.get("superconductor") and np.allclose(np.sort(g.L, -1), -np.sort(g.L, -1)[..., ::-1])
        and np.min(np.abs(g.L)) >= D0 - 1e-12, f"min |E| on the grid {np.min(np.abs(g.L)):.5f}", source="BdG")
@@ -172,7 +172,9 @@ def dos_ferro(U, T, n):
         return ns(1, m0) - ns(-1, m0)
     ms = np.linspace(n, 0.05, 14)
     vals = [m_out(m) - m for m in ms]
-    i = next(j for j in range(len(ms) - 1) if vals[j] * vals[j + 1] <= 0)
+    i = next((j for j in range(len(ms) - 1) if vals[j] * vals[j + 1] <= 0), None)
+    if i is None:                                   # no ferromagnetic solution at this U (coarse U_c in quick mode)
+        return np.nan
     return brentq(lambda m: m_out(m) - m, ms[i + 1], ms[i], xtol=1e-13)
 
 
@@ -208,18 +210,18 @@ r.close(f"Neel U = {U_AF2:g}: m(T_N / 2) [{afT.iterations} it.]", afT.m_staggere
 # reference figure: (a) BCS gap vs T; (b) Stoner moment vs U; (c) Neel moment vs T
 plt, COLOR, INK, MUTED = style()
 fig, (a, b, c) = plt.subplots(1, 3, figsize=(9.6, 2.7))
-x = np.linspace(0.02, 0.995, 40)
+x = np.linspace(0.02, 0.995, pick(40, 3))
 a.plot(x, [dos_gap(U_BCS, tr * Tc, mu) / D0_dos for tr in x], color=MUTED, ls="--", label="gap equation (DOS)")
 a.plot(x, [universal_gap(tr) / universal_gap(1e-3) for tr in x], color=MUTED, ls=":", label="universal BCS")
 a.plot(*np.array([(tr, D / D0) for tr, D in gaps]).T, "o", color=COLOR["spin"], label="Qinetic, self-consistent")
 a.set_xlabel(r"$T/T_c$"); a.set_ylabel(r"$\Delta(T)/\Delta(0)$"); a.set_title(f"BCS, U = {U_BCS:g}", fontsize=8)
 a.legend(fontsize=6.5)
-Us = np.r_[0.99, np.linspace(1.0, 1.5, 11)] * Uc            # first order: the ferromagnet survives just below U_c
+Us = np.r_[0.99, np.linspace(1.0, 1.5, pick(11, 2))] * Uc            # first order: the ferromagnet survives just below U_c
 b.plot(Us / Uc, [dos_ferro(U, T_FM, FILL_FM) for U in Us], color=MUTED, ls="--", label="DOS")
 b.plot([1.1, 0.99], [fm.m_uniform, fmb.m_uniform], "o", color=COLOR["spin"], label="Qinetic")
 b.set_xlabel(r"$U/U_c$"); b.set_ylabel("magnetization $m$"); b.set_title(f"Stoner, n = {FILL_FM:g}", fontsize=8)
 b.legend(fontsize=7)
-y = np.linspace(0.02, 0.995, 30)
+y = np.linspace(0.02, 0.995, pick(30, 3))
 c.plot(y, [2 * dos_gap(U_AF2, tr * TN, 0.0) / U_AF2 for tr in y], color=MUTED, ls="--", label="gap equation (DOS)")
 c.plot([0.5], [afT.m_staggered], "o", color=COLOR["spin"], label="Qinetic")
 c.set_xlabel(r"$T/T_N$"); c.set_ylabel(r"staggered $m$"); c.set_title(f"Neel, U = {U_AF2:g}", fontsize=8)

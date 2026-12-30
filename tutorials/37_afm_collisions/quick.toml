@@ -1,0 +1,4 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller sizes
+[collisions]
+N_rate = 100
+N = 10

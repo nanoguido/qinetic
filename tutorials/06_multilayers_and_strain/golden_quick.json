@@ -1,0 +1,10 @@
+{
+ "check.py": {
+  "largest band difference on the path": 1.3322676295501878e-14,
+  "Chern numbers [C4, C3, C2, C1]": "[0, -2, 0, 2]",
+  "kappa_xy at T = 0.5": -0.03412297292637903,
+  "kappa_xy at T = 1": -0.22521591954780223,
+  "kappa_xy at T = 2": -0.4347475375948169,
+  "second-order heat current = 0": true
+ }
+}

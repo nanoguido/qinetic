@@ -1,0 +1,27 @@
+{
+ "check.py": {
+  "Wannier90: max |E_imported - E_input| (eV), path + 200 random k": 5.167799521643701e-10,
+  "Wannier90: Wannier centres vs orbital positions (A), max dev.": 0.0,
+  "Wannier90: Chern numbers (imported, input)": "[-1, 1]",
+  "Chern numbers are +-1": true,
+  "Wannier90: shift current sigma^yyy(w), max dev. / max": 1.943920019849686e-11,
+  "phonopy: max |w^2_imported - w^2_springs| / max w^2, Gamma-M-K-Gamma": 3.860767790120877e-15,
+  "phonopy: three acoustic modes at Gamma, max |w^2| (eV/A^2/amu)": 7.771561172376098e-16,
+  "phonopy: w_LO,TO(Gamma) (THz)": 46.22275037815856,
+  "phonopy: w_ZO(Gamma) (THz)": 22.098701461638907
+ },
+ "check_3d.py": {
+  "Wannier90: weyl_hr.dat is a 3D BlochTable": true,
+  "Wannier90 3D: max |E_imported - E_model| (300 random k)": 4.440892098500626e-15,
+  "Wannier90 3D: Im tr beta (window at w = 0.8), mu at the node": -0.07957747154594742,
+  "phonopy: a 4 x 4 x 4 supercell gives a 3D PhononTable": true,
+  "phonopy 3D: max |w^2_imported - w^2_springs| / max w^2, Gamma-X-M-Gamma-R": 1.4573263231097603e-15,
+  "phonopy 3D: three acoustic modes at Gamma, max |w|": 6.048044971152244e-09,
+  "phonopy 3D: optical w(Gamma) (THz)": 12.20456827366172,
+  "phonopy 3D: w(R) of the light sublattice (THz)": 10.000514184697922,
+  "phonopy 3D: w(R) of the heavy sublattice (THz)": 6.9957989385148815,
+  "phonopy 3D: heat capacity at 1e5 K (k_B per cell)": 5.99999142310948,
+  "phonopy 3D: RTA kappa (tau = 1 ps, 300 K), max off-diagonal / kappa_xx": 2.5141490251645084e-16,
+  "phonopy 3D: kappa_yy / kappa_xx": 0.999999999999997
+ }
+}

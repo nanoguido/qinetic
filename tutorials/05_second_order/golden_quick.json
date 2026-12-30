@@ -1,0 +1,12 @@
+{
+ "check.py": {
+  "C (Fig. 3 quantity) at T0 = 0.1": -0.18028036097974687,
+  "C at T0 = 0.1, read off the figure": -0.18028036097974687,
+  "C (Fig. 3 quantity) at T0 = 0.2": -0.47308737360951,
+  "C (Fig. 3 quantity) at T0 = 0.3": -0.607917591933462,
+  "x;xy / y;xx + 1/2 at tau^1 (every T)": 5.551115123125783e-17,
+  "x;xx = x;yy = y;xy = y;yy = 0 at tau^1": true,
+  "tau^2 and tau^0 terms = 0": true,
+  "linear spin Nernst = 0": true
+ }
+}

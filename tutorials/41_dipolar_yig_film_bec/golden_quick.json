@@ -1,0 +1,29 @@
+{
+ "check.py": {
+  "input.toml S = M_s l^3 / 2 mu_B": 910.86,
+  "input.toml |J| S = rho_ex / l^2 (GHz)": 59.05469724,
+  "input.toml gamma H (GHz)": 2.7992,
+  "one layer + Ewald dipoles: uniform mode (GHz)": 4.7562309369030045,
+  "uniform mode (GHz), L = 10, 20 -> 1/L = 0": 4.64205035358268,
+  "backward volume, kd = 0.5 (GHz)": 4.477323812206946,
+  "backward volume, kd = 1.0 (GHz)": 4.689995758587056,
+  "Damon-Eshbach, kd = 0.1 (GHz)": 4.764844321166489,
+  "Damon-Eshbach, kd = 0.5 (GHz)": 5.190860742171862,
+  "backward-volume minimum k_min d": 0.45886869451315593,
+  "  k_min (rad/cm)": 92693.25600217274,
+  "  E_min (GHz)": 4.476044773079694,
+  "  depth below Kittel (GHz)": 0.16600558050298542,
+  "  pocket mass along M, m_x (1/GHz d^2)": 0.6592149631715687,
+  "  m_y lattice / KS - 1 for d = 25, 50, 100 nm": true,
+  "lowest state of the window (GHz)": 4.4879231379048425,
+  "two-pocket density, (E_min - mu)/T = 1.0": 7.68636245517995e-07,
+  "two-pocket density, (E_min - mu)/T = 0.3": 2.2980710267700527e-06,
+  "two-pocket density, (E_min - mu)/T = 0.1": 4.157443866748179e-06,
+  "condensate in the two minima +-k_min": true,
+  "  shared equally (ideal gas): n(+k) / n(-k)": 1.0000000058965623,
+  "  condensate fraction at 5 n_c (grid)": true,
+  "contact coefficients: A(+k) / A(-k)": 1.0000000000000002,
+  "  B / A (overlap of the two condensates)": 1.0000000000000002,
+  "  contact repulsion: one condensate (W = 4B > 2A)": true
+ }
+}

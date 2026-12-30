@@ -27,7 +27,7 @@ from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.engines import ac_response as AC                 # noqa: E402
 from qinetic.engines import channels as CH                    # noqa: E402
@@ -73,7 +73,7 @@ chi = lb.ac(o[0], b[0], w)
 r.close("electrons: omega -> 0 of the real-time solution / Lifetimes.conductivity (Callaway N + R)",
         lb.dc(o[0], b[0]), life.conductivity(T, "charge")[0, 0], rtol=1e-6,          # Lifetimes.solve: eta = 1e-9
         source="static Boltzmann solution")
-t_imp = np.linspace(0.0, 25.0 / p["gamma_R"], 250001)
+t_imp = np.linspace(0.0, 25.0 / p["gamma_R"], pick(250001, 25001))
 imp = lb.signal(o[0], b[0], t_imp, "delta")
 ft = TD.fourier(t_imp, imp, w)
 r.close("electrons: max |FT[impulse response] - chi(omega)| / |chi(0)|", float(np.max(np.abs(ft - chi)) / abs(chi[0])),

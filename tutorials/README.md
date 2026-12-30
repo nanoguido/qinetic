@@ -8,7 +8,19 @@ python tutorials/02_thermal_hall/check.py results/tutorial_02      # table: Qine
 ```
 
 Every folder has `input.toml` (commented), `README.md` (goal, commands, what to look at, try next) and `check.py`.
-`pytest -m slow tests/test_tutorials.py` runs them all (about 1–2 min).
+Two modes (details in `docs/developer.md`):
+
+* **quick mode = regression in CI** (`QKT_QUICK=1`, part of the default `pytest`): the same code on coarse grids
+  (`quick.toml`, `pick(full, quick)`), compared with the stored values of the same quick run (`golden_quick.json`).
+  It says that nothing is broken, not that the paper is reproduced. Seconds per tutorial.
+* **full mode = paper-level, optional** (the default when you run a script by hand): compared with the publication.
+  Minutes to an hour per tutorial; run it when you want the fine results.
+
+```bash
+pytest tests/test_tutorials.py                     # quick mode, every tutorial
+pytest -m slow tests/test_tutorials.py             # full mode, paper level (hours; on the cluster)
+python tools/update_golden.py 36                   # after an intended change: new golden values of tutorial 36
+```
 
 | # | feature | publication |
 |---|---|---|

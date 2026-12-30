@@ -1,0 +1,11 @@
+{
+ "check.py": {
+  "max |s(y)/s(w/2) - Eq. (8)|, w = 5 um": 1.1102230246251565e-16,
+  "accumulation odd in y": true,
+  "s_edge(w = 1 um) / s_edge(w = 5 um)": 0.46838684390227836,
+  "s_edge(w = 2 um) / s_edge(w = 5 um)": 0.7719269398210887,
+  "s_edge(w = 10 um) / s_edge(w = 5 um)": 1.0134752822213042,
+  "Eq. (5): max relative deviation of 1/V from a line in coth(w/2l_m), 4 widths": 4.440892098500626e-16,
+  "eta_m / (1 + 2 eta_e coth(d/l_e)) > 0 (intercept/slope)": true
+ }
+}

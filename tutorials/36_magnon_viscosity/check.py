@@ -24,7 +24,10 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, ROOT, inputs, results_folder, load  # noqa: E402
+from checks import Report, ROOT, inputs, results_folder, load, pick, QUICK  # noqa: E402
+
+GA = pick(dict(n_radial=40, n_angle=80), dict(n_radial=12, n_angle=16))      # Galerkin grids (quick: coarse)
+GB = pick(dict(n_radial=40, n_angle=40), dict(n_radial=12, n_angle=12))
 
 from qinetic.engines import viscosity as V                    # noqa: E402
 from qinetic.engines.kinetic import QKTGrid                   # noqa: E402
@@ -46,7 +49,7 @@ N = cfg["bulk"]["N"]
 model = C.model_from_config(cfg)
 g = QKTGrid(model, N=N)
 from qinetic.cli.main import topology                         # noqa: E402
-C_low = topology(model, N=60)["chern"][0]
+C_low = topology(model, N=pick(60, 24))["chern"][0]
 D = abs(D_pkg) * C_low                                        # D_ms: C_- = sgn D_ms (SM)
 r.close("Chern number of the lowest band", C_low, -np.sign(D_pkg), atol=0, source="C_- = sgn D_ms, D_ms = -D")
 
@@ -83,9 +86,9 @@ r.close("lowest-band mass m (hbar^2/J S a^2)", up["m"], 2 / (3 * J * S), rtol=1e
 r.close("c_L = eta_0 a^2 kappa^2 / (J S T)", up["eta0_over_T"] * kz ** 2 / (J * S), 4 / 9, rtol=1e-6, source="MT: c_L = 4/9")
 
 # ------------------------------------------------------------------ 3. Galerkin solution of the transport equation
-G0 = V.MagnonGalerkin(0.0, n_radial=40, n_angle=80)          # dilute; angles converge slowest
+G0 = V.MagnonGalerkin(0.0, **GA)          # dilute; angles converge slowest
 r.close("F_eta(0+, 0)", G0.F(0.0), 1.0, rtol=1e-4, source="MT (i): exact eigenmode")
-Fz = V.MagnonGalerkin(2e-3, n_radial=40, n_angle=80).F(0.0)                # same grid as G0
+Fz = V.MagnonGalerkin(2e-3, **GA).F(0.0)                # same grid as G0
 r.close("[1 - F(z,0)/F(0+,0)]/z, z = 0.002", (1 - Fz / G0.F(0.0)) / 2e-3, 5 / 8, rtol=5e-3, source="MT (ii): 1 - 5z/8")
 Fm, zm = G0.F_max()
 r.close("max_zeta F_eta(0+, zeta)", Fm, 2.300, rtol=5e-4, source="MT (iii), SM Table F: 2.300")
@@ -96,13 +99,13 @@ r.close("G_eta(0+) = lim zeta^2 F", G0.G(), 0.6529, rtol=2e-4, source="SM Eq. (e
 r.true("one-function bound 1/(1 - 2 zeta + 2 zeta^2) <= F", all(V.one_function_bound(s) <= G0.F(s) + 1e-4
        for s in np.linspace(-2, 4, 25)), source="SM Eq. (bound)")
 for z, ref in ((0.5, (0.6546, 1.0965, 0.1707, 1.232, 0.6616)), (0.9, (0.2766, 0.3511, 0.1081, 0.372, 0.7189))):
-    Gz = V.MagnonGalerkin(z, n_radial=40, n_angle=40)
+    Gz = V.MagnonGalerkin(z, **GB)
     ours = (Gz.F(0.0), Gz.F(1.0), Gz.F(-1.0), Gz.F_max(0.4, 1.0, 31)[0], Gz.G())
     for lab, a, b in zip(("F(z,0)", "F(z,1)", "F(z,-1)", "max F", "G_eta"), ours, ref):
         r.close(f"z = {z}: {lab}", a, b, atol=2e-4 if lab != "max F" else 1e-3, source="SM Table F")
 # the manuscript's scripts (outputs printed by paper/checks/*.py): eta0_check is a one-function variational bound
 for z, ref in ((0.01, 0.99374), (0.05, 0.96846), (0.1, 0.93630)):
-    Fz = V.MagnonGalerkin(z, n_radial=40, n_angle=40).F(0.0)
+    Fz = V.MagnonGalerkin(z, **GB).F(0.0)
     r.close(f"eta0_check.py, z = {z} (lower bound)", Fz, ref, rtol=3e-4, source="paper/checks/eta0_check.py")
 
 # interference_check.py (Gauss-Laguerre x Cartesian angles, K = 8; its grid is good to ~1e-3): F at zeta = 0.3, 0.5,
@@ -115,10 +118,10 @@ for zeta, ref in ((5.0, 0.9050), (20.0, 0.7073)):
             source="paper/checks")
 
 # ------------------------------------------------------------------ 4. eta(T): maximum and field dependence
-zs = np.linspace(0.8, 0.95, 61)
+zs = np.linspace(0.8, 0.95, pick(61, 11))
 r.close("dilute: k_B T*/S kappa_z (max of zeta F)", 2 * zs[int(np.argmax([s * G0.F(s) for s in zs]))], 1.75,
         atol=0.006, source="MT Fig. 2: 1.75")
-grid = dict(n_radial=32, n_angle=32)
+grid = pick(dict(n_radial=32, n_angle=32), dict(n_radial=10, n_angle=10))
 Tstar = {}
 for Bf in (0.0, 0.02):
     Tstar[Bf] = V.temperature_of_maximum(J, S, kz, B=Bf, c_L=4 / 9, **grid)[0] / (S * kz)
@@ -149,7 +152,7 @@ for T in cfg["calculation"]["temperatures"]:
 r.true("sign of eta_H = sign of -D_ms (= C_-)", np.sign(c["eta_H"]) == -np.sign(D), source="MT")
 
 # ------------------------------------------------------------------ 6. skew scattering
-sk = V.SkewScattering(G0)
+sk = V.SkewScattering(G0, n_radial=pick(16, 8), n_angle=pick(24, 12))      # (the defaults in full mode)
 for zeta, a, b in zip(V.SKEW_TABLE["zeta"], V.SKEW_TABLE["g0"], V.SKEW_TABLE["g1"]):
     if zeta in (0.0, 0.63, 1.0, -1.0, 4.0):
         g0, g1 = sk.g(zeta)
@@ -168,7 +171,7 @@ r.true("eta_H^sk / eta_H^(0) for 0.65 <= zeta <= 2, B = 0", all(1e4 <= x <= 1e5 
 
 # ------------------------------------------------------------------ 7. Ferreiros-Vozmediano thermal weight
 cf = {**cfg, "anisotropy": {"K": 0.0}}
-gf = QKTGrid(C.model_from_config(cf), N=600, shift=0.5)
+gf = QKTGrid(C.model_from_config(cf), N=pick(600, 120), shift=0.5)
 for T, ref in ((0.05, -3.237e-06), (0.12, -5.441e-05), (0.3, -2.212e-03), (1.0, -1.274e-01)):
     r.close(f"thermal Berry weight C(t = {T})", V.berry_thermal_weight(gf, T), ref, rtol=1e-3,
             source="paper/checks/ferreiros_C.py")
@@ -200,6 +203,8 @@ else:
 
 # ------------------------------------------------------------------ figure
 try:
+    if QUICK:                                    # coarse grids: keep the reference figure
+        raise ImportError
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

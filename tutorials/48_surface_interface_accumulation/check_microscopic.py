@@ -20,7 +20,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, save_figure, style  # noqa: E402
+from checks import Report, results_folder, save_figure, style, pick  # noqa: E402
 
 from qinetic.analysis import tools as AN                       # noqa: E402
 from qinetic.engines import accumulation as AC                # noqa: E402
@@ -34,7 +34,7 @@ out = results_folder("tutorial_48")
 os.makedirs(out, exist_ok=True)
 r = Report("Tutorial 48 (microscopic): kinetic ribbon against drift-diffusion, FM honeycomb")
 
-T, Ny, Nkx, Nbulk = 1.0, 160, 120, 90
+T, Ny, Nkx, Nbulk = 1.0, pick(160, 40), pick(120, 30), pick(90, 30)
 model = C.model_from_config(C.load(os.path.join(ROOT, "examples", "fm_honeycomb.toml")))
 g = QKTGrid(model, N=Nbulk)
 data = {}

@@ -1,0 +1,35 @@
+{
+ "check.py": {
+  "Rice-Mele sigma^xxx(w): package vs geometric closed form, max dev. / max": 3.835335579697353e-15,
+  "Rice-Mele sigma^xxx at w = 2.0, 2.8, 3.6 (narrow broadening 0.002) vs exact delta, max rel. dev.": 1.560027907721029e-05,
+  "Rice-Mele: sigma(-delta) + sigma(delta), max / max": 0.0,
+  "Rice-Mele: sigma(-Delta) + sigma(Delta), max / max": 2.840989318294336e-16,
+  "sum rule: int dw sigma^xxx(w) / delta-free integral": 1.0,
+  "Rice-Mele (2 bands): r^b_(nm;a) sum rule vs finite differences, max dev. / max": 4.477984061299999e-11,
+  "Lieb lattice (3 bands): r^b_(nm;a) sum rule vs finite differences, max dev. / max": 1.806721318498377e-10,
+  "Lieb lattice: r^b_mn r^c_(nm;a) under random eigenvector phases, max change": 6.206335383118183e-17,
+  "gapped graphene: max |sigma^xxx, xyy, yxy, yyx| / max |sigma^yyy|": 1.5082439022365655e-15,
+  "gapped graphene: max |sigma^yxx + sigma^yyy|, |sigma^xxy + sigma^yyy| / max": 2.8694355464591646e-15,
+  "gapped graphene: sigma^yyy(-Delta) + sigma^yyy(Delta), max / max": 7.970654295719902e-17,
+  "gapped graphene: no absorption below the gap 2 Delta = 1": true,
+  "Weyl node: Im tr beta, window w0 = 0.8 +- 0.1, box around the node": -0.07958588153176069,
+  "Weyl semimetal, whole zone (N = 128^3): Im tr beta at w0 = 0.8": -0.07768547150273425,
+  "Weyl semimetal: Re tr beta at w0 = 0.8 / |quantum|": -5.109182370129831e-18,
+  "Weyl semimetal: both nodes active (w >> 4 lam = 2) -> tr beta -> 0": true
+ },
+ "check_nonabelian.py": {
+  "Kramers splitting, max over 40 k (lower, upper pair)": 2.220446049250313e-15,
+  "Tr[r^b D_a r^c]: sum rule vs Wilson-line finite differences, max rel. dev.": 5.45973983560572e-10,
+  "multiplet traces under 5 random U(2) x U(2) gauges, max dev. / max": 1.779006789795604e-15,
+  "circular-shift integrand, Wilson transport, smooth U(2) twists: max dev. / |ref|": 3.060523475198978e-11,
+  "same, Abelian (per-band U(1)) transport: changes with the twist": true,
+  "PT: linear shift current / circular shift current": 3.510803832616996e-15,
+  "PT: circular injection / linear injection": 1.7535079901711131e-15,
+  "T (spinless gapped graphene): gyration / linear shift": 1.238498353270901e-15,
+  "T: linear injection / circular injection": 5.7097901714732025e-15,
+  "Neel along z: chi(4 bands) - chi(up) - chi(down), max / max": 2.2273115240715624e-15,
+  "stagger 0.0001 < tol: circular shift vs degenerate, max dev. / max": 4.848644131711343e-06,
+  "stagger 0.0001 resolved (Abelian): circular shift differs from degenerate": true,
+  "stagger resolved: linear injection, max dev. / max": 0.0003652025355039391
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "check.py": {
+  "linear Hall effect vanishes (time reversal)": true,
+  "tau^1 coefficient x;xx (per area)": -0.00011838060389556489,
+  "tau^1 coefficient x;xy (per area)": -0.005177831494843313,
+  "tau^1 coefficient x;yy (per area)": 0.017215688909297262,
+  "tau^1 coefficient y;xx (per area)": 0.009835232797790118,
+  "tau^1 coefficient y;xy (per area)": -0.008797404971378334,
+  "tau^1 coefficient y;yy (per area)": -0.00014356388368388654,
+  "tau^2 (Drude) and tau^0 terms vanish (time reversal)": true
+ }
+}

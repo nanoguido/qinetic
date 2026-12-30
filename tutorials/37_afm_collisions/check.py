@@ -38,7 +38,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..")); sys.path.insert(0, HERE)
-from checks import Report, results_folder, inputs, load, save_figure, style  # noqa: E402
+from checks import Report, results_folder, inputs, load, save_figure, style, pick  # noqa: E402
 
 out = results_folder("tutorial_37")
 cfg = inputs(HERE)
@@ -156,7 +156,7 @@ def striction(kind, k1, k2, q):
 
 
 # ------------------------------------------------------------------ exact-delta quadrature on the torus
-NQ = 1600
+NQ = pick(1600, 400)
 UG = (np.arange(NQ) + 0.5) / NQ - 0.5
 QG = (UG[:, None, None] * BREC[0] + UG[None, :, None] * BREC[1]).reshape(-1, 2)
 WG = phonon_freq(QG)                                           # phonon frequencies on the torus grid
@@ -282,7 +282,7 @@ r.true("m-p: pair channel alpha + beta -> optical phonon is active (T = 1)", p_s
 print(f"magnon-phonon rates: {time.time() - t0:.0f} s", flush=True)
 
 t0 = time.time()
-Bs = IS.Bands(ph, 200)
+Bs = IS.Bands(ph, pick(200, 60))
 red_r = [IS.carrier_rate_at(mag, K0, b, Bs, v_mp, 0.3, sigma=0.02) for b in (0, 1)]
 for mb, label in ((mag_bdg, "nambu_doubled"), (mag_cfg, "[model] bdg = true")):
     vb = striction_vertex(mb)
@@ -340,7 +340,7 @@ print(f"operator: {time.time() - t0:.0f} s", flush=True)
 # ====================================================================== (4) magnon drag of the AFM metal
 t0 = time.time()
 T_DRAG, TAU_E, TAU_M = 0.3, 1.0, 20.0                          # temperature; electron and magnon relaxation times
-N_DRAG = (36, 48, 72)                                          # common grids of the scan (Richardson on all three)
+N_DRAG = pick((36, 48, 72), (12, 16, 20))                                         # common grids of the scan (Richardson on all three)
 
 
 def drag(N, Bz=None, window=True, T=T_DRAG):
@@ -381,15 +381,15 @@ def drag(N, Bz=None, window=True, T=T_DRAG):
 
 
 runs = [drag(N) for N in N_DRAG]
-N_NW = (24, 36)                                                # grids of the prefilter test (full lists are O(N^4))
+N_NW = pick((24, 36), (10, 12))                                               # grids of the prefilter test (full lists are O(N^4))
 no_window = {N: drag(N, window=False) for N in N_NW}
-windowed = {24: drag(24), 36: runs[0]}
+windowed = {N_NW[0]: drag(N_NW[0]), N_NW[1]: runs[0]}                   # runs[0]: N = N_NW[1]
 field_scan = [drag(N_DRAG[1], Bz=b) for b in (0.0, 0.05)]
 field0 = field_scan[0]
 T = T_DRAG
 
 
-def magnon_entropy(Bz, n=1200):
+def magnon_entropy(Bz, n=pick(1200, 300)):
     """s_m = (1/A_c) < sum_branches [x n - ln(1 - e^{-x})] >_zone, x = E/T (closed-form LSWT, torus mean)."""
     u = (np.arange(n) + 0.5) / n
     q = (u[:, None, None] * BREC[0] + u[None, :, None] * BREC[1]).reshape(-1, 2)
@@ -400,7 +400,7 @@ def magnon_entropy(Bz, n=1200):
     return out_ / CELL
 
 
-def magnon_momentum_injection(Bz, n=1200, h=1e-6):
+def magnon_momentum_injection(Bz, n=pick(1200, 300), h=1e-6):
     """F_m/grad T = (1/A_c) < sum_branches k_x v_x (E/T) n (1 + n) / T >_zone: the crystal momentum that grad T puts
     into the magnons per unit time (k in the parallelogram zone u in [-1/2, 1/2)^2 of the grid, v_x by central
     differences of the closed-form LSWT).  Integrating by parts in k gives (u + P)/T = s_m only up to the terms on the
@@ -421,7 +421,7 @@ def magnon_momentum_injection(Bz, n=1200, h=1e-6):
     return out_ / CELL
 
 
-def electron_density(n=1200):
+def electron_density(n=pick(1200, 300)):
     """n_e = (1/A_c) < sum_{spin, band} f(E - mu) >, E = +-sqrt(D^2/4 + t^2 |f(k)|^2) (both spins alike)."""
     u = (np.arange(n) + 0.5) / n
     k = (u[:, None, None] * BREC[0] + u[None, :, None] * BREC[1]).reshape(-1, 2)
@@ -467,13 +467,14 @@ dev = {N: abs(windowed[N]["S_drag_taum"] / no_window[N]["S_drag_taum"] - 1) for 
 print("prefilter: |S_window / S_full - 1| (tau_m = %g): " % TAU_M + ", ".join(f"N = {N}: {dev[N]:.2e}" for N in N_NW)
       + "; tau_m = inf: " + ", ".join(f"N = {N}: {abs(windowed[N]['S_drag'] / no_window[N]['S_drag'] - 1):.2e}"
                                       for N in N_NW))
-nw, same = no_window[36], windowed[36]
+nw, same = no_window[N_NW[1]], windowed[N_NW[1]]
 r.close(f"prefilter: S(tau_m = {TAU_M:g}) with the energy window / without (N = 36)",
         same["S_drag_taum"] / nw["S_drag_taum"], 1.0, rtol=1e-3, source="broadened shells at the window edge")
-r.true("prefilter: the difference shrinks with the grid (delta width ~ 1/N)", dev[36] < 0.5 * dev[24],
-       f"{dev[24]:.1e} (N = 24) -> {dev[36]:.1e} (N = 36)", source="-> 0 as sigma -> 0")
+r.true("prefilter: the difference shrinks with the grid (delta width ~ 1/N)", dev[N_NW[1]] < 0.5 * dev[N_NW[0]],
+       f"{dev[N_NW[0]]:.1e} (N = {N_NW[0]}) -> {dev[N_NW[1]]:.1e} (N = {N_NW[1]})", source="-> 0 as sigma -> 0")
 r.true("prefilter: speed-up of the process list", nw["t_build"] > 2 * same["t_build"],
-       f"{nw['t_build'] / same['t_build']:.1f} x ({nw['n_processes']} -> {same['n_processes']} processes)", source="")
+       f"{nw['t_build'] / same['t_build']:.1f} x ({nw['n_processes']} -> {same['n_processes']} processes)", source="",
+       golden=False)                                           # wall-clock timing
 f0 = field0
 r.close("spin-resolved drag, Bz = 0: charge drag alpha / beta", f0["L_c_alpha"] / f0["L_c_beta"], 1.0, rtol=1e-6,
         source="PT")

@@ -1,0 +1,3 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller sizes
+[bulk]
+N = 40

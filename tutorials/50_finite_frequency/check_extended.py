@@ -25,7 +25,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, inputs, results_folder, save_figure, style  # noqa: E402
+from checks import Report, inputs, results_folder, save_figure, style, pick, input_file  # noqa: E402
 
 from qinetic.cli.main import main as qkt                    # noqa: E402
 from qinetic.engines import ac_response as AC              # noqa: E402
@@ -62,11 +62,11 @@ def square_afm(vertex=False):
     return C.model_from_config(c)
 
 
-g = QKTGrid(square_afm(), N=300, shift=0.5)
+g = QKTGrid(square_afm(), N=pick(300, 40), shift=0.5)
 fl = square_afm(vertex=True)
 lad = AC.square_afm_b1g_ladder(fl, S, J, kap)
 cf_probe = lambda k: 2 * lad["channels"][0](k)                # pair amplitude cos kx - cos ky: CF Eq. (45)
-w = np.linspace(1.0, 4.6, 721)
+w = np.linspace(1.0, 4.6, pick(721, 145))
 gam = 0.02
 res = AC.susceptibility(g, w, 0.0, fl, gamma=gam, interaction=lad)
 rcf = AC.susceptibility(g, w, 0.0, cf_probe, gamma=gam, interaction=lad)
@@ -74,6 +74,8 @@ say("grid ladder done")
 pk_lswt = BS.peak(w, np.imag(res["chi_interacting"]))[0]
 pk_cf = BS.peak(w, np.imag(rcf["chi_interacting"]))[0]
 RL, RC = BS.SquareAFMRaman(S, J, "lswt"), BS.SquareAFMRaman(S, J, "cf")
+for R_ in (RL, RC):                                           # the default mesh in full mode
+    R_.ladder(n=pick(600, 60), n_nu=pick(1601, 201))
 ref_lswt, ref_cf = RL.peak(), RC.peak()
 say("mesh ladder done")
 r.close("B1g peak with final-state interactions, LSWT (Fleury-Loudon) vertex (J)", pk_lswt, ref_lswt, atol=0.02,
@@ -93,7 +95,7 @@ del g
 say("final-state interactions done")
 
 # ====================================================================== 2. AC thermal Hall: magnetization currents
-gO = QKTGrid(C.model_from_config(C.load(os.path.join(ROOT, "tutorials", "02_thermal_hall", "input.toml"))), N=90,
+gO = QKTGrid(C.model_from_config(C.load(os.path.join(ROOT, "tutorials", "02_thermal_hall", "input.toml"))), N=pick(90, 24),
              shift=0.5)
 TH = (0.2, 0.5, 1.0)
 for T in TH:
@@ -105,14 +107,14 @@ for T in TH:
     r.close(f"Owerre FM, T = {T:g}: AC kappa_xy^Kubo(omega -> 0) / responses.linear hall_local",
             float(np.real(o["hall"][0])) / R.linear(gO, T, "heat", "force")["hall_local"], 1.0, rtol=1e-4,
             source="DC local coefficient")
-wO = np.linspace(0.0, 3.0, 301)
+wO = np.linspace(0.0, 3.0, pick(301, 61))
 oO = AC.linear_ac(gO, wO, 0.5, tau=50.0, observable="heat", drive="force", gamma=0.02, vacuum=False,
                   magnetization=True)
 say("AC thermal Hall done")
 
 # ====================================================================== 3. thermal second order at finite frequency
 cfgA = C.load(os.path.join(ROOT, "examples", "afm_honeycomb.toml"))
-gA = QKTGrid(C.model_from_config(cfgA), N=60, shift=0.5)
+gA = QKTGrid(C.model_from_config(cfgA), N=pick(60, 18), shift=0.5)
 TA, tA = 1.0, 30.0
 ex = np.zeros(4)
 ours = np.zeros(4)
@@ -157,7 +159,7 @@ say("thermal second order done")
 
 # ====================================================================== 4. the [ac] table of qkt run
 outdir = os.path.join(out, "qkt_run_ac")
-assert qkt(["run", os.path.join(HERE, "input.toml"), "-o", outdir]) == 0
+assert qkt(["run", input_file(HERE, outdir), "-o", outdir]) == 0
 res_run = json.load(open(os.path.join(outdir, "ac.json")))
 cfg = inputs(HERE)
 gG = QKTGrid(C.model_from_config(cfg), N=int(cfg["ac"]["N"]))

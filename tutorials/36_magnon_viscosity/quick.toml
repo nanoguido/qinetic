@@ -1,0 +1,8 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller sizes
+[bulk]
+N = 60
+
+[viscosity]
+N = 60
+n_radial = 12
+n_angle = 16

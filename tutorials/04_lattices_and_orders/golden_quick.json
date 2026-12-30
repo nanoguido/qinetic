@@ -1,0 +1,16 @@
+{
+ "check.py": {
+  "Chern numbers (increasing energy)": "[1, -2, 1]",
+  "kappa_xy at 40 K [W/K]": -3.5166487891987354e-13,
+  "kappa_xy at 60 K [W/K]": -7.507083955851922e-13,
+  "kappa_xy at 80 K [W/K]": -5.948206048615878e-13,
+  "kappa_xy at 100 K [W/K]": -1.8777971887282155e-13,
+  "kappa_xy at 120 K [W/K]": 2.3423443104150347e-13,
+  "kappa_xy at 150 K [W/K]": 7.483291226160127e-13,
+  "kappa_xy at 200 K [W/K]": 1.2945246705679767e-12,
+  "kappa_xy at 300 K [W/K]": 1.7866977815299152e-12,
+  "number of sign changes between 40 and 300 K": 1,
+  "sign change T_s [K]": 108.45074607485135,
+  "kappa_xy below T_s opposite to kappa_xy above": true
+ }
+}

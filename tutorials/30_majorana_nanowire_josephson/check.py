@@ -21,7 +21,10 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, load, inputs  # noqa: E402
+from checks import Report, results_folder, load, inputs, pick  # noqa: E402
+
+L12 = pick(12, 4)                        # s-wave junction segments: L12 / Delta sites (quick mode: shorter)
+L12K = pick(12, 8)                       # Kitaev junction (quick: long enough for both sign changes)
 
 out = results_folder("tutorial_30")
 cfg = inputs(out)
@@ -76,10 +79,11 @@ mj = fin["majorana"]
 r.true("150 sites, V_z = 0.6: one Majorana at each end", min(max(mj["left"]), 1 - min(mj["left"])) > 0.999,
        f"E0 = {mj['E0']:.1e}, left-half weights {mj['left'][0]:.4f}, {mj['left'][1]:.4f}", source="topological")
 triv = wire(Vz_=0.2)
-E0 = {(v_, L): FN.majorana_modes(wire(Vz_=v_), L)["E0"] for v_ in (0.6, 0.2) for L in (100, 150)}
+LL = pick((100, 150), (40, 60))
+E0 = {(v_, L): FN.majorana_modes(wire(Vz_=v_), L)["E0"] for v_ in (0.6, 0.2) for L in LL}
 r.true("lowest level, 100 -> 150 sites: V_z = 0.6 falls, V_z = 0.2 stays",
-       E0[0.6, 150] < 0.1 * E0[0.6, 100] and abs(E0[0.2, 150] / E0[0.2, 100] - 1) < 0.01,
-       f"{E0[0.6, 100]:.1e} -> {E0[0.6, 150]:.1e};  {E0[0.2, 100]:.4f} -> {E0[0.2, 150]:.4f}",
+       E0[0.6, LL[1]] < 0.1 * E0[0.6, LL[0]] and abs(E0[0.2, LL[1]] / E0[0.2, LL[0]] - 1) < 0.01,
+       f"{E0[0.6, LL[0]]:.1e} -> {E0[0.6, LL[1]]:.1e};  {E0[0.2, LL[0]]:.4f} -> {E0[0.2, LL[1]]:.4f}",
        source="Majorana splitting ~ e^(-L/xi); trivial: finite")
 
 i0 = int(np.argmin(np.abs(np.asarray(nsj["E"]))))
@@ -88,7 +92,7 @@ m = wire()
 for U in (0.0, 3.0):
     g = TR.andreev_conductance(m, 1, [1e-9], Nx=5, barrier=U, eta=1e-11)["G"][0]
     r.close(f"G(0), barrier U = {U:g}", g, 2.0, atol=1e-6, source="any barrier (Law, Lee, Ng)")
-Gt = {U: TR.andreev_conductance(triv, 1, [1e-9], Nx=60, barrier=U)["G"][0] for U in (3.0, 6.0, 12.0)}
+Gt = {U: TR.andreev_conductance(triv, 1, [1e-9], Nx=pick(60, 20), barrier=U)["G"][0] for U in (3.0, 6.0, 12.0)}
 tauN = {U: JJ.junction(triv, 2, 2, barrier=U).normal_transmission(0.0)[0] for U in Gt}
 r.true("trivial wire (V_z = 0.2): G(0), U = 3, 6, 12", Gt[3.0] < 0.05 and Gt[3.0] > Gt[6.0] > Gt[12.0],
        ", ".join(f"{g:.2e}" for g in Gt.values()), source="-> 0 behind a barrier")
@@ -106,7 +110,7 @@ from functools import lru_cache
 def sj(D_, U):
     """Short s-wave junction: two segments of 12 / Delta sites (~6 coherence lengths), delta barrier U at the
     contact."""
-    return JJ.junction(wire(Vz_=0.0, mu_=mu_s, D_=D_), int(12 / D_), int(12 / D_), barrier=U)
+    return JJ.junction(wire(Vz_=0.0, mu_=mu_s, D_=D_), int(L12 / D_), int(L12 / D_), barrier=U)
 
 
 # normal-state transmission: Rashba coupling is a pure gauge in 1D at B = 0, so the barrier sees a chain with
@@ -158,7 +162,7 @@ kF = np.arccos(-mu_k / 2)                                              # Kitaev 
 
 
 def kj(D_, U=1.0):
-    return JJ.junction(kitaev(mu_k, D_), int(12 / D_), int(12 / D_), barrier=U)
+    return JJ.junction(kitaev(mu_k, D_), int(L12K / D_), int(L12K / D_), barrier=U)
 
 
 tauk = kj(0.1).normal_transmission(0.0)[0]
@@ -172,11 +176,11 @@ r.close("Kitaev junction: E(2 pi) / E(0), level followed", br["E"][i2] / br["E"]
         source="4 pi periodic (Kitaev 2001)")
 r.close("Kitaev junction: E(4 pi) / E(0)", br["E"][-1] / br["E"][0], 1.0, atol=1e-9, source="")
 cross = phis[:-1][np.nonzero(np.diff(np.sign(br["E"])))[0]]
-r.true("Kitaev junction: the level changes sign in", np.allclose(cross, [np.pi - np.pi / 40,
+r.true("Kitaev junction: the level changes sign in", len(cross) == 2 and np.allclose(cross, [np.pi - np.pi / 40,
        3 * np.pi - np.pi / 40], atol=1e-9), ", ".join(f"({c / np.pi:.3f}, {c / np.pi + 0.05:.3f}) pi" for c in cross),
        source="phi = pi, 3 pi (parity protected)")
 pw = np.unique(np.r_[0.0, (np.arange(40) + 0.5) * np.pi / 10, 2 * np.pi, 4 * np.pi])
-bw = JJ.junction(wire(), 120, 120, barrier=1.0).follow(pw)
+bw = JJ.junction(wire(), pick(120, 40), pick(120, 40), barrier=1.0).follow(pw)
 i2w = int(np.argmin(np.abs(pw - 2 * np.pi)))
 r.close("nanowire junction (V_z = 0.6, U = 1): E(2 pi) / E(0)", bw["E"][i2w] / bw["E"][0], -1.0, atol=1e-9,
         source="4 pi periodic")

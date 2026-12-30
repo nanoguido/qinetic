@@ -1,0 +1,6 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller sizes
+[transport]
+Ny = 8
+Nx = 10
+energies = [-3.525, 3.475, 36]
+samples = 2

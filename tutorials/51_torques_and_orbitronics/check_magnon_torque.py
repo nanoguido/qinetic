@@ -26,7 +26,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from checks import Report, save_figure, style  # noqa: E402
+from checks import Report, save_figure, style, pick  # noqa: E402
 
 from qinetic.experiments import magnon_torque as MT                 # noqa: E402
 
@@ -56,7 +56,7 @@ r.close("thick spacer: decay length of J_d (nm)", 10 * nm / math.log(Jd(60 * nm)
 
 # ---------------------------------------------------------------- 3. polarization
 fm = spacer(10 * nm, kind="fm", axis=(0, 1, 0))
-angles = np.linspace(0, np.pi, 37)
+angles = np.linspace(0, np.pi, pick(37, 7))
 J1 = MT.polarization_filter(mu0, GN, fm, (0, 1, 0))
 tq = np.array([MT.magnon_torque(J1, (math.sin(a), math.cos(a), 0))["damping_like"] for a in angles])
 r.close("FM spacer: |T(m)| / ((hbar/2e) J_d sin angle(m_1, m)), max deviation",
@@ -78,7 +78,7 @@ r.close("in-plane NiFe: linear instability B_J / alpha (B_K + B_d/2)", BJc,
 m0 = np.array([0.03, -1.0, 0.0]); m0 /= np.linalg.norm(m0)
 traj = {}
 for f_ in (0.8, 1.2, 1.5):
-    traj[f_] = MT.run_macrospin(m0, f_ * BJc, 200e-9, n_out=800, **kw_ip)
+    traj[f_] = MT.run_macrospin(m0, f_ * BJc, pick(200e-9, 50e-9), n_out=pick(800, 400), **kw_ip)
 mp_end = {f_: traj[f_][1][-1, 1] for f_ in traj}
 r.true("  macrospin: 0.8 j_c0 stays, 1.5 j_c0 reverses",
        mp_end[0.8] < -0.99 and mp_end[1.5] > 0.99, f"m.p = {mp_end[0.8]:+.3f}, {mp_end[1.5]:+.3f}")
@@ -88,17 +88,18 @@ r.true("  1.2 j_c0: large-angle precession, no reversal (Bazaliy et al. 2004)", 
 BK, Bx, a_p = 0.1, 0.01, 0.1
 lee = BK / 2 - Bx / math.sqrt(2)
 kw_st = dict(p=(0, 1, 0), BK=BK, easy=(0, 0, 1), Bd=0.0, normal=(0, 0, 1), Bext=(Bx, 0, 0))
-st = min(abs(MT.static_threshold((0, 0, 1), sg * 1.5 * lee, **kw_st)[0]) for sg in (1, -1))
+ST = lambda *a, **k: MT.static_threshold(*a, n=pick(3001, 301), **k)      # continuation steps (3001: the default)
+st = min(abs(ST((0, 0, 1), sg * 1.5 * lee, **kw_st)[0]) for sg in (1, -1))
 r.close("perpendicular (B_K = 0.1 T, B_x = 10 mT): static threshold / Lee et al. formula", st / lee, 1.0, rtol=1e-2,
         source="Lee et al. 2013 (first order in B_x/B_K)")
-r.close("  B_x = 0: static threshold / (B_K / 2)", MT.static_threshold((0, 0, 1), 0.75 * BK, **dict(kw_st, Bext=(0, 0, 0)))[0]
+r.close("  B_x = 0: static threshold / (B_K / 2)", ST((0, 0, 1), 0.75 * BK, **dict(kw_st, Bext=(0, 0, 0)))[0]
         / (BK / 2), 1.0, rtol=1e-3, source="exact")
 kw_pp = dict(kw_st, alpha=a_p)
 mz0 = np.array([0.0, 0.0, 1.0])
 switch = lambda BJ: MT.run_macrospin(mz0 + [0.01, 0, 0], BJ, 40e-9, n_out=50, **kw_pp)[1][-1, 2] < 0
 sgn = 1.0 if switch(1.5 * lee) else -1.0
 lo, hi = 0.0, 1.5 * lee
-for _ in range(16):
+for _ in range(pick(16, 4)):
     mid = 0.5 * (lo + hi)
     lo, hi = (lo, mid) if switch(sgn * mid) else (mid, hi)
 print(f"perpendicular macrospin with alpha = {a_p}: dynamic switching threshold = {0.5 * (lo + hi) / lee:.3f} x Lee et al. "
@@ -114,23 +115,23 @@ r.close("  beta = 0 reproduces the damping-like threshold", MT.linear_threshold(
         source="section 4")
 print("\nfield-like ratio beta = -Im g / Re g (|Im g/Re g| ~ 0.1 or less: Jia et al. 2011):")
 print("  beta   in-plane B_J^c (mT)   perpendicular static / Lee formula")
-bp = np.linspace(-1.0, 1.0, 21)
+bp = np.linspace(-1.0, 1.0, pick(21, 5))
 perp_b = []
 for b in bp:
-    perp_b.append(min(abs(MT.static_threshold((0, 0, 1), sg * 2 * lee, beta=b, **kw_st)[0]) for sg in (1, -1)) / lee)
+    perp_b.append(min(abs(ST((0, 0, 1), sg * 2 * lee, beta=b, **kw_st)[0]) for sg in (1, -1)) / lee)
 for b in betas:
-    pb = min(abs(MT.static_threshold((0, 0, 1), sg * 2 * lee, beta=b, **kw_st)[0]) for sg in (1, -1)) / lee
+    pb = min(abs(ST((0, 0, 1), sg * 2 * lee, beta=b, **kw_st)[0]) for sg in (1, -1)) / lee
     print(f"  {b:+.2f}  {MT.inplane_threshold(nife['alpha'], nife['mu0HK'], nife['mu0Meff'], b) * 1e3:10.4f}"
           f"            {pb:.4f}")
 r.true("  perpendicular: |beta| = 1 lowers the static threshold (even in beta)",
-       perp_b[0] < perp_b[10] and perp_b[-1] < perp_b[10] and abs(perp_b[0] - perp_b[-1]) < 1e-3 * perp_b[10],
-       f"{perp_b[10]:.4f} -> {perp_b[-1]:.4f}")
+       perp_b[0] < perp_b[len(bp) // 2] and perp_b[-1] < perp_b[len(bp) // 2]
+       and abs(perp_b[0] - perp_b[-1]) < 1e-3 * perp_b[len(bp) // 2], f"{perp_b[len(bp) // 2]:.4f} -> {perp_b[-1]:.4f}")
 
 # ---------------------------------------------------------------- 6. NiO thickness: Neel order of the film
 # inputs: T = 300 K, T_N(bulk NiO) = 523 K, xi0 = 6 nm, nu = 0.7, beta_c = 0.35, sigma_m(bulk) = 1e6 S/m,
 # lambda_m = 100 nm, tunneling decay of the electron torque ell = 2 nm
 TW, TNb, xi0, ell = 300.0, 523.0, 6 * nm, 2 * nm
-dw = np.linspace(1, 50, 197) * nm
+dw = np.linspace(1, 50, pick(197, 50)) * nm
 ser = MT.thickness_series(dw, src, TW, 1e6, 100 * nm, TNb, xi0, g1, g2, ell, j_c=jc)
 dc = xi0 * (1 - TW / TNb) ** (-0.7)
 imin = int(np.argmin(ser["total"])); imax = imin + int(np.argmax(ser["total"][imin:]))
@@ -161,7 +162,7 @@ for sd, s_ in inh.items():
     print(f"  {sd / nm:10.1f}  {s_['sigma_TN']:7.2f}   {q['d_min']:10.1f}   {q['d_lo']:5.1f}-{q['d_hi']:5.1f}      {q['d_max']:6.1f}")
 
 # ---------------------------------------------------------------- magnon torque efficiency and J_c vs NiO thickness
-ds = np.linspace(0, 40, 81) * nm
+ds = np.linspace(0, 40, pick(81, 21)) * nm
 lams = (5 * nm, 10 * nm, 20 * nm)
 th = {lam: np.array([MT.torque_efficiency(src, spacer(d, lam), jc) for d in ds]) for lam in lams}
 th0 = MT.torque_efficiency(src, spacer(0.0), jc)
@@ -174,7 +175,7 @@ def lam_half(sm):
     if MT.torque_efficiency(src, sp_(1e3), jc) / th0 < 0.5:
         return None
     lo, hi = 0.1 * nm, 1e3
-    for _ in range(200):
+    for _ in range(pick(200, 40)):
         mid = math.sqrt(lo * hi)
         lo, hi = (mid, hi) if MT.torque_efficiency(src, sp_(mid), jc) / th0 < 0.5 else (lo, mid)
     return math.sqrt(lo * hi)

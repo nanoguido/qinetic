@@ -20,7 +20,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from checks import Report, inputs, save_figure, style  # noqa: E402
+from checks import Report, inputs, save_figure, style, pick  # noqa: E402
 
 from qinetic.analysis import bec as B                             # noqa: E402
 from qinetic.inputs import config as C                            # noqa: E402
@@ -110,7 +110,7 @@ Tg = ks["depth"] / 100                                            # well inside 
 wx = math.sqrt(2 * g1["m_par"] * 20 * Tg)                         # pocket half widths at E_min + 20 T
 wy = math.sqrt(2 * g1["m_perp"] * 20 * Tg)
 a = g1["k_min"] + wx
-Nx, Ny = 2 * int(round(a / (wx / 60))), 121                      # odd Ny: k_y = 0 on the grid
+Nx, Ny = 2 * int(round(a / (wx / pick(60, 15)))), pick(121, 31)                     # odd Ny: k_y = 0 on the grid
 gas = B.MagnonGas.window(gm, (-a, a), (-wy, wy), N=(Nx, Ny), bands=1)
 mpk = math.sqrt(g1["m_par"] * g1["m_perp"])
 r.close("lowest state of the window (GHz)", gas.E0, g1["E_min"], rtol=1e-6, source="pocket minimum")
@@ -140,11 +140,11 @@ r.true("  contact repulsion: one condensate (W = 4B > 2A)", not split["shared"],
 plt, COLOR, INK, MUTED = style()
 fig, ax = plt.subplots(1, 3, figsize=(12.0, 3.6))
 a0 = ax[0]
-kd = np.linspace(0.0, 3.0, 121)
+kd = np.linspace(0.0, 3.0, pick(121, 11))
 a0.plot(kd, DP.kalinikos_slavin(kd, 1.0, h, wM, wex_d, phi=0.0), color=COLOR["spin"], label="backward volume (k ∥ M)")
 a0.plot(kd, DP.kalinikos_slavin(kd, 1.0, h, wM, wex_d, phi=math.pi / 2), color=COLOR["heat"],
         label="Damon–Eshbach (k ⊥ M)")
-kl = np.linspace(0.0, 3.0, 16)
+kl = np.linspace(0.0, 3.0, pick(16, 3))
 for phi, c in ((0.0, COLOR["spin"]), (math.pi / 2, COLOR["heat"])):
     a0.plot(kl, [branch(m2, p2, x, phi) for x in kl], "o", color=c, ms=3, mfc="none")
 a0.plot([], [], "o", color=INK, ms=3, mfc="none", label=f"lattice, L = {L2} (Ewald)")

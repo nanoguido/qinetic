@@ -34,7 +34,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, inputs, ROOT  # noqa: E402
+from checks import Report, results_folder, inputs, ROOT, QUICK  # noqa: E402
 
 from qinetic import QKTGrid, analysis as AN                    # noqa: E402
 from qinetic.engines.diagonalize import colpa_grid             # noqa: E402
@@ -278,7 +278,7 @@ b.axhline(0, color=FG.MUTED, lw=0.6)
 b.set_xlabel(r"Raman coupling $h$"); b.set_ylabel(rf"$J = \sum u\times\dot u$ per cell ($\hbar$), T = {Ts[-1]:g}")
 b.legend(fontsize=7)
 fig.tight_layout()
-for folder in (out, os.path.join(ROOT, "docs", "images")):
+for folder in (out,) + (() if QUICK else (os.path.join(ROOT, "docs", "images"),)):     # quick: keep the reference
     if os.path.isdir(folder):
         fig.savefig(os.path.join(folder, "tutorial_35_chiral_phonons.png"), dpi=200, bbox_inches="tight")
 plt.close(fig)

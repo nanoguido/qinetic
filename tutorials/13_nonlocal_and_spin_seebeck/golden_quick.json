@@ -1,0 +1,36 @@
+{
+ "check.py": {
+  "nonlocal: fitted decay length (um)": 9.531648254255845,
+  "sigma_SSE, film 0.5 um (nV/K)": 0.1433897801417317,
+  "sigma_SSE, film 0.25 um (nV/K)": 0.0358897147154013,
+  "sigma_SSE, film 200 um (nV/K)": 100.4228927921199,
+  "thin films: sigma_SSE(0.5 um) / sigma_SSE(0.25 um)": 3.99528893664343,
+  "saturation, thick film (nV/K)": 100.4228927921199
+ },
+ "check_temperature.py": {
+  "zeta T / sigma at 0.5 K (meV)": 0.16928143217257105,
+  "zeta T / sigma at 1 K (meV)": 0.23956398541005214,
+  "zeta T / sigma at 2 K (meV)": 0.35783465275558446,
+  "deviation shrinks as T -> 0 (lattice corrections)": true,
+  "sigma_m(T) decreases on cooling (constant tau)": true,
+  "LSSE, lambda_m fixed, film 0.5 um: rises monotonically with T": true,
+  "LSSE, lambda_m fixed, film 5 um: rises monotonically with T": true,
+  "LSSE, lambda_m fixed, film 50 um: rises monotonically with T": true,
+  "thin film: sigma_SSE rises from low T": true,
+  "lambda_m(T) from Gilbert damping: weak T dependence": true,
+  "four-magnon model = input model (eps_k at random k), max |diff| (meV)": 1.0658141036401503e-14,
+  "impurities: Born rate of the 2-8 meV magnons, mean (meV)": 1.1094459110015822,
+  "Gilbert: 1/tau = 2 alpha E, max rel. dev.": 0.0,
+  "magnon-phonon: rate of the 1-4 meV magnons, 300 K / 150 K (classical phonons: proportional to T)": 2.0774465164174556,
+  "micro tau(T): thick-film (1 mm) LSSE peaks and decreases towards 300 K": true,
+  "micro tau(T): the LSSE peak moves to higher T in thinner films": true,
+  "micro tau(T): sigma_m(5 K)/sigma_m(300 K) closer to the measured 0.14 than with constant tau": true
+ },
+ "check_yig3d.py": {
+  "constant tau: sigma_m(300 K) / CPBDW Table I": 0.9999971267914083,
+  "constant tau: L(300 K) / CPBDW Table I": 0.9999999999947614,
+  "fit: sigma_m(293 K) (S/m)": 510000.01467748237,
+  "fit: sigma_m(5 K) (S/m)": 70000.06920943815,
+  "fit: lambda_m(293 K) (um)": 9.600000000000009
+ }
+}

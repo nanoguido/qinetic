@@ -1,0 +1,33 @@
+{
+ "check.py": {
+  "BCS U = -1.5: converged (88 iterations)": true,
+  "Delta(0)": 0.07088214391850918,
+  "T_c (linearized self-consistency)": 0.040128295599713114,
+  "2 Delta(0) / T_c": 3.53277620487903,
+  "2 Delta(0) / T_c, same from the lattice DOS": 3.53277620487903,
+  "lattice DOS: 2 Delta/T_c -> 3.528 as |U| -> 0 (|U| = 2, 1.5, 1.2, 1)": true,
+  "Delta(T = 0.5 T_c) [89 it.]": 0.0678181329009214,
+  "Delta / Delta(0) at T = 0.5 T_c": 0.9567731610783334,
+  "Delta(T = 0.8 T_c) [211 it.]": 0.05037175460877426,
+  "Delta / Delta(0) at T = 0.8 T_c": 0.7106409572865766,
+  "Delta(T = 0.9 T_c) [396 it.]": 0.037280329323015504,
+  "Delta / Delta(0) at T = 0.9 T_c": 0.5259481057158125,
+  "universal curve: Delta / (T_c sqrt(1 - T/T_c)) at T = 0.999 T_c": 3.0620017060416167,
+  "Omega_s (T = 0), superconductor": -0.8382535016560103,
+  "Omega_n (T = 0), normal metal": -0.8378896627091663,
+  "condensation energy (DOS) / (-rho(E_F) Delta^2 / 2)": 1.001370616466749,
+  "Bogoliubov energies on the Fermi surface: max |E| - Delta": 0.0,
+  "converged model: BdG superconductor, spectrum in +-E pairs, gap >= Delta": true,
+  "Stoner U_c (n = 0.7, T = 0.05)": 6.207052241681953,
+  "Stoner U_c rho(E_F)": 0.9801395334385021,
+  "Landau coefficient 3 rho'^2 - rho rho'' at E_F < 0: first order": true,
+  "U = 1.1 U_c: m [174 it.]": 0.5884606441514426,
+  "U = 0.99 U_c (paramagnet stable): ferromagnet coexists, m [2000 it.]": 3.4506800598577136e-06,
+  "U = 1.1 U_c: ferromagnet below the paramagnet in free energy": true,
+  "Neel U = 4, T = 0: staggered m [64 it.]": 0.6906539043399975,
+  "  uniform moment": 0.0,
+  "  single-particle gap at eps_k = 0": 2.76261561735999,
+  "Neel U = 2: T_N": 0.20558116356252945,
+  "Neel U = 2: m(T_N / 2) [102 it.]": 0.36008201034530757
+ }
+}

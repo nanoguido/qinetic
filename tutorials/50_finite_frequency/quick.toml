@@ -1,0 +1,4 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller sizes
+[ac]
+omega = {start = 0.0, stop = 1.5, num = 31}
+N = 61

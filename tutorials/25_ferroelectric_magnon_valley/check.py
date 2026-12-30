@@ -14,7 +14,9 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from checks import Report, results_folder, load, inputs, save_figure, style  # noqa: E402
+from checks import Report, results_folder, load, inputs, save_figure, style, pick  # noqa: E402
+
+NK = pick(120, 30)                       # k grid of the valley Hall checks (quick mode: coarse)
 
 out = results_folder("tutorial_25")
 cfg = inputs(out)
@@ -40,7 +42,7 @@ K = np.array([4 * np.pi / (3 * np.sqrt(3)), 0.0])
 EK = np.linalg.eigvalsh(H(K))
 
 
-def kappa_here(T, j21, j22, n=120, h=1e-5, paper=False):
+def kappa_here(T, j21, j22, n=NK, h=1e-5, paper=False):
     """-T sum c2(rho) Omega over the zone, and the K minus K' halves (Kubo Berry curvature, RMP 82, 1959, Eq. 1.13)."""
     from scipy.special import spence
     b1, b2 = 2 * np.pi * np.array([1 / np.sqrt(3), -1 / 3]), 2 * np.pi * np.array([0.0, 2 / 3])
@@ -69,7 +71,7 @@ from qinetic.engines import responses as R                    # noqa: E402
 from qinetic.inputs import config as C                         # noqa: E402
 
 
-def grid(j21, j22, strain=0.0, N=120):
+def grid(j21, j22, strain=0.0, N=NK):
     c = copy.deepcopy(cfg)
     c["interaction"][1]["J"], c["interaction"][2]["J"] = j21, j22
     if strain:
@@ -98,7 +100,7 @@ r.close("orbital Hall unchanged by switching", o_dn["total"], o_up["total"], rto
 bcd0 = max(abs(v) for row in rows for v in row["second_heat_gradient"]["n=1"].values())
 r.close("nonlinear Hall without strain (qkt run)", bcd0, 0.0, atol=1e-10, source="C3: zero")
 T = 22.5                                                       # T / J1 = 0.75, as in Fig. 4(d)
-chi = {(s, e): R.second_order(grid(*s, strain=e, N=90)[0], T, "heat", "gradient")[1][1, 0, 0]
+chi = {(s, e): R.second_order(grid(*s, strain=e, N=pick(90, 24))[0], T, "heat", "gradient")[1][1, 0, 0]
        for s in ((J21, J22), (J22, J21)) for e in (0.03, -0.03, 0.015)}
 up3 = chi[((J21, J22), 0.03)]
 r.true("3% strain along y: kappa^(1)_{y;xx}", abs(up3) > 1e-2, f"{up3:+.4f}", source="Fig. 4(c): nonzero")
@@ -111,7 +113,7 @@ r.close("linear in the strain: chi(3%) / chi(1.5%)", up3 / chi[((J21, J22), 0.01
 # reference figure: (a) valley and orbital Hall vs T for both polarizations (Fig. 3c,f); (b) nonlinear Hall vs strain
 plt, COLOR, INK, MUTED = style()
 fig, (a, o, b) = plt.subplots(1, 3, figsize=(9.6, 2.7))
-Ts = np.linspace(3.0, 30.0, 10)
+Ts = np.linspace(3.0, 30.0, pick(10, 3))
 for gg, ls, lab in ((up, "-", "FE-up"), (dn, "--", "FE-dn")):
     a.plot(Ts / abs(J1), [AN.valley_hall(gg, t, Kv)["valley"] for t in Ts], ls, color=COLOR["heat"], label=lab)
     o.plot(Ts / abs(J1), [AN.valley_hall(gg, t, Kv, orbital=True)["total"] for t in Ts], ls, color=COLOR["spin"],

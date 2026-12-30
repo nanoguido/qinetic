@@ -1,0 +1,10 @@
+{
+ "check.py": {
+  "bands at Gamma (coupling vanishes there)": 4.138653682568423e-13,
+  "bands at X (coupling vanishes there)": 1.7763568394002505e-13,
+  "bands at M (coupling vanishes there)": 5.719869022868806e-13,
+  "anticrossings open (bands isolated)": true,
+  "|C| of the polaron bands": "[2, 2]",
+  "opposite Chern numbers": true
+ }
+}

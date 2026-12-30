@@ -21,12 +21,12 @@ from scipy.special import zeta
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.dirname(HERE))
-from checks import Report  # noqa: E402
+from checks import Report, pick, QUICK, inputs  # noqa: E402
 
 from qinetic.analysis import bec as B                                     # noqa: E402
 from qinetic.inputs import config as C                                    # noqa: E402
 
-cfg = C.load_raw(os.path.join(HERE, "input.toml"))
+cfg = inputs(HERE)                                                        # (quick mode: with quick.toml)
 S = cfg["model"]["S"]
 JS = abs(cfg["interaction"][0]["J"]) * S
 JZS = abs(cfg["interaction"][1]["J"]) * S
@@ -49,7 +49,7 @@ r = Report("Tutorial 34: magnon BEC and magnon Josephson effects")
 bm = B.band_minimum(mono)
 r.close("E_min (band minimum)", bm["E0"], GAP, atol=1e-12, source="B - K(2S - 1)")
 r.close("mass m = sqrt(det M)", bm["m"], m2, rtol=1e-6, source="1 / (2 |J| S)")
-gas = B.MagnonGas(mono, 200)
+gas = B.MagnonGas(mono, pick(200, 60))
 for x in (0.1, 0.02):
     r.close(f"2D n(mu), (E_min - mu)/T = {x}", gas.density_below(x * T, T), B.square_lattice_density(x * T, T, JS),
             rtol=1e-8, source="exact LSWT series")
@@ -58,17 +58,19 @@ r.close("2D dn / d ln(1/delta), delta -> 0", slope, m2 * T / (2 * np.pi), rtol=1
 Tl = 0.02
 ratio = B.square_lattice_density(1e-3 * Tl, Tl, JS) / B.parabolic_density_2d(GAP - 1e-3 * Tl, Tl, m2, GAP)
 r.close(f"2D n / parabolic, T = {Tl}, delta = 1e-3 T", ratio, 1.0, atol=Tl / (8 * JS), source="closed form")
-ncN = {N: B.MagnonGas(mono, N).critical_density(T) for N in (100, 200, 400)}
-r.close("2D n_c(400) - n_c(200) (finite grid)", ncN[400] - ncN[200], m2 * T / np.pi * np.log(2), rtol=1e-3,
+NC = pick((100, 200, 400), (30, 60, 120))                                # k grids (quick mode: coarse)
+ncN = {N: B.MagnonGas(mono, N).critical_density(T) for N in NC}
+r.close("2D n_c(400) - n_c(200) (finite grid)", ncN[NC[2]] - ncN[NC[1]], m2 * T / np.pi * np.log(2), rtol=1e-3,
         source="(mT/pi) ln 2: no BEC as N -> inf")
 n2d = 0.3
-frac2 = {N: B.MagnonGas(mono, N).condensate(n2d, T)["fraction"] for N in (50, 100, 200, 400, 800)}
-r.true(f"2D condensate fraction at n = {n2d}, N = 100 -> 800", frac2[100] > frac2[200] > frac2[400] > frac2[800],
-       " -> ".join(f"{frac2[N]:.3f}" for N in (100, 200, 400, 800)), source="-> 0")
+F2 = pick((50, 100, 200, 400, 800), (16, 32, 64, 128, 256))
+frac2 = {N: B.MagnonGas(mono, N).condensate(n2d, T)["fraction"] for N in F2}
+r.true(f"2D condensate fraction at n = {n2d}, N = 100 -> 800", frac2[F2[1]] > frac2[F2[2]] > frac2[F2[3]] > frac2[F2[4]],
+       " -> ".join(f"{frac2[N]:.3f}" for N in F2[1:]), source="-> 0")
 
 # ------------------------------------------------------------------------------------------------ 2. 3D gas, film
 stack = B.ferromagnetic_stacking(JZS)
-g3 = B.MagnonGas(mono, 80, perpendicular=stack, Nz=80)
+g3 = B.MagnonGas(mono, pick(80, 24), perpendicular=stack, Nz=pick(80, 24))
 r.close("3D n(mu), delta/T = 0.1", g3.density_below(0.1 * T, T), B.square_lattice_density(0.1 * T, T, JS, JZS),
         rtol=1e-7, source="exact LSWT series")
 nc3 = B.square_lattice_density(0.0, T, JS, JZS)
@@ -77,11 +79,12 @@ for Tc_ in (0.01, 0.05):
     first = (Tc_ / (8 * JS) + Tc_ / (16 * JZS)) * zeta(2.5) / zeta(1.5)
     r.close(f"3D n_c / zeta(3/2) m3 (T/2pi)^1.5 - 1, T = {Tc_}", rat - 1, first, rtol=0.5 * Tc_,
             source="first lattice correction")
-gN = {N: B.MagnonGas(mono, N, perpendicular=stack, Nz=N) for N in (40, 80)}
+G3 = pick((40, 80), (12, 24))
+gN = {N: B.MagnonGas(mono, N, perpendicular=stack, Nz=N) for N in G3}
 ncg = {N: g.critical_density(T) for N, g in gN.items()}
-r.close("3D n_c, grids 40 and 80 (Richardson)", 2 * ncg[80] - ncg[40], nc3, rtol=1e-3, source="lattice series")
+r.close("3D n_c, grids 40 and 80 (Richardson)", 2 * ncg[G3[1]] - ncg[G3[0]], nc3, rtol=1e-3, source="lattice series")
 fr = {N: g.condensate(2 * nc3, T)["fraction"] for N, g in gN.items()}
-r.close("3D condensate fraction at n = 2 n_c (Richardson)", 2 * fr[80] - fr[40], 0.5, atol=2e-3,
+r.close("3D condensate fraction at n = 2 n_c (Richardson)", 2 * fr[G3[1]] - fr[G3[0]], 0.5, atol=2e-3,
         source="1 - n_c/n")
 nT = 0.002                                                                # T_c of the lattice at a low density
 Tc_lat = brentq(lambda t_: B.square_lattice_density(0.0, t_, JS, JZS) - nT, 1e-3, 5.0, xtol=1e-14)
@@ -90,15 +93,15 @@ c1 = (1 / (8 * JS) + 1 / (16 * JZS)) * zeta(2.5) / zeta(1.5)              # n_c 
 r.close(f"3D T_c / parabolic - 1, n = {nT}", Tc_lat / Tc_par - 1, -2 / 3 * c1 * Tc_par, rtol=0.05,
         source="T_c = (2pi/m)(n/zeta(3/2))^(2/3), first correction")
 TcN = {N: g.critical_temperature(0.02) for N, g in gN.items()}
-r.close("3D T_c at n = 0.02, grids 40 and 80 (Richardson)", 2 * TcN[80] - TcN[40],
+r.close("3D T_c at n = 0.02, grids 40 and 80 (Richardson)", 2 * TcN[G3[1]] - TcN[G3[0]],
         brentq(lambda t_: B.square_lattice_density(0.0, t_, JS, JZS) - 0.02, 1e-3, 5.0), rtol=3e-3,
         source="lattice series; remainder O(N^-2): 2.1e-3, 5.5e-4 with 80, 160")
 eps = GAP + 2 * JZS * (1 - np.cos(np.arange(L) * np.pi / L))
 r.close(f"film of {L} layers: largest subband error at k = 0",
         np.abs(B.physical_energies(film, np.zeros((1, 2)))[0] - np.sort(eps)).max(), 0.0, atol=1e-12,
         source="2 JzS (1 - cos(n pi / L))")
-gmono = B.MagnonGas(mono, 60)
-nfilm = B.MagnonGas(film, 60).density_below(0.1 * T, T) / L
+gmono = B.MagnonGas(mono, pick(60, 24))
+nfilm = B.MagnonGas(film, pick(60, 24)).density_below(0.1 * T, T) / L
 r.close("film density per layer, delta/T = 0.1", nfilm,
         np.mean([gmono.density_below(0.1 * T + e - GAP, T) for e in eps]), rtol=1e-12, source="subband sum")
 n3d = B.square_lattice_density(0.1 * T, T, JS, JZS)
@@ -127,12 +130,12 @@ NTp = tm.NT_for_Lambda(LAM)
 wp = tm.plasma_frequency(NTp)
 tp = np.linspace(0, 8 * 2 * np.pi / wp, 2500)
 w_ode = B.oscillation_frequency(tp, tm.evolve(NTp, 0.005, 0.0, tp)["z"])
-psi_p = B.lattice_gp(H, U, B.lattice_initial(info, NTp, 0.01, 0.0), tp)
+psi_p = B.lattice_gp(H, U, B.lattice_initial(info, NTp, 0.01, 0.0), tp, rtol=pick(1e-10, 1e-8))
 w_lat = B.oscillation_frequency(tp, B.imbalance(left, psi_p))
 r.close(f"plasma frequency, Lambda = {LAM}, two-mode ODE", w_ode, wp, rtol=2e-5, source="2K sqrt(1 + Lambda)")
 r.close(f"plasma frequency, Lambda = {LAM}, lattice GP", w_lat, wp, rtol=2e-3, source="2K sqrt(1 + Lambda)")
 for z0, ph0 in ((0.6, 0.0), (0.6, np.pi)):
-    r.close(f"Lambda_c, z0 = {z0}, phi0 = {ph0:.2f} (ODE bisection)", B.self_trapping_threshold(z0, ph0, iters=32),
+    r.close(f"Lambda_c, z0 = {z0}, phi0 = {ph0:.2f} (ODE bisection)", B.self_trapping_threshold(z0, ph0, iters=pick(32, 16)),
             B.TwoMode.lambda_c(z0, ph0), rtol=1e-8, source="Smerzi et al. 1997")
 z0 = 0.9
 lc = B.TwoMode.lambda_c(z0)
@@ -152,7 +155,7 @@ r.true("max magnons per site (dilute: << 2S)", NTs / (2 * M) < 0.1 * 2 * S, f"{N
 dB = 0.02                                                                 # field step on the right block
 wl_ac = B.weak_link_chain(mono, M, M, link=LINK, offset_right=dB)
 tma, infa = B.two_mode_from_lattice(wl_ac["H"], wl_ac["left"], U, H_modes=H)
-ta = np.linspace(0, 20 * 2 * np.pi / dB, 4000)
+ta = np.linspace(0, pick(20, 8) * 2 * np.pi / dB, pick(4000, 1600))
 Ia = B.link_current(wl_ac["H"], wl_ac["left"], B.lattice_gp(wl_ac["H"], U, B.lattice_initial(infa, 1e-4, 0, 0), ta))
 w_ac = B.oscillation_frequency(ta, Ia)
 r.close(f"ac Josephson frequency, Delta B = {dB} (lattice GP)", w_ac, np.hypot(tma.E1 - tma.E2, 2 * tma.K),
@@ -193,6 +196,8 @@ else:
 
 # ------------------------------------------------------------------------------------------------ figure
 try:
+    if QUICK:                                                            # coarse grids: keep the reference figure
+        raise ImportError
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

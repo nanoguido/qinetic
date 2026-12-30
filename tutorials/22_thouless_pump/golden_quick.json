@@ -1,0 +1,8 @@
+{
+ "check.py": {
+  "Chern number on the (k, phi) torus (here)": -1.0000000000000036,
+  "pumped charge per cycle": 0.9999999999999998,
+  "Wannier centre at phi = 0": 0.24999999999999997,
+  "the gap stays open": true
+ }
+}
