@@ -32,8 +32,11 @@ Collisions (linear, around the global equilibrium):
     rate(|eps|), collisions.mode_rates; at finite q the mean of the rates at k + q/2 and k - q/2) or MatrixCollision
     (the full linearized operator of the package on the populations, e.g. LinearBoltzmann (C, W) of a Lifetimes,
     Interspecies or phonon operator: dn/dt = -C W^-1 dn);
-  * coherences: relaxation-time approximation, Gamma_mn = (Gamma_m(k + q/2) + Gamma_n(k - q/2))/2 (CoherenceRTA), as
-    in Simoncelli et al.  The interface OffDiagonalCollision (solve, apply) takes a full off-diagonal operator later.
+  * the whole density matrix: FullCollision, the microscopic linearized collision operator of populations AND
+    coherences (section FULL COLLISION OPERATOR below);
+  * coherences only (with a separate population operator): CoherenceRTA, the relaxation-time rates
+    Gamma_mn = (Gamma_m(k + q/2) + Gamma_n(k - q/2))/2 of Simoncelli et al., kept as an option and as the secular
+    limit the full operator is checked against.
   * conservation (optional): the relaxation-time approximation does not conserve the particle number, the spin or the
     energy.  `conserved=[("spin", gamma_s)]` relaxes instead to a local equilibrium with a self-consistent local
     chemical potential mu_q of that charge (N. D. Mermin, Phys. Rev. B 1, 2362 (1970): the conserving relaxation-time
@@ -67,9 +70,65 @@ Parallel: every (q, omega) is independent: WignerSolver.responses maps them with
 the serial loop, in the order of the items); a single solve splits the k grid into blocks for the diagonalization
 (also with pmap; each block is diagonalized exactly as in one call, so the numbers do not depend on the workers).
 
+FULL COLLISION OPERATOR (FullCollision)
+---------------------------------------
+Second order in the scatterer (Born) and Markov, the collision integral of the one-body density matrix is
+        J[N] = - int_0^inf dt < [W, [e^{-iKt} W e^{iKt}, N]] >,          W = eta U (bosons: the generator perturbation),
+the Redfield / quantum-kinetic form of D. Culcer, A. Sekine and A. H. MacDonald, PRB 96, 035106 (2017), Eq. (9)
+(also Sekine, Culcer and MacDonald, PRB 96, 235134 (2017)).  The Wigner transport equation of Simoncelli et al.
+(PRX 12, 041011 (2022)) uses its relaxation-time form on the coherences; the Kubo (Green's function) formulation of
+G. Caldarelli, M. Simoncelli, N. Marzari, F. Mauri and L. Benfatto, PRB 106, 024312 (2022) agrees with it in the
+quasiparticle regime (linewidths in the propagators, no in-scattering vertex): the terms beyond it are the
+in-scattering and population <-> coherence blocks below.
+Keeping the energy-conserving part pi delta(L - L') of the time integral (Gaussian of width sigma; the principal part,
+a band renormalization, is dropped as in Culcer et al.), in the mixed eigenbasis at k +- q/2 (exact in q: the
+impurity transfers the same momentum to both sides of the Wigner pair):
+        J[N]_mn = -pi sum <W_ma W_ab N_bn d(L_a - L_b) + N_ma W_ab W_bn d(L_a - L_b)
+                           - W_ma N_ab W_bn [d(L_b - L_n) + d(L_m - L_a)]>,
+(extrinsic_nonlinear.BornCollisions, the code of the second-order extrinsic responses, with the intermediate
+states of the out-scattering terms on the same shifted k set as the in-scattering ones: exact local conservation at
+any q on the grid, _conserving_born).  Its blocks:
+  * populations (m = n): the golden rule 2 pi n V0^2 |t^dag U t'|^2 delta (in- and out-scattering): EXACTLY the
+    operator C of lifetimes.Lifetimes / impurity.ImpurityChannel on the same states (tests);
+  * coherences (m != n): the dephasing (Gamma_m + Gamma_n)/2 (Gamma the golden-rule out-scattering rates: the
+    CoherenceRTA rates) plus in-scattering into coherences and coherence mixing at the same k;
+  * population <-> coherence: the disorder-induced interband coherence (side jump) and its feedback (skew-type
+    terms), and, through the q dependence of J_q, the anomalous distribution (coordinate shift of the scattering).
+Gilbert damping enters exactly through the LLG equation in the boson basis, i dpsi/dt = K psi + A eta dpsi/dt
+(lifetimes.GilbertDamping): to first order in A = diag(alpha), dpsi/dt = -i K psi - A H psi, so
+        C_G[N] = A H_+ N + N eta H_- A eta,
+whose population block is the Gilbert rate 2 alpha E t^dag t of lifetimes.GilbertDamping and whose coherence block is
+(Gamma_m + Gamma_n)/2 plus the non-secular terms alpha s_m (T^dag T)_mn L_n of a para-unitary (BdG) basis (zero for a
+ferromagnet in a unit metric: there the full Gilbert operator IS the relaxation-time one).  Channels without a
+coherence-resolved form (inelastic magnon-magnon, magnon-phonon operators given on the populations) enter with
+their population operator and the secular limit (Gamma_m + Gamma_n)/2 on the coherences (stated in FullCollision).
+Statistical drives: the bath channels (Gilbert, RelaxationRates, inelastic population operators) relax to the
+drive's local equilibrium N_loc; elastic impurities know no temperature and act on N itself, J_q[N] =
+J_q[N - N_loc] + (J_q - J_0)[N_loc] (J_0 annihilates a function of K up to the broadening): the second term is the
+in-scattering from the displaced local equilibrium, the anomalous distribution of the side-jump theory.
+Conservation: a local scatterer conserves the local density of every charge that commutes with it (Tr of a
+commutator), at any q; elastic scattering conserves the energy on shell (up to the broadening sigma).  For
+well-separated bands (|L_m - L_n| >> Gamma) the coherences are slaved to i (L_m - L_n) and the full operator gives
+the relaxation-time longitudinal response up to a small coherence correction (tutorial 67, 24 x 24 grid,
+Delta / Gamma = 3-16: |D / D_Boltzmann - 1| ~ 1e-4 with the full operator, ~1e-8 with relaxation-time coherences;
+almost all of it from the same-k population-coherence mixing of the impurity kernel).  The Hall response gains
+the extrinsic terms of order tau^0 (side jump, anomalous distribution and the Born
+part of the intrinsic skew), independent of the disorder strength: on the massive Dirac model they reproduce
+sj + adist + sk(4a)/3 of Sinitsyn et al. (2007) within 0.3% (tutorial 67; the Born ladder carries 1/3 of the 4a skew
+term).
+
+BOLTZMANN = WIGNER PROJECTED ON THE POPULATIONS
+-----------------------------------------------
+With drift='linear' and the coherences pinned (FullCollision(..., pin_coherences=True) or a decoupled
+CoherenceRTA), the population block is exactly the space-time Boltzmann equation of engines.spacetime with the same
+operator (MatrixCollision.from_spacetime / from_linear_boltzmann share its relaxons): chi(q, omega), D and the
+relaxation lengths coincide to round-off (tests).  The coherences enter the populations as the Nakajima-Zwanzig
+self-energy Sigma = C_PQ (shift_Q + C_QQ)^-1 C_QP (a Schur complement); with CoherenceRTA it vanishes (C_PQ = 0),
+with the full operator C_QQ couples all k and the Schur complement costs as much as the full solve.
+
 KNOWN LIMITATIONS (this version)
-  * Coherences relax with the relaxation-time rates (Gamma_m + Gamma_n)/2: no off-diagonal (coherence-coherence or
-    population-coherence) scattering.  Plug a full operator in through OffDiagonalCollision.
+  * The full operator is dense, (P d^2)^2: grids up to N ~ 36 for d = 2 (memory ~0.5 GB per (q, omega) worker).
+  * Inelastic channels (four-magnon, magnon-phonon) act on the coherences only through their secular dephasing.
   * MatrixCollision couples the populations of different k through the eigenvectors at k +- q/2; their relative
     phases and norms are fixed by a parallel-transport choice (T_+^-1 T_- = 1 on the diagonal), exact to O(q) for
     non-degenerate bands (collinear orders: degenerate bands are resolved into S^z eigenstates, as in QKTGrid).
@@ -77,6 +136,7 @@ KNOWN LIMITATIONS (this version)
 """
 import numpy as np
 import scipy.sparse as sp
+import scipy.linalg as sla
 import scipy.sparse.linalg as spla
 
 from .. import parallel
@@ -85,7 +145,8 @@ from .statistics import statistics_of
 from .collisions import mode_rates
 
 __all__ = ["atomic_bloch", "WignerGrid", "DiagonalCollision", "RelaxationRates", "MatrixCollision",
-           "OffDiagonalCollision", "CoherenceRTA", "Drive", "WignerSolver", "WignerState", "diagonal_boltzmann",
+           "OffDiagonalCollision", "CoherenceRTA", "FullCollision", "Drive", "WignerSolver", "WignerState",
+           "diagonal_boltzmann",
            "profile"]
 
 _CHUNK = 4096                       # k points per block (memory of the Bloch sums; parallel blocks)
@@ -159,8 +220,49 @@ class WignerGrid:
         Sz = model.spin
         self.has_spin = Sz is not None
         self._Q = None if Sz is None else self.eta[:, None] * np.asarray(Sz, float)
+        self._charges = model.species.charges
+        hop, pos = self.hop, self.pos
+        self._Hfun = lambda kk: atomic_bloch(hop, lat, pos, kk)
+        self._dHfun = lambda kk, a: atomic_bloch(hop, lat, pos, kk, (a,))
         self._cache = {}
         self.base = self.spectrum(self.k)
+
+    @classmethod
+    def continuum(cls, H, dH, k, weights, stats="fermi", eta=None, positions=None, nambu=1.0, charges=None,
+                  degen_tol=1e-7, workers=None):
+        """A continuum model (e.g. a massive Dirac cone, impurity.dirac_hamiltonian) on any k points with weights
+        (sum_k w_k F = int d^2k/(2 pi)^2 F, e.g. extrinsic_nonlinear.polar_grid): H(k) (P, d, d) and dH(k, a) in the
+        position-including gauge (positions: intracell positions, default zero).  stats: 'fermi', 'bose' or an
+        object with occ, occ_dT, docc_dE (e.g. an energy window for shell kernels).  charges: {name: (d, d)}
+        ('number' = 1 by default; 'spin' if given)."""
+        self = cls.__new__(cls)
+        self.model, self.lattice, self.cell_area = None, None, 1.0
+        self.k = np.atleast_2d(np.asarray(k, float))
+        self.shape = (len(self.k),)
+        self.P = len(self.k)
+        self.meas = np.broadcast_to(np.asarray(weights, float), (self.P,)).copy()
+        self.hop = None
+        d = np.asarray(H(self.k[:1])).shape[-1]
+        self.pos = np.zeros((d, 2)) if positions is None else np.asarray(positions, float)
+        self.eta = np.ones(d) if eta is None else np.asarray(eta, float)
+        self.d = d
+        self.herm = bool(np.all(self.eta == 1.0))
+        self.bdg = False
+        self.nambu = float(nambu)
+        if isinstance(stats, str):
+            from .statistics import Fermi, Bose
+            stats = Fermi() if stats == "fermi" else Bose()
+        self.stats = stats
+        self.tol, self.workers = degen_tol, workers
+        self._charges = {"number": np.eye(d)} if charges is None else dict(charges)
+        Sz = self._charges.get("spin")
+        self.has_spin = Sz is not None
+        self._Q = None if Sz is None else self.eta[:, None] * np.asarray(Sz, float)
+        self._Hfun = lambda kk: np.asarray(H(np.atleast_2d(kk)), complex)
+        self._dHfun = lambda kk, a: np.asarray(dH(np.atleast_2d(kk), a), complex)
+        self._cache = {}
+        self.base = self.spectrum(self.k)
+        return self
 
     # ---------------------------------------------------------------- constructors
     @classmethod
@@ -181,14 +283,31 @@ class WignerGrid:
 
     # ---------------------------------------------------------------- Bloch matrices and spectra
     def H(self, k):
-        return atomic_bloch(self.hop, self.lattice, self.pos, k)
+        return self._Hfun(np.asarray(k, float).reshape(-1, 2))
+
+    def periodic_H(self, k):
+        """H in the periodic (lattice) gauge, H_per(k)_ab = e^{i k.r_a} H(k)_ab e^{-i k.r_b}
+        (extrinsic_nonlinear.Bands)."""
+        k = np.asarray(k, float).reshape(-1, 2)
+        ph = np.exp(1j * k @ self.pos.T)
+        return ph[:, :, None] * self.H(k) * np.conj(ph)[:, None, :]
 
     def K(self, k):
         return self.eta[:, None] * self.H(k)
 
     def velocity(self, k):
         """[V_x, V_y] = d_a K (atomic gauge), exact from the Bloch table."""
-        return [self.eta[:, None] * atomic_bloch(self.hop, self.lattice, self.pos, k, (a,)) for a in (0, 1)]
+        k = np.asarray(k, float).reshape(-1, 2)
+        return [self.eta[:, None] * self._dHfun(k, a) for a in (0, 1)]
+
+    def band_velocities(self):
+        """v_n(k) = Re (T^-1 V_a T)_nn at the grid points, (P, d, 2) (the drift of the linear-drift mode)."""
+        if "vband" not in self._cache:
+            V = self.velocity(self.k)
+            b = self.base
+            self._cache["vband"] = np.stack([np.real(np.diagonal(b["Ti"] @ V[a] @ b["T"], axis1=-2, axis2=-1))
+                                             for a in (0, 1)], -1)
+        return self._cache["vband"]
 
     def _diag_block(self, k):
         H = self.H(k)
@@ -238,7 +357,7 @@ class WignerGrid:
         'heat' is K itself (k-dependent) and is handled by the callers."""
         if kind == "spin":
             return self.Q
-        ch = self.model.species.charges
+        ch = self._charges
         if kind not in ch:
             raise ValueError(f"charge {kind!r}: the model has none (available: {sorted(ch)} and 'heat')")
         return self.eta[:, None] * np.asarray(ch[kind], complex)
@@ -337,10 +456,21 @@ class MatrixCollision(DiagonalCollision):
     sparse or a LinearOperator), index p * d + n (grid point p, band n of the eigenbasis of K at the midpoint k).
     `fallback`: rate of the populations that C does not act on (rows and columns of zeros, e.g. outside the energy
     window of a Lifetimes), added on the diagonal.  The same C is used at every q (the populations at finite q live
-    on the midpoint grid, as in the Boltzmann equation in Fourier space)."""
-    needs_gauge = True
+    on the midpoint grid, as in the Boltzmann equation in Fourier space).
 
-    def __init__(self, C, fallback=0.0):
+    Solve.  Built from the symmetric form (from_linear_boltzmann(C, W, ...): W dphi/dt = -C phi, C = C^T) the
+    population equation (diag(s) + C W^-1) g = b is solved in the relaxon basis of engines.spacetime
+    (SpaceTimeBoltzmann.relaxons: A = W^-1/2 C W^-1/2 = Theta Lambda Theta^T, decomposed once and shared by every
+    (q, omega)): with y = W^-1/2 g, (Lambda + Theta^T diag(s) Theta) z = Theta^T W^-1/2 b, y = Theta z (exact with
+    all relaxons; n_relaxons keeps the slowest ones, a Galerkin reduction).  method 'auto' uses it up to
+    RELAXON_MAX states, 'direct' always solves the population matrix (dense LU, sparse LU or GMRES)."""
+    needs_gauge = True
+    RELAXON_MAX = 6000
+
+    def __init__(self, C, fallback=0.0, method="direct", n_relaxons=None):
+        self.method, self.n_relaxons = method, n_relaxons
+        self._sym = None
+        self._stb = None
         self.C = C
         n = C.shape[0]
         if isinstance(C, spla.LinearOperator) and not sp.issparse(C):
@@ -359,10 +489,11 @@ class MatrixCollision(DiagonalCollision):
         self.diag = (np.zeros(n) if diag is None else np.real(diag)) + self.extra
 
     @classmethod
-    def from_linear_boltzmann(cls, C, W, index, size, fallback=0.0):
+    def from_linear_boltzmann(cls, C, W, index, size, fallback=0.0, method="auto", n_relaxons=None):
         """Operator of time_dependent.LinearBoltzmann form, W dphi/dt = -C phi, dn = W phi (uniform measure of the
         states): on the populations C W^-1.  index: flat population index (p * d + n) of every state of C (e.g. from
-        match_states); size: P d of the grid."""
+        match_states); size: P d of the grid.  method: 'auto' / 'relaxon' (engines.spacetime relaxons, class text)
+        or 'direct'."""
         W = np.asarray(W, float)
         index = np.asarray(index, int)
         if sp.issparse(C):
@@ -373,7 +504,48 @@ class MatrixCollision(DiagonalCollision):
             Cd = np.asarray(C, float) / W[None, :]
             full = np.zeros((size, size))
             full[np.ix_(index, index)] = Cd
-        return cls(full, fallback)
+        out = cls(full, fallback, method=method, n_relaxons=n_relaxons)
+        out._sym = (C, W, index)
+        return out
+
+    @classmethod
+    def from_spacetime(cls, stb, index, size, fallback=0.0, method="auto"):
+        """The populations of an engines.spacetime.SpaceTimeBoltzmann (same C, W, active modes, relaxons shared):
+        index maps its states (length stb.P) to the flat population index p * d + n of the grid."""
+        index = np.asarray(index, int)
+        out = cls.from_linear_boltzmann(stb.C, stb.W, index[stb.active], size, fallback, method, stb.n_relaxons)
+        out._sym = (stb.C, stb.W, np.asarray(index, int))       # indexed by the states of stb (active subset)
+        out._stb = stb
+        return out
+
+    @property
+    def spacetime(self):
+        """The engines.spacetime.SpaceTimeBoltzmann of the symmetric form (relaxons), built on first use."""
+        if self._stb is None:
+            if self._sym is None:
+                raise ValueError("MatrixCollision: no symmetric form (build it with from_linear_boltzmann)")
+            from .spacetime import SpaceTimeBoltzmann
+            C, W, _ = self._sym
+            self._stb = SpaceTimeBoltzmann(C, W, np.zeros((len(W), 1)), tol=0.0, w_floor=0.0,
+                                           n_relaxons=self.n_relaxons, workers=1)
+        return self._stb
+
+    def _use_relaxons(self):
+        if self._sym is None or self.method == "direct":
+            return False
+        return self.method == "relaxon" or len(self._sym[1]) <= self.RELAXON_MAX
+
+    def _solve_relaxon(self, s, x):
+        """(diag(s) + C W^-1) g = x in the relaxon basis (class text); states outside C: x / (s + fallback)."""
+        stb = self.spacetime
+        rel = stb.relaxons()
+        idx = self._sym[2][stb.active]
+        out = x / np.where(s != 0, s, 1.0)
+        Th, sq = rel["Theta"], stb._sq
+        M = np.diag(rel["rates"].astype(complex)) + Th.T @ (s[idx][:, None] * Th)
+        z = np.linalg.solve(M, Th.T @ (x[idx] / sq))
+        out[idx] = sq * (Th @ z)
+        return out
 
     def rates(self, ctx):
         return self.diag.reshape(ctx.grid.P, ctx.grid.d)
@@ -386,6 +558,8 @@ class MatrixCollision(DiagonalCollision):
     def solve(self, ctx, shift, b):
         s = shift.ravel() + self.extra
         x = b.ravel()
+        if self._use_relaxons():
+            return self._solve_relaxon(s.astype(complex), x.astype(complex)).reshape(b.shape)
         if self.kind == "dense":
             return np.linalg.solve(self.C + np.diag(s), x).reshape(b.shape)
         if self.kind == "sparse":
@@ -462,6 +636,257 @@ class CoherenceRTA(OffDiagonalCollision):
 
     def apply(self, ctx, X):
         return self.gamma(ctx) * X
+
+
+def _conserving_born():
+    """extrinsic_nonlinear.BornCollisions with the intermediate states of the out-scattering terms (W W~ N, N W~ W)
+    summed over the same shifted k set as those of the in-scattering terms (k' + q/2 on the left, k' - q/2 on the
+    right).  Both are quadratures of the same integral (identical at q = 0); with the same set every collision
+    term is the trace of a commutator on the grid, so a local scatterer conserves the local density of every charge
+    that commutes with it EXACTLY at any q (with the unshifted set: only up to the k quadrature, which leaks into
+    q^2 quantities such as D)."""
+    from .extrinsic_nonlinear import BornCollisions
+
+    class ConservingBorn(BornCollisions):
+        def _vertices_rows(self, i, q, r, ctx):
+            k = self.b.k
+            kp, km = k + 0.5 * q, k - 0.5 * q
+            e0, ep, em = ctx
+            sub = lambda e: tuple(x[r] for x in e)
+            W_pp = self._W(i, kp[r], kp)
+            W_mm = self._W(i, km, km[r])
+            Y_pp_c = self._Y(ep, sub(ep), self._W(i, kp, kp[r]))          # [k', k_r]
+            Y_mm_r = self._Y(sub(em), em, self._W(i, km[r], km))          # [k_r, k']
+            Y_mm = self._Y(em, sub(em), W_mm)
+            Y_pp = self._Y(sub(ep), ep, W_pp)
+            return W_pp, Y_pp_c, Y_mm_r, W_mm, W_pp, Y_mm, Y_pp, W_mm
+
+    return ConservingBorn
+
+
+class FullCollision(OffDiagonalCollision):
+    """Linearized collision operator of the WHOLE density matrix (populations and coherences coupled), from the
+    microscopic processes (module text, FULL COLLISION OPERATOR):
+
+      impurities  impurity.ImpurityChannel list (e.g. impurity.site_impurities, white_noise): the Born-Markov
+                  (Redfield) collision integral J_q = -<[W, [W~, N_q]]> of extrinsic_nonlinear.BornCollisions, exact in
+                  q, Gaussian energy delta of width sigma (cut at cutoff sigma), bosonic metric (W = eta U);
+      alpha       Gilbert damping (a number or one value per component), the LLG equation in the boson basis:
+                  C_G[N] = A H_+ N + N eta H_- A eta, A = diag(alpha) (H_+- = H(k +- q/2));
+      populations any DiagonalCollision of channels without a coherence-resolved form (e.g. a MatrixCollision of
+                  inelastic magnon-magnon or magnon-phonon operators): its population block, and on the coherences
+                  its secular (Bloch-Redfield) limit, the dephasing (Gamma_m + Gamma_n)/2 (stated: no in-scattering
+                  into coherences for these channels).
+
+    C (P d^2, P d^2) is built per q in the mixed eigenbasis (T_+^-1 . T_-) of the context, k blocks of the Born part
+    on parallel.pmap (workers; identical results for any number of workers).  solve: dense LU of shift + C (cached
+    for the last (q, omega)); pin_coherences=True solves only the population block with the coherences held at the
+    drive's local equilibrium (the band Boltzmann equation of the same population block: the reference of the
+    coherence corrections).  Sizes: P d^2 unknowns (N = 24, d = 2: 2304; N = 36: 5184)."""
+    full = True
+
+    def __init__(self, grid, impurities=(), sigma=None, cutoff=8.0, alpha=0.0, populations=None, principal=False,
+                 workers=None, pin_coherences=False):
+        self.grid = grid
+        self.alpha = alpha
+        self.pop = populations
+        self.needs_gauge = bool(populations is not None and populations.needs_gauge)
+        self.workers, self.pin = workers, bool(pin_coherences)
+        self.born = None
+        chs = list(impurities) if impurities is not None else []
+        if chs:
+            if sigma is None:
+                raise ValueError("FullCollision: impurities need the width sigma of the energy delta")
+            from .extrinsic_nonlinear import Bands
+            BornCollisions = _conserving_born()
+            b0 = grid.base
+            ph = np.exp(1j * grid.k @ grid.pos.T)                   # atomic -> periodic gauge (Bands convention)
+            bands = Bands(grid.k, grid.meas, grid.periodic_H, grid.eta, grid.pos, grid.stats, grid.nambu, None, None,
+                          b0["L"], ph[:, :, None] * b0["T"], b0["Ti"] * np.conj(ph)[:, None, :], Q=grid._Q,
+                          cell_area=grid.cell_area)
+            self.born = BornCollisions(bands, chs, sigma, cutoff, principal=principal)
+        if self.born is None and not np.any(alpha) and populations is None:
+            raise ValueError("FullCollision: give impurities, alpha or populations")
+        self.factor = 1.0
+        self.method = "lu"
+        self._store = {"mat": (None, None)}          # shared by pinned() / scaled() copies
+        self._lu = (None, None)
+
+    def _copy(self):
+        out = FullCollision.__new__(FullCollision)
+        out.__dict__.update(self.__dict__)
+        out._lu = (None, None)
+        return out
+
+    def pinned(self):
+        """The same operator with the coherences pinned to the local equilibrium (populations only: the band
+        Boltzmann equation of the same, q-dependent, population block)."""
+        out = self._copy()
+        out.pin = True
+        return out
+
+    def schur(self, local=False):
+        """The same operator solved through the populations (schur_solve; local: k-local coherence block)."""
+        out = self._copy()
+        out.method = "schur_local" if local else "schur"
+        return out
+
+    def scaled(self, s):
+        """s C (e.g. the disorder concentration times s when only impurities are present), same stored matrix."""
+        out = self._copy()
+        out.factor = self.factor * float(s)
+        return out
+
+    def population_operator(self):
+        """The q = 0 population block of C as a MatrixCollision (on the eigenbasis of the grid): with CoherenceRTA it
+        is the relaxation-time treatment of the coherences with the same microscopic population operator."""
+        g = self.grid
+        ctx = _Context(g, 0.0, np.zeros(2), 0.0, g.base, g.base)
+        ctx.drift = "exact"
+        C = self.matrix(ctx).reshape(g.P, g.d, g.d, g.P, g.d, g.d)
+        Cp = np.einsum("kmmlnn->kmln", C).reshape(g.P * g.d, g.P * g.d)
+        if np.max(np.abs(Cp.imag)) <= 1e-12 * max(np.max(np.abs(Cp)), 1e-300):
+            Cp = Cp.real
+        return MatrixCollision(np.array(Cp))
+
+    # ---------------------------------------------------------------- the superoperator
+    @staticmethod
+    def _key(ctx):
+        return (tuple(np.round(np.asarray(ctx.q), 15)), getattr(ctx, "drift", "exact"))
+
+    def matrix(self, ctx):
+        """C on the mixed eigenbasis of ctx, (P d^2, P d^2), index (k, m, n) of Nt_mn(k) (times factor)."""
+        C = self._matrix(ctx)
+        return C if self.factor == 1.0 else self.factor * C
+
+    def _matrix(self, ctx):
+        key = self._key(ctx)
+        if self._store["mat"][0] == key:
+            return self._store["mat"][1]
+        g = ctx.grid
+        P, d = g.P, g.d
+        Tp, Tip, Tm, Tim = ctx.p["T"], ctx.p["Ti"], ctx.m["T"], ctx.m["Ti"]
+        C = np.zeros((P, d, d, P, d, d), complex)
+        eye = np.eye(d)
+        kk = np.arange(P)
+        if self.born is not None:
+            qb = np.zeros(2) if getattr(ctx, "drift", "exact") == "linear" else ctx.q
+            Sup, _ = self.born.superoperator(qb, workers=self.workers)
+            Sup = Sup.reshape(P, d, d, P, d, d)
+            T0, Ti0 = g.base["T"], g.base["Ti"]
+            A, B = Ti0 @ Tp, Tim @ T0                       # Born basis X~ = A Nt B (input)
+            Ai, Bi = Tip @ T0, Ti0 @ Tm                     # Nt = Ai J~ Bi (output)
+            S1 = np.einsum("kax,kxylbc->kaylbc", Ai, Sup, optimize=True)
+            S1 = np.einsum("kaylbc,kyd->kadlbc", S1, Bi, optimize=True)
+            S1 = np.einsum("kadlxy,lxb,lcy->kadlbc", S1, A, B, optimize=True)
+            C -= S1                                         # dN/dt = J = -C
+            self._store["imp"] = (key, (-S1).reshape(P * d * d, P * d * d), (A, B, Ai, Bi))
+            del Sup, S1
+        if np.any(self.alpha):
+            a = np.broadcast_to(np.asarray(self.alpha, float), (d,))
+            Dm = (a * g.eta)[:, None]
+            At = (Tip @ (Dm * Tp)) * ctx.p["L"][:, None, :]          # (T_+^-1 A eta T_+) diag(L_+)
+            Bt = ctx.m["L"][:, :, None] * (Tim @ (Dm * Tm))          # diag(L_-) (T_-^-1 A eta T_-)
+            C[kk, :, :, kk, :, :] += (np.einsum("kab,dc->kadbc", At, eye)
+                                      + np.einsum("ab,kcd->kadbc", eye, Bt))
+        if self.pop is not None:
+            n = P * d
+            if isinstance(self.pop, MatrixCollision):
+                Cp = self.pop.C.toarray() if self.pop.kind == "sparse" else (
+                    self.pop.C.matmat(np.eye(n)) if self.pop.kind == "operator" else np.asarray(self.pop.C))
+                Cp = Cp + np.diag(self.pop.extra)
+            else:
+                Cp = np.diag(self.pop.rates(ctx).ravel())
+            Cp = Cp.reshape(P, d, P, d)
+            for m in range(d):
+                for nn in range(d):
+                    C[:, m, m, :, nn, nn] += Cp[:, m, :, nn]
+            G = CoherenceRTA(self.pop).gamma(ctx)
+            off = ~np.eye(d, dtype=bool)
+            for m in range(d):
+                for nn in range(d):
+                    if off[m, nn]:
+                        C[kk, m, nn, kk, m, nn] += G[:, m, nn]
+        C = C.reshape(P * d * d, P * d * d)
+        self._store["mat"] = (key, C)
+        return C
+
+    def apply(self, ctx, X):
+        return (self.matrix(ctx) @ X.ravel()).reshape(X.shape)
+
+    def _born_source(self, ctx, Y):
+        """-(C_imp,q - C_imp,0)[Y] (flat): elastic impurities do not know the bath; they act on N itself,
+        J_q[N] = J_q[N - Y] + J_q[Y], and J_0 annihilates a local equilibrium Y = f(K) (up to the broadening, dropped
+        as in extrinsic_nonlinear), so J_q[Y] -> (J_q - J_0)[Y]: the coordinate shift of the scattering in the
+        local-equilibrium gradient (the anomalous distribution of N. A. Sinitsyn et al., PRB 75, 045315 (2007)).
+        Zero at q = 0, with drift "linear" and without impurities."""
+        if self.born is None or getattr(ctx, "drift", "exact") == "linear" or not np.any(ctx.q) or not np.any(Y):
+            return 0.0
+        self._matrix(ctx)
+        _, Cq, (A, B, Ai, Bi) = self._store["imp"]
+        if "imp0" not in self._store:
+            Sup0, _ = self.born.superoperator(np.zeros(2), workers=self.workers)
+            self._store["imp0"] = -Sup0
+        P, d = ctx.grid.P, ctx.grid.d
+        Yb = (A @ Y.reshape(P, d, d) @ B).ravel()                       # to the q = 0 eigenbasis at k
+        J0Y = Ai @ (self._store["imp0"] @ Yb).reshape(P, d, d) @ Bi
+        return self.factor * (J0Y.ravel() - Cq @ Y.ravel())
+
+    def solve(self, ctx, shift, S, Y):
+        """N with shift o N + C[N - Y] - (J_q - J_0)[Y] = S (all blocks; impurities: _born_source;
+        pin_coherences: populations only, coherences = Y)."""
+        C = self.matrix(ctx)
+        shape = S.shape
+        P, d = ctx.grid.P, ctx.grid.d
+        rhs = S.ravel() + C @ Y.ravel() + self._born_source(ctx, Y)
+        key = (self._key(ctx), complex(ctx.omega), self.factor, shift.tobytes())
+        if self.pin:
+            pop = (np.arange(P)[:, None] * d * d + np.arange(d)[None, :] * (d + 1)).ravel()
+            Yf = Y.ravel().copy()
+            Yf[pop] = 0.0
+            b = rhs[pop] - C[np.ix_(pop, np.arange(len(rhs)))] @ Yf
+            A = C[np.ix_(pop, pop)] + np.diag(shift.reshape(P, d * d)[:, ::d + 1].ravel())
+            out = Y.astype(complex).ravel().copy()
+            out[pop] = np.linalg.solve(A, b)
+            return out.reshape(shape)
+        if self.method != "lu":
+            return self.schur_solve(ctx, shift, S, Y, local=self.method == "schur_local")
+        if self._lu[0] != key:
+            self._lu = (key, sla.lu_factor(C + np.diag(shift.ravel())))
+        return sla.lu_solve(self._lu[1], rhs).reshape(shape)
+
+    def schur_solve(self, ctx, shift, S, Y, local=False):
+        """The same solution through the populations (Nakajima-Zwanzig projection, module text): with A = shift + C,
+            (A_PP - Sigma) N_P = r_P - A_PQ A_QQ^-1 r_Q,   Sigma = A_PQ A_QQ^-1 A_QP,   N_Q = A_QQ^-1 (r_Q - A_QP N_P),
+        r = S + C Y.  local=False: exact (equal to solve; A_QQ couples all k, so it costs as much).  local=True:
+        A_QQ replaced by its k-diagonal blocks (dephasing, Gilbert and the same-k coherence mixing; the in-scattering
+        of coherences from k' != k dropped): a batched (d^2 - d)-block inverse, then one population solve of size P d,
+        the cost of the Boltzmann equation; its error measures the in-scattering of coherences."""
+        C = self.matrix(ctx)
+        P, d = ctx.grid.P, ctx.grid.d
+        n = P * d * d
+        A = C + np.diag(shift.ravel())
+        rhs = S.ravel() + C @ Y.ravel() + self._born_source(ctx, Y)
+        diag_mask = np.eye(d, dtype=bool).ravel()
+        pp = (np.arange(P)[:, None] * d * d + np.flatnonzero(diag_mask)[None, :]).ravel()
+        qq = (np.arange(P)[:, None] * d * d + np.flatnonzero(~diag_mask)[None, :]).ravel()
+        App, Apq, Aqp = A[np.ix_(pp, pp)], A[np.ix_(pp, qq)], A[np.ix_(qq, pp)]
+        nq = d * d - d
+        if local:
+            A4 = A.reshape(P, d * d, P, d * d)
+            blocks = A4[np.arange(P), :, np.arange(P), :][:, ~diag_mask][:, :, ~diag_mask]      # (P, nq, nq)
+            inv = np.linalg.inv(blocks)
+            qinv = lambda X: np.einsum("kab,kb...->ka...", inv, X.reshape((P, nq) + X.shape[1:])).reshape(X.shape)
+        else:
+            lu = sla.lu_factor(A[np.ix_(qq, qq)])
+            qinv = lambda X: sla.lu_solve(lu, X)
+        G_qp = qinv(Aqp)
+        g_q = qinv(rhs[qq])
+        Np = np.linalg.solve(App - Apq @ G_qp, rhs[pp] - Apq @ g_q)
+        out = np.empty(n, complex)
+        out[pp] = Np
+        out[qq] = g_q - G_qp @ Np
+        return out.reshape(S.shape)
 
 
 # ====================================================================== drives
@@ -549,7 +974,7 @@ class WignerState:
 
 
 def _current_op(g, sp, k, a, kind):
-    V = g.eta[:, None] * atomic_bloch(g.hop, g.lattice, g.pos, k, (a,))
+    V = g.eta[:, None] * g._dHfun(np.asarray(k, float).reshape(-1, 2), a)
     O = sp["K"] if kind == "heat" else g.charge(kind)
     return 0.5 * (O @ V + V @ O)
 
@@ -558,29 +983,53 @@ class WignerSolver:
     """The linear Wigner equation on a WignerGrid at temperature T.
 
     populations : DiagonalCollision (default RelaxationRates(tau))
-    coherences  : OffDiagonalCollision (default CoherenceRTA with the population rates)
+    coherences  : OffDiagonalCollision (default CoherenceRTA with the population rates), or a FullCollision (the
+                  microscopic operator of the whole density matrix; then populations must be None: they are part
+                  of it)
     conserved   : [(charge, gamma)], Mermin's conserving relaxation (module text); charge 'spin', any species charge
                   or 'heat'
+    drift       : 'exact' (default: L_m(k + q/2) - L_n(k - q/2), the equation exact in q) or 'linear' (first order
+                  in q on the eigenbasis at k: i(L_m - L_n) + i q.(v_m + v_n)/2, i.e. the drift i q.v of the
+                  Boltzmann equation of engines.spacetime on the populations; for cross-checks, statistical drives
+                  and sources only)
     """
 
-    def __init__(self, grid, T, tau=None, populations=None, coherences=None, conserved=()):
-        if populations is None:
+    def __init__(self, grid, T, tau=None, populations=None, coherences=None, conserved=(), drift="exact"):
+        full = bool(getattr(coherences, "full", False))
+        if full and populations is not None:
+            raise ValueError("WignerSolver: a FullCollision contains the populations; give extra population "
+                             "channels to it (FullCollision(..., populations=...))")
+        if populations is None and not full:
             if tau is None:
                 raise ValueError("WignerSolver: give tau or a population collision operator")
             populations = RelaxationRates(tau)
+        if drift not in ("exact", "linear"):
+            raise ValueError("drift must be 'exact' or 'linear'")
         self.grid, self.T = grid, float(T)
         self.populations = populations
         self.coherences = CoherenceRTA(populations) if coherences is None else coherences
+        self.full = full
         self.conserved = [(c, float(gm)) for c, gm in conserved]
+        self.drift = drift
 
     # ---------------------------------------------------------------- one (q, omega)
     def context(self, q, omega=0.0, workers=None):
         g = self.grid
+        if self.drift == "linear":                  # complex q allowed (poles: relaxation lengths)
+            q = np.asarray(q)
+            q = q.astype(complex) if np.iscomplexobj(q) else q.astype(float)
+            ctx = _Context(g, self.T, np.zeros(2), float(omega), g.base, g.base)
+            ctx.q = q
+            ctx.kp = ctx.km = g.k
+            ctx.drift = "linear"
+            return ctx
         q = np.asarray(q, float)
         kp, km = g.k + 0.5 * q, g.k - 0.5 * q
         sp_p = g.spectrum(kp, workers)
         sp_m = sp_p if not np.any(q) else g.spectrum(km, workers)
-        if self.populations.needs_gauge and np.any(q):
+        gauge = (self.populations is not None and self.populations.needs_gauge) or \
+            bool(getattr(self.coherences, "needs_gauge", False))
+        if gauge and np.any(q):
             M = np.diagonal(sp_p["Ti"] @ sp_m["T"], axis1=-2, axis2=-1)           # parallel transport k- -> k+
             if np.min(np.abs(M)) < 1e-3:
                 raise ValueError("MatrixCollision: the bands at k + q/2 and k - q/2 do not overlap (q too large or a "
@@ -588,13 +1037,27 @@ class WignerSolver:
             sp_m = dict(sp_m, T=sp_m["T"] / M[..., None, :], Ti=sp_m["Ti"] * M[..., :, None])
         ctx = _Context(g, self.T, q, float(omega), sp_p, sp_m)
         ctx.kp, ctx.km = kp, km
+        ctx.drift = "exact"
         return ctx
+
+    def shift(self, ctx):
+        """-i omega + the coherent term on the mixed eigenbasis, (P, d, d) (class text, drift)."""
+        if ctx.drift == "linear":
+            L = ctx.p["L"]
+            qv = ctx.grid.band_velocities() @ ctx.q                                    # (P, d)
+            return (-1j * ctx.omega + 1j * (L[..., :, None] - L[..., None, :])
+                    + 0.5j * (qv[..., :, None] + qv[..., None, :]))
+        Lp, Lm = ctx.p["L"], ctx.m["L"]
+        return -1j * ctx.omega + 1j * (Lp[..., :, None] - Lm[..., None, :])
 
     def _mixed(self, ctx, X):
         return ctx.p["Ti"] @ X @ ctx.m["T"]
 
     def _core(self, ctx, shift, St, Yt):
-        """Solve shift o N + C[N - Y] = S (populations and coherences, block-diagonal collisions)."""
+        """Solve shift o N + C[N - Y] = S (populations and coherences; block-diagonal collisions or the full
+        operator)."""
+        if self.full:
+            return self.coherences.solve(ctx, shift, St, Yt)
         d = ctx.grid.d
         eye = np.eye(d, dtype=bool)
         N = self.coherences.solve(ctx, shift, St, Yt)
@@ -606,6 +1069,8 @@ class WignerSolver:
         return N
 
     def _collide(self, ctx, X):
+        if self.full:
+            return self.coherences.apply(ctx, X)
         d = ctx.grid.d
         eye = np.eye(d, dtype=bool)
         out = np.where(eye, 0.0, self.coherences.apply(ctx, X))
@@ -630,8 +1095,10 @@ class WignerSolver:
         dr = Drive.make(drive)
         ctx = self.context(q, omega, workers)
         Lp, Lm = ctx.p["L"], ctx.m["L"]
-        shift = -1j * ctx.omega + 1j * (Lp[..., :, None] - Lm[..., None, :])
+        shift = self.shift(ctx)
         zero = np.zeros((g.P, g.d, g.d), complex)
+        if dr.perturbation is not None and ctx.drift == "linear":
+            raise ValueError("drift='linear': statistical drives and sources only (no perturbation of K)")
         if dr.perturbation is not None:
             dK = np.broadcast_to(dr.perturbation(ctx), (g.P, g.d, g.d))
             dKt = self._mixed(ctx, dK)
@@ -668,7 +1135,9 @@ class WignerSolver:
                   per_orbital=False):
         """Observables for every pair (q, omega): qs (n, 2), omegas a number or (n,).  observables: tuples
         ('density', kind[, deviation]) or ('current', a, kind[, ordering]) or ('mu', charge).  Returns a complex array
-        (n, n_obs) (per_orbital: (n, n_obs, d)).  The pairs run on `workers` processes (parallel.pmap), in order."""
+        (n, n_obs) (per_orbital: (n, n_obs, d)).  The pairs run on `workers` processes (parallel.pmap), in order,
+        each with single-threaded BLAS (serial loop too: engines.spacetime._map), so the numbers do not depend on
+        the workers."""
         qs = np.asarray(qs, float).reshape(-1, 2)
         om = np.broadcast_to(np.asarray(omegas, float), (len(qs),))
         items = list(zip(range(len(qs)), qs, om))
@@ -688,7 +1157,8 @@ class WignerSolver:
                 else:
                     raise ValueError(f"unknown observable {ob!r}")
             return np.array(row)
-        return np.array(parallel.pmap(one, items, workers=workers))
+        from .spacetime import _map
+        return np.array(_map(one, items, workers))
 
 
 # ====================================================================== diagonal Boltzmann (reference)

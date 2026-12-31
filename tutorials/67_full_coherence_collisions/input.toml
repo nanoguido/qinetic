@@ -1,0 +1,88 @@
+# Tutorial 67: the full (microscopic) collision operator of the magnon density matrix in the Wigner equation
+# (qinetic.engines.wigner.FullCollision): Born-Markov impurity scattering and Gilbert damping acting on populations
+# AND interband coherences.  check.py reads these tables.  Units: hbar = k_B = 1, energies in J (FM) or J S (AFM),
+# lengths in the nearest-neighbour distance.
+
+# Honeycomb ferromagnet with DMI (Owerre, J. Appl. Phys. 120, 043903 (2016)); [gap] varies D.
+[fm.model]
+name = "Owerre honeycomb FM"
+S = 0.5
+[fm.lattice]
+a1 = [1.7320508075688772, 0.0]
+a2 = [-0.8660254037844386, 1.5]
+sites = [[0.0, 0.0], [0.0, -1.0]]
+names = ["A", "B"]
+spins = [1, 1]
+[[fm.interaction]]
+type = "heisenberg"
+J = -1.0
+shell = 1
+[[fm.interaction]]
+type = "heisenberg"
+J = -0.1
+shell = 2
+[[fm.interaction]]
+type = "dmi"
+D = 0.1
+shell = 2
+[fm.field]
+Bz = 0.1
+
+# Honeycomb Neel antiferromagnet with DMI and an easy axis (Zyuzin and Kovalev, PRL 117, 217203 (2016)): BdG metric.
+[afm.model]
+name = "J-D honeycomb AFM, easy axis"
+S = 1.0
+[afm.lattice]
+a1 = [1.7320508075688772, 0.0]
+a2 = [0.8660254037844386, 1.5]
+sites = [[0.0, 0.0], [0.0, -1.0]]
+names = ["A", "B"]
+spins = [1, -1]
+[[afm.interaction]]
+type = "heisenberg"
+J = 1.0
+shell = 1
+[[afm.interaction]]
+type = "dmi"
+D = 0.2
+shell = 2
+[afm.anisotropy]
+K = -0.02
+
+[blocks]                       # 1-3: population block = Lifetimes, Gilbert FM = RTA, conservation, Onsager
+N = 12
+T = 0.4
+sigma = 0.3                    # Gaussian energy delta
+impurities = 0.05              # per cell, on every site
+V0 = 0.5
+alpha = 0.01
+q = 1e-4                       # Richardson steps of the q -> 0 coefficients
+
+[spacetime]                    # 4: Wigner (drift 'linear') against engines.spacetime, same population operator
+N = 16
+T = 0.4
+gamma = 0.3                    # number-conserving relaxation rate
+alpha = 0.02                   # Gilbert-like decay 2 alpha |eps|
+ql = [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0]
+omega = 0.05
+
+[gap]                          # 5-6: coherence corrections against the band separation
+N = 24
+T = 0.4
+sigma = 0.2
+W = 0.25                       # white-noise disorder (rms, per site)
+alpha = 0.002
+D = [0.2, 0.1, 0.05, 0.025]    # DMI: gap at K = 3 sqrt(3) D
+q = 0.01                       # D(q) = (chi_s / chi(q) - Gamma) / q^2 (exact diffusion-pole form)
+q_hall = 1e-4                  # Hall: uniform-gradient limit, D q^2 << Gilbert rate
+
+[dirac]                        # 7: massive Dirac fermions, white noise, shell kernel (Sinitsyn et al. 2007)
+Delta = 0.3
+E0 = 0.7
+window = 0.04
+sigma = 0.03
+nV2 = 0.05
+n_r = 40
+n_phi = 24
+q = 1e-5                       # uniform-gradient limit: D q^2 << bath
+bath = 1e-5                    # weak uniform relaxation (no pile-up of the elastically conserved shell densities)

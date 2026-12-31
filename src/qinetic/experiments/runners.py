@@ -175,35 +175,64 @@ def lockin(model, cfg, ex):
 
 # ------------------------------------------------------------------ nonlocal transport between Pt strips
 def nonlocal_(model, cfg, ex):
-    """T (K), tau_s, distances_um, lambda_m_um, film_nm, pt = {width_nm, thickness_nm, g_s}, kappa (W/mK)."""
+    """T (K), tau_s, distances_um, lambda_m_um, film_nm, pt = {width_nm, thickness_nm, g_s}, kappa (W/mK).
+    transport = "diffusion" (default: lambda_m_um is an input) or "spacetime" (sigma_m, L and lambda_m from the
+    space-time Boltzmann solver on an N_spacetime grid, nonlocal_pt.spacetime_from_grid; lambda_m_um is not used;
+    the output adds the non-invasive thin-film signal of the exact profile and of drift diffusion)."""
     from . import nonlocal_pt as NL
     E0, A0, LA = _units(cfg)
     g = QKTGrid(model, N=int(ex.get("N", 90)), shift=C.grid_shift(model))
     mk = lambda: _pt_contact(ex)
-    bulk = NL.bulk_from_engine(g, float(ex.get("T", 150.0)), float(ex.get("tau_s", 1e-13)), energy_unit=E0 * MEV,
-                               length_unit=A0 * 1e-10, layer_spacing=LA * 1e-10, alpha_G=float(ex.get("alpha_G", 1e-3)))
-    ch = bulk.channel(kappa=float(ex.get("kappa", 7.0)), lambda_m=float(ex.get("lambda_m_um", 2.0)) * 1e-6)
+    TK, tau_s, aG = float(ex.get("T", 150.0)), float(ex.get("tau_s", 1e-13)), float(ex.get("alpha_G", 1e-3))
+    kw = dict(energy_unit=E0 * MEV, length_unit=A0 * 1e-10, layer_spacing=LA * 1e-10, alpha_G=aG)
+    bulk = NL.bulk_from_engine(g, TK, tau_s, **kw)
+    transport = ex.get("transport", "diffusion")
     d = _span(ex.get("distances_um", {"start": 0.5, "stop": 15.0, "num": 12})) * 1e-6
     film = float(ex.get("film_nm", 200.0)) * 1e-9
+    extra = {}
+    if transport == "spacetime":
+        gs = QKTGrid(model, N=int(ex.get("N_spacetime", 24)), shift=C.grid_shift(model))
+        tr = NL.spacetime_from_grid(gs, TK, tau_s, **kw)
+        ch = tr.channel(kappa=float(ex.get("kappa", 7.0)))
+        bulk = tr.coefficients()
+        extra = dict(R_1w_noninvasive=NL.nonlocal_noninvasive(mk(), mk(), tr, d, film)["R_per_length"],
+                     R_1w_noninvasive_diffusion=NL.nonlocal_noninvasive(mk(), mk(), tr, d, film,
+                                                                        model="diffusion")["R_per_length"],
+                     D_m2_per_s=bulk.extra["D"], lambda_diffusive_m=bulk.extra["lambda_diffusive"])
+    elif transport == "diffusion":
+        ch = bulk.channel(kappa=float(ex.get("kappa", 7.0)), lambda_m=float(ex.get("lambda_m_um", 2.0)) * 1e-6)
+    else:
+        raise C.ConfigError("[[experiment]] nonlocal: transport must be 'diffusion' or 'spacetime'")
     R1 = np.array([NL.lateral_nonlocal(mk(), mk(), ch, x, film).R_per_length for x in d])
     R2 = np.array([NL.lateral_nonlocal(mk(), mk(), ch, x, film, mode="thermal").R_per_length for x in d])
     plt = _fig(); fig, ax = plt.subplots(1, 2, figsize=(8, 3.2))
-    ax[0].semilogy(d * 1e6, np.abs(R1), "o-"); ax[0].set_xlabel("d (um)"); ax[0].set_ylabel(r"$|R_{1\omega}|$/length")
+    ax[0].semilogy(d * 1e6, np.abs(R1), "o-", label="lateral (drift diffusion)")
+    if extra:
+        ax[0].semilogy(d * 1e6, np.abs(extra["R_1w_noninvasive"]), "s--", label="non-invasive, space-time")
+        ax[0].legend(fontsize=7)
+    ax[0].set_xlabel("d (um)"); ax[0].set_ylabel(r"$|R_{1\omega}|$/length")
     ax[1].plot(d * 1e6, R2, "o-"); ax[1].axhline(0, color="0.6", lw=0.5); ax[1].set_xlabel("d (um)")
     ax[1].set_ylabel(r"$V/I^2$/length (thermal)")
-    return dict(d_m=d, R_1w=R1, R_2w=R2, sigma_m=bulk.sigma_m), fig
+    return dict(d_m=d, R_1w=R1, R_2w=R2, sigma_m=ch.sigma_m, lambda_m=ch.lambda_m, L=ch.L, **extra), fig
 
 
 # ------------------------------------------------------------------ longitudinal spin Seebeck
 def spin_seebeck(model, cfg, ex):
-    """T = [...] (K), tau_s, film_um, lambda_m_um, pt = {width_nm, thickness_nm, g_s}."""
+    """T = [...] (K), tau_s, film_um, lambda_m_um, pt = {width_nm, thickness_nm, g_s}.  transport = "diffusion"
+    (default) or "spacetime" (sigma_m, L, lambda_m from the space-time solver on an N_spacetime grid with the
+    Gilbert damping alpha_G; lambda_m_um is not used)."""
     from . import nonlocal_pt as NL, spin_seebeck as SS
     E0, A0, LA = _units(cfg)
     g = QKTGrid(model, N=int(ex.get("N", 90)), shift=C.grid_shift(model))
     pt = _pt_contact(ex)
+    transport = ex.get("transport", "diffusion")
+    if transport not in ("diffusion", "spacetime"):
+        raise C.ConfigError("[[experiment]] spin_seebeck: transport must be 'diffusion' or 'spacetime'")
+    st = dict(transport="spacetime", N_spacetime=int(ex.get("N_spacetime", 24)),
+              alpha_G=float(ex.get("alpha_G", 1e-3))) if transport == "spacetime" else {}
     r = SS.lsse_from_engine(g, _span(C._need(ex, "T", "experiment spin_seebeck")), float(ex.get("tau_s", 1e-13)),
                             float(ex.get("film_um", 1.0)) * 1e-6, pt, energy_unit=E0 * MEV, length_unit=A0 * 1e-10,
-                            layer_spacing=LA * 1e-10, lambda_m=float(ex.get("lambda_m_um", 2.0)) * 1e-6)
+                            layer_spacing=LA * 1e-10, lambda_m=float(ex.get("lambda_m_um", 2.0)) * 1e-6, **st)
     plt = _fig(); fig, ax = plt.subplots(figsize=(4.4, 3.4))
     ax.plot(r["T"], np.asarray(r["sigma_sse"]) * 1e9, "o-"); ax.set_xlabel("T (K)"); ax.set_ylabel(r"$\sigma_{SSE}$ (nV/K)")
     return {k: np.asarray(v) for k, v in r.items()}, fig

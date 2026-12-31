@@ -654,6 +654,8 @@ Common keys: `type`, `N` (k grid). The plain numbers are in the unit named in th
 | `kappa` | number | `7.0` |  |  |
 | `lambda_m_um` | any | `2.0` | length |  |
 | `pt` | any |  |  |  |
+| `transport` | str | `"diffusion"` |  | bulk magnon transport: drift diffusion with lambda_m_um as input, or sigma_m, L and lambda_m from the space-time Boltzmann solver (engines.spacetime; lambda_m_um not used). One of `diffusion`, `spacetime`. |
+| `N_spacetime` | int | `24` |  | k grid of the space-time solver (dense: keep it ~20-30) |
 
 ### `spin_seebeck`
 
@@ -664,6 +666,9 @@ Common keys: `type`, `N` (k grid). The plain numbers are in the unit named in th
 | `film_um` | any | `1.0` | length |  |
 | `lambda_m_um` | any | `2.0` | length |  |
 | `pt` | any |  |  |  |
+| `transport` | str | `"diffusion"` |  | bulk magnon transport: drift diffusion with lambda_m_um as input, or sigma_m, L and lambda_m from the space-time Boltzmann solver (engines.spacetime; lambda_m_um not used). One of `diffusion`, `spacetime`. |
+| `N_spacetime` | int | `24` |  | k grid of the space-time solver (dense: keep it ~20-30) |
+| `alpha_G` | number | `0.001` |  | Gilbert damping (transport = "spacetime") |
 
 ### `photodetector`
 

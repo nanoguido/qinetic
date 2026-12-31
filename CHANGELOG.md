@@ -16,10 +16,27 @@
   O(q), Matsumoto-Murakami kappa_xy with the magnetization current, and closed ribbons of geometries/realspace
   exponentially in the width; magnon spin decay length sqrt(D tau_s) and the interband-coherence correction to D.
   Tutorial 65.
+* Full collision operator of the magnon density matrix (`engines.wigner.FullCollision`): Born-Markov impurity
+  scattering (Culcer, Sekine & MacDonald 2017) and the exact LLG Gilbert operator on populations AND interband
+  coherences, exact in q, BdG metric; replaces relaxation-time coherences (CoherenceRTA kept as option). Population
+  block = Lifetimes to 3e-15; exact local spin conservation at any q; anomalous-distribution source for statistical
+  drives. Wigner with drift="linear" equals engines.spacetime to 4e-15 (shared relaxon solver); Nakajima-Zwanzig
+  Schur route (exact, and k-local at Boltzmann cost). Massive Dirac extrinsic sigma_xy within 0.3% of Sinitsyn et al.
+  (2007). Tutorial 67.
+* `transport = "spacetime"` for the nonlocal and spin Seebeck set-ups: sigma_m (relaxon D x chi_N), L and lambda_m
+  (longest relaxation length) from the space-time Boltzmann solver instead of inputs (`nonlocal_pt.SpaceTimeTransport`,
+  `YIGMagnons.spacetime`, `spacetime_from_grid` for input-file models), and the exact plane-source profile for a
+  non-invasive detector (`nonlocal_noninvasive`); drift diffusion stays the default. Input keys `transport`,
+  `N_spacetime`. Equal to drift diffusion for YIG at 300 K (4.5e-4); three times longer lambda than drift diffusion
+  with the FMR damping. Tutorial 66.
+* Transient gratings (`experiments.transient_grating`): grating decay traces and quasi-static D_eff(q) from the
+  space-time solver; phonon TTG with the MHS cards (energy-conserving RTA or Callaway, Fuchs-Sondheimer membranes),
+  Maznev's A(q Lambda) as a closed-form check, and the magnon spin grating (prediction). Compared with Johnson et al.
+  (2013): the MHS phonon defaults underestimate the short-period suppression (Known limitation). Tutorial 66.
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 7 new references, all checked against Crossref (301 in total).
+* 14 new references, all checked against Crossref (308 in total).
 
 ## 1.1.0 (2026-12-31)
 

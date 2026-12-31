@@ -1,0 +1,15 @@
+# quick mode (QKT_QUICK=1): same checks, smaller sizes
+[blocks]
+N = 6
+
+[spacetime]
+N = 8
+
+[gap]
+N = 8
+sigma = 0.5
+D = [0.2, 0.05]
+
+[dirac]
+n_r = 16
+n_phi = 12

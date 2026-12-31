@@ -147,6 +147,34 @@ class YIGMagnons:
                                       sigma_m=2 * E_CHARGE ** 2 * sigma_N, L=2 * E_CHARGE * T * zeta_N,
                                       kappa_m=kappa_m, chi=chi, relaxation=R, lambda_m=lam)
 
+    def spacetime(self, T, n_angles=24, workers=None):
+        """
+        The space-time Boltzmann solver of this model at temperature T (K), as a nonlocal_pt.SpaceTimeTransport
+        (transport = "spacetime"): states of the isotropic 3D branch on the k grid of the model times n_angles
+        Gauss-Legendre directions (spacetime.isotropic_states), measure w = d^3k/(2 pi)^3 (-dn/de), and
+            C = conserving_relaxation(w, Gamma_boundary + Gamma_floor, shells)   elastic: number kept on every shell
+              + conserving_relaxation(w, Gamma_phonon, 'number')                  magnons <-> equilibrium phonons
+              + diag(w Gamma_number)                                              the number-relaxing channel
+        (the operator of tutorial 64).  Solver units: ps and um; rates spanning many decades keep every positive
+        relaxon (tol = 0).  Velocities of the states along the transport axis x."""
+        from ..engines import spacetime as STB
+        from .nonlocal_pt import SpaceTimeTransport
+        k, wk = self.k_grid()
+        st = STB.isotropic_states(k, wk, self.energy, self.velocity, int(n_angles), 3)
+        x = st["E"] / (K_B * T)
+        w = st["measure"] * np.exp(-x) / (-np.expm1(-x)) ** 2 / (K_B * T)       # 1/(J m^3)
+        scale = float(np.max(w))
+        wn = w / scale
+        r = self.rates(k, T)
+        sh = st["shell"]
+        el = (r["boundary"] + r["floor"])[sh] * 1e-12
+        C = STB.conserving_relaxation(wn, el, st["X_shell"]) \
+            + STB.conserving_relaxation(wn, r["phonon"][sh] * 1e-12, "number") + np.diag(wn * r["number"][sh] * 1e-12)
+        v = st["v"] * 1e-6                                                          # m/s -> um/ps
+        solver = STB.SpaceTimeBoltzmann(C, wn, v, tol=0.0, workers=workers)
+        return SpaceTimeTransport(solver=solver, o=wn, o_current=wn * v[:, 0], b_thermal=wn * v[:, 0] * x,
+                                  w_scale=scale, T=T, length_unit=1e-6, time_unit=1e-12, o_heat=wn * v[:, 0] * x)
+
     def calibrate(self, sigma_hot, T_hot, lambda_hot, sigma_cold=None, T_cold=None):
         """Fit b to sigma_m(T_hot), alpha_mr to lambda_m(T_hot) and (when given) gamma0 to sigma_m(T_cold).
         Returns the calibrated model."""

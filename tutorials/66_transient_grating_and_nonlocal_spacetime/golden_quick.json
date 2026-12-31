@@ -1,0 +1,22 @@
+{
+ "check.py": {
+  "YIG: sigma_m (relaxon D x chi_N) / drift-diffusion sigma_m": 1.0000002128397896,
+  "YIG: L (q = 0 space-time solution) / drift-diffusion L": 0.9999999999999635,
+  "YIG: lambda_m (longest relaxation length) / drift-diffusion sqrt(sigma_N / R)": 0.999998647731541,
+  "YIG: max |R_nl(space time) / R_nl(drift diffusion) - 1|, d = 0.25-30 um": 0.0004057565517689987,
+  "YIG: lateral (absorbing contacts) R_nl(10 um) with the space-time channel / input channel": 0.9999996827788682,
+  "YIG, FMR damping: exact lambda > 2 x drift-diffusion sqrt(sigma_N / R) (lambda ~ mean free path)": true,
+  "YIG, FMR damping: R_nl(space time) / R_nl(drift diffusion) at 3 um > 10 (slow-magnon tail)": true,
+  "two-group medium: max |kappa_eff / (kappa_r + kappa_b A(q Lambda_b)) - 1|, q Lambda_b 0.1-10": 0.00014349113024048066,
+  "Si bulk (RTA): relaxon D x C / sum C v_x^2 tau": 1.0000000000000822,
+  "Si bulk (RTA): kappa_RTA / three_omega.kappa_branches_closed_form (same radial grid)": 0.9999999999999998,
+  "Si bulk (RTA): kappa_eff(L = 1 cm) / kappa_RTA": 0.9999985017731378,
+  "Si bulk, RTA: kappa_eff falls monotonically as the period shrinks": true,
+  "Si membrane, RTA: kappa_eff falls monotonically as the period shrinks": true,
+  "Si bulk, Callaway: kappa_eff falls monotonically as the period shrinks": true,
+  "Si membrane, Callaway: kappa_eff falls monotonically as the period shrinks": true,
+  "Si bulk (RTA): max |kappa from the fitted decay / quasi-static kappa_eff - 1|, L >= 2.4 um": 0.005320335029803669,
+  "magnon TG: D_eff(L = 50 um) / relaxon D": 0.9999994882468408,
+  "magnon TG: static Gamma / slowest relaxon rate": 1.000000000166582
+ }
+}

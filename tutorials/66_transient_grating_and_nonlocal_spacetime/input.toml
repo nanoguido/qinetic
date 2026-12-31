@@ -1,0 +1,41 @@
+# Tutorial 66: transient gratings and nonlocal transport with the space-time Boltzmann equation
+# (experiments.transient_grating, nonlocal_pt transport = "spacetime").  check.py reads every table below and runs
+# in Python (no qkt run).  SI units unless the key says otherwise.
+
+# ------------------------------------------------------------------ 1. nonlocal magnon transport in YIG, 300 K
+[yig]
+T = 300.0              # K
+sigma_m = 5.0e5        # S/m (Cornelissen et al. PRB 94, 014412 (2016), Table II): fits b, as tutorial 64
+lambda_m = 9.4e-6      # m (Cornelissen et al. Nat. Phys. 11, 1022 (2015)): fits alpha_mr, as tutorial 64
+film = 200e-9          # m, YIG film (boundary rate v / film and the thin-film plane source)
+alpha_fmr = 1e-4       # FMR Gilbert damping: the case where lambda is not long against the mean free path
+n_k = 60               # radial grid of the acoustic branch
+n_angles = 8           # Gauss-Legendre directions
+distances_um = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 30.0]
+distances_fmr_um = [0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
+current = 1e-4         # A, injector current (Pt strips: nonlocal_pt.PtContact defaults, w = 300 nm, t = 10 nm)
+
+# ------------------------------------------------------------------ 2. transient thermal grating in Si membranes
+[ttg]
+T = 300.0
+membrane = 400e-9      # m, Johnson et al. PRL 110, 025901 (2013): two 400 +- 10 nm membranes
+n_k = 40               # radial midpoints per Debye branch (MHS card three_omega.SILICON, package defaults)
+n_angles = 16
+periods_um = [1.0, 2.4, 3.2, 3.7, 4.9, 7.5, 10.0, 15.0, 25.0, 100.0]
+reference_um = 25.0    # long-period normalization (the measured plateau, L = 15-25 um)
+two_group = [1.0, 1e-3, 1e-4, 1.0]     # C_r, Lambda_r, C_b, Lambda_b (Maznev closed form)
+two_group_q = [0.1, 0.3, 1.0, 3.0, 10.0]
+
+# Johnson et al. 2013, Fig. 3A (arXiv:1204.4735): kappa_eff / kappa_bulk read off the figure by eye (+- 0.01),
+# not tabulated in the paper.  Membrane 1 (squares) and 2 (circles).
+[ttg.johnson]
+m1_L = [2.4, 2.7, 3.2, 3.7, 4.2, 4.9, 5.7, 6.6, 7.5, 9.0, 10.0, 11.5, 13.5, 15.5, 18.0, 21.0]
+m1_k = [0.424, 0.445, 0.492, 0.519, 0.527, 0.558, 0.576, 0.576, 0.582, 0.593, 0.596, 0.600, 0.601, 0.613, 0.625, 0.612]
+m2_L = [2.0, 2.4, 2.7, 3.2, 3.7, 4.2, 4.9, 5.7, 6.6, 7.5, 10.0, 13.5, 18.0, 21.0, 24.5]
+m2_k = [0.439, 0.454, 0.464, 0.503, 0.528, 0.556, 0.576, 0.591, 0.601, 0.611, 0.610, 0.626, 0.636, 0.637, 0.616]
+plateau_from_um = 15.0  # the plateau of each membrane: mean of its points with L >= 15 um
+theory_400nm_plateau = 0.62   # Fig. 3B, 400 nm curve at large L (Henry-Chen MFP spectrum + Fuchs-Sondheimer)
+
+# ------------------------------------------------------------------ 3. magnon (spin) transient grating: prediction
+[magnon_tg]
+periods_um = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0]

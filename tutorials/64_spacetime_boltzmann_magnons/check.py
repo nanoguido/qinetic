@@ -193,6 +193,9 @@ def yig_solver(mod):
 
 sy = yig_solver(model)
 lam_dd = grid.coefficients(Ty).lambda_m * 1e6
+# golden_rtol of the YIG rows: the relaxon rates span ~13 decades, so the eigen-decomposition (and the lengths from
+# it) is reproducible only to ~1e-6 between runs and machines
+GR_YIG = 1e-4
 Ly = sy.relaxation_lengths(w_y, w_y)
 Dy = sy.relaxon_diffusion()
 print(f"YIG: relaxon rates {sy.rates.min():.3g} ... {sy.rates.max():.3g} 1/ps; longest lengths (um) / weights: "
@@ -203,11 +206,11 @@ fr = (d >= y["fit_range"][0]) & (d <= y["fit_range"][1])
 lam_fit = -1.0 / np.polyfit(d[fr], np.log(prof[fr]), 1)[0]
 lam_exp, lam_err = y["lambda_m"] * 1e6, y["lambda_err"] * 1e6
 r.close("YIG: decay length of the profile (fit 10-40 um, um; alpha_mr was fitted to it: consistency)", lam_fit,
-        lam_exp, rtol=lam_err / lam_exp, source="Nat. Phys. 11, 1022 (2015): 9.4 +- 0.6 um")
+        lam_exp, rtol=lam_err / lam_exp, source="Nat. Phys. 11, 1022 (2015): 9.4 +- 0.6 um", golden_rtol=GR_YIG)
 r.close("YIG: longest relaxation length / drift-diffusion sqrt(sigma_N / R) (same grid)", Ly["longest"] / lam_dd,
-        1.0, rtol=1e-3, source="CPBDW 2016 diffusion theory")   # alpha_mr rates ~1e-6 of the conserving ones
+        1.0, rtol=1e-3, source="CPBDW 2016 diffusion theory", golden_rtol=GR_YIG)   # alpha_mr rates ~1e-6 of the conserving ones
 r.close("YIG: relaxon sqrt(D / Gamma) / drift-diffusion length", Dy["length"] / lam_dd, 1.0, rtol=1e-3,
-        source="CPBDW 2016 diffusion theory")
+        source="CPBDW 2016 diffusion theory", golden_rtol=GR_YIG)
 sf = yig_solver(replace(model, alpha_mr=y["alpha_fmr"]))
 Lf = sf.relaxation_lengths(w_y, w_y)
 prof_f, _ = sf.profile_1d(w_y, w_y, d)

@@ -10,8 +10,10 @@ vector q (no gradient expansion), so that lengths and diffusion constants come o
   diagonal is the band populations, the rest the coherences. This is the Wigner formulation of Simoncelli, Marzari
   and Mauri, kept exact in q.
 * **Collisions.** The populations take any operator: relaxation rates (constant, Gilbert, τ(ε)) or the full
-  linearized operator of the package (`MatrixCollision`, e.g. a `LinearBoltzmann` (C, W)). The coherences relax at
-  (Γ_m + Γ_n)/2. `conserved=[("spin", γ_s)]` is Mermin's conserving relaxation: the system relaxes to a local
+  linearized operator of the package (`MatrixCollision`, e.g. a `LinearBoltzmann` (C, W)). Here the coherences relax
+  at (Γ_m + Γ_n)/2 (a uniform phenomenological rate). The microscopic operator of the whole density matrix
+  (`FullCollision`: Born impurities and Gilbert damping on populations and coherences) is tutorial 67.
+  `conserved=[("spin", γ_s)]` is Mermin's conserving relaxation: the system relaxes to a local
   equilibrium whose spin chemical potential conserves the spin, and the spin itself relaxes at γ_s = 1/τ_s.
 * **Limits.** At q → 0 it is the QKT ρ⁽¹⁾ of `engines/kinetic.py`, Berry terms included. At first order in q it is
   the Moyal drift of the real temperature gradient (the local current, with the curl of the energy magnetization).
@@ -79,8 +81,6 @@ Numbers of the full run: `results/tutorial_65` (printed table).
 
 ## Known limitations
 
-* **Coherences relax with rates, populations with the full operator.** Coherence–coherence and
-  population–coherence scattering are missing. `OffDiagonalCollision` is the place to plug in the full operator.
 * **Full population operators at finite q.** `MatrixCollision` couples different k through the eigenvectors at
   k ± q/2. Their relative phases are fixed by parallel transport, which is exact to O(q) for non-degenerate bands.
   For large q or band crossings, use relaxation rates.
@@ -91,5 +91,7 @@ Numbers of the full run: `results/tutorial_65` (printed table).
 ## Try next
 
 * `drive="zeeman"` or `"luttinger"` at finite ω: the AC spin and heat conductivities with their q dispersion.
+* `coherences=WG.FullCollision(grid, IM.site_impurities(model, 0.05, 0.5), sigma=0.3, alpha=1e-3)`: the
+  microscopic collision operator of populations and coherences (tutorial 67).
 * `MatrixCollision.from_linear_boltzmann(C, W, match_states(grid, states.k, states.E), grid.P * grid.d)` with the
   operator of a `Lifetimes` (tutorial 47) instead of the relaxation rates.

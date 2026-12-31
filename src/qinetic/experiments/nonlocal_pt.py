@@ -45,6 +45,11 @@ stacked with an interlayer distance c (isotropic medium assumed: the in-plane co
 direction), and converted:  sigma_m = 2 e^2 sigma_N,  L = 2 e T zeta_N.  The magnon relaxation length follows from
 the continuity equation d_t n + div j_N = -sum_k q^2 (-dn/de) Gamma_k mu, Gamma_k = 1/tau_mr or 2 alpha_G eps_k / hbar:
   lambda_m^2 = sigma_N / R,   R = sum_k q^2 (-dn/de) Gamma_k  (per volume).
+
+transport = "spacetime" (SpaceTimeTransport, section at the end): sigma_m, L and lambda_m from the space-time
+Boltzmann equation (engines.spacetime) instead of inputs, and the exact plane-source profile for a non-invasive
+detector (nonlocal_noninvasive); drift diffusion stays the default.  Builders: YIGMagnons.spacetime (3D YIG branch)
+and spacetime_from_grid (any collinear model of the input file).
 """
 from dataclasses import dataclass, field, replace
 import math
@@ -57,7 +62,8 @@ from scipy.special import zeta as _zeta
 
 __all__ = ["PtContact", "MagnonChannel", "BulkMagnonCoefficients", "bulk_from_engine", "band_boltzmann",
            "parabolic_coefficients", "cpbdw_spin_conductance", "fm_spin_conductance_from_engine",
-           "nonlocal_1d", "eta_1d_closed_form", "nat_phys_2015_form", "lateral_nonlocal", "LateralResult"]
+           "nonlocal_1d", "eta_1d_closed_form", "nat_phys_2015_form", "lateral_nonlocal", "LateralResult",
+           "SpaceTimeTransport", "as_channel", "spacetime_from_grid", "nonlocal_noninvasive"]
 
 
 # ====================================================================== Pt contact
@@ -555,3 +561,199 @@ def lateral_nonlocal(injector, detector, channel, d, film_thickness, mode="elect
 def with_(obj, **kw):
     """dataclasses.replace shortcut (e.g. with_(pt, g_s=1e13))."""
     return replace(obj, **kw)
+
+
+# ====================================================================== transport = "spacetime" (engines.spacetime)
+# Bulk magnon transport from the space-time Boltzmann equation of engines.spacetime instead of input lengths:
+#   lambda_m  the longest static relaxation length of the medium (SpaceTimeBoltzmann.relaxation_lengths, the decay
+#             length of every nonlocal signal far from the source; exact in q, no gradient expansion),
+#   sigma_N   D chi_N with D the diffusion constant of the slowest relaxon (relaxon_diffusion) and chi_N = sum q^2 w
+#             (the Einstein relation of the conserved spin, broken only by the slow number-relaxing channel),
+#   zeta_N    the static number current under a temperature gradient (q = 0, omega = 0 solution with the full C),
+#   G(x)      the exact Green's function of a plane source (profile_1d): magnon chemical potential at distance x
+#             per spin current density injected through a plane, mu(x) = G(x) J.
+# In the drift-diffusion limit G(x) = lambda_m exp(-|x| / lambda_m) / (2 sigma_m).  The detector is non-invasive
+# (it does not absorb magnons); absorbing contacts and film boundaries (beyond a boundary rate v / L_b) are out of
+# the scope of the Fourier engine.
+@dataclass
+class SpaceTimeTransport:
+    """
+    Magnon transport of a medium from engines.spacetime.SpaceTimeBoltzmann (module section above).
+      solver       SpaceTimeBoltzmann; transport along its first axis; rates in 1/time_unit, lengths in length_unit
+      o            spin-number density (= chemical-potential source) vector q w of the solver's states (full length P)
+      o_current    q w v_x (spin-number current)        b_thermal  w v_x E / (k_B T) (drive of -d_x T)
+      w_scale      SI value (1/(J m^3)) of one unit of the measure w: chi_N = sum q^2 w * w_scale
+      T            K;  length_unit (m), time_unit (s) of the solver
+      o_heat       w v_x E / (k_B T) (energy current / k_B T; optional, for kappa_m)
+    """
+    solver: object
+    o: np.ndarray
+    o_current: np.ndarray
+    b_thermal: np.ndarray
+    w_scale: float
+    T: float
+    length_unit: float
+    time_unit: float
+    o_heat: np.ndarray = None
+    _cache: dict = field(default_factory=dict, repr=False)
+
+    # -------------------------------------------------------------- numbers in solver units
+    def _chi_num(self):
+        s = self.solver
+        return float(np.sum(s._a(self.o) ** 2 / s.W))
+
+    def _q0(self, o, b):
+        return float(self.solver.response(o, b, [0.0], [0.0], method="relaxon")[0, 0].real)
+
+    def relaxation_lengths(self):
+        """SpaceTimeBoltzmann.relaxation_lengths of the spin-number pair (lengths in m)."""
+        if "lengths" not in self._cache:
+            r = self.solver.relaxation_lengths(self.o, self.o)
+            self._cache["lengths"] = dict(r, lengths=r["lengths"] * self.length_unit,
+                                          longest=r["longest"] * self.length_unit)
+        return self._cache["lengths"]
+
+    def diffusion(self):
+        """Slowest relaxon: dict(D (m^2/s), Gamma (1/s), length = sqrt(D / Gamma) (m), the diffusive estimate)."""
+        if "diff" not in self._cache:
+            r = self.solver.relaxon_diffusion()
+            self._cache["diff"] = dict(D=r["D"] * self.length_unit ** 2 / self.time_unit,
+                                       Gamma=r["Gamma"] / self.time_unit, length=r["length"] * self.length_unit)
+        return self._cache["diff"]
+
+    @property
+    def lambda_m(self):
+        return self.relaxation_lengths()["longest"]
+
+    def coefficients(self):
+        """BulkMagnonCoefficients (SI) from the space-time solver: sigma_N = D chi_N, lambda_m = longest relaxation
+        length, relaxation R = Gamma chi_N (so that sqrt(sigma_N / R) is the diffusive length), zeta_N and kappa_m
+        from the q = 0 static solutions; extra: D, Gamma, lambda_diffusive, sigma_N_current (the current-current
+        Kubo value o_J C^-1 o_J, equal to D chi_N when the number relaxes slowly)."""
+        if "coef" in self._cache:
+            return self._cache["coef"]
+        dif = self.diffusion()
+        conv = self.w_scale * self.length_unit ** 2 / self.time_unit            # (w v^2 / rate) -> SI
+        chi = self._chi_num() * self.w_scale
+        sigma_N = dif["D"] * chi
+        zeta_N = self._q0(self.o_current, self.b_thermal) * conv * K_B
+        sig_kubo = self._q0(self.o_current, self.o_current) * conv
+        kappa_m = (self._q0(self.o_heat, self.b_thermal) * conv * K_B ** 2 * self.T if self.o_heat is not None
+                   else float("nan"))
+        wv2 = float(np.sum(self.solver._a(self.o_current) ** 2 / self.solver.W)) * conv / self.time_unit
+        c = BulkMagnonCoefficients(T=self.T, tau=sig_kubo / wv2 if wv2 > 0 else float("nan"), sigma_N=sigma_N,
+                                   zeta_N=zeta_N, sigma_m=2 * E_CHARGE ** 2 * sigma_N, L=2 * E_CHARGE * self.T * zeta_N,
+                                   kappa_m=kappa_m, chi=chi, relaxation=dif["Gamma"] * chi, lambda_m=self.lambda_m,
+                                   extra=dict(D=dif["D"], Gamma=dif["Gamma"], lambda_diffusive=dif["length"],
+                                              sigma_N_current=sig_kubo, transport="spacetime"))
+        self._cache["coef"] = c
+        return c
+
+    def channel(self, kappa=7.0, lambda_m=None):
+        """MagnonChannel with the space-time coefficients (sigma_m, lambda_m, L from theory)."""
+        return self.coefficients().channel(kappa=kappa, lambda_m=lambda_m)
+
+    # -------------------------------------------------------------- Green's function of a plane source
+    def green(self, x):
+        """mu_m(x) (V) at distance x (m) from a plane through which a spin current density J = 1 A/m^2 is injected
+        (exact space-time profile, profile_1d; non-invasive detection).  In solver units the number density of a
+        unit chemical-potential source is rho(x) = profile_1d(o, o, x); the injected number rate is chi_N per unit
+        source, so mu = rho / chi_N^2 per injected number flux, and J = 2 e j_N, mu (V) = mu (J) / e."""
+        x = np.abs(np.atleast_1d(np.asarray(x, float))) / self.length_unit
+        rho, _ = self.solver.profile_1d(self.o, self.o, x)
+        G = np.asarray(rho, float) / self._chi_num() ** 2 * self.time_unit / (self.length_unit * self.w_scale)
+        return G / (2 * E_CHARGE ** 2)
+
+    def green_diffusion(self, x, lambda_m=None):
+        """Drift-diffusion Green's function lambda_m exp(-|x| / lambda_m) / (2 sigma_m) (V per A/m^2) with the same
+        sigma_m and the given lambda_m (default: the space-time longest length)."""
+        ch = self.channel()
+        lam = ch.lambda_m if lambda_m is None else lambda_m
+        return lam * np.exp(-np.abs(np.asarray(x, float)) / lam) / (2 * ch.sigma_m)
+
+
+def as_channel(transport, kappa=7.0):
+    """A MagnonChannel from a MagnonChannel, a BulkMagnonCoefficients or a SpaceTimeTransport."""
+    if isinstance(transport, MagnonChannel):
+        return transport
+    return transport.channel(kappa=kappa)
+
+
+def spacetime_from_grid(g, T, tau, *, energy_unit, length_unit, layer_spacing, tau_mr=None, alpha_G=None,
+                        workers=None):
+    """
+    SpaceTimeTransport of the 2D layer described by the engine grid g (QKTGrid), stacked with layer_spacing, for
+    transport = "spacetime" in the input-file set-ups.  States: the k points and positive-energy bands of g (BdG
+    partners are copies), measure w = m (-dn/de), spin charge q of every band (nonlocal_pt._spin_charges).
+    Collisions: the relaxation time tau (s) as a conserving operator that keeps the spin S^z = sum q (a
+    relaxation-time approximation that conserves the spin number, spacetime.conserving_relaxation with pattern q),
+    plus the number-relaxing channel 1/tau_mr and/or 2 alpha_G e (diagonal).  Code units inside the solver
+    (energies in energy_unit, times hbar / energy_unit, lengths in length_unit).  Needs a conserved S^z.
+    Dense: keep the grid small (N ~ 20-30; one relaxon decomposition of the P = N^2 x bands states).
+    """
+    from ..engines import spacetime as STB
+    E0 = float(energy_unit)
+    Tn = K_B * T / E0
+    q, conserved = _spin_charges(g)
+    if not conserved:
+        raise ValueError("spacetime_from_grid: S^z is not conserved (non-collinear order)")
+    L = g.L
+    pos = L > 0
+    e = L[pos]
+    nk = 1.0 / np.expm1(e / Tn)
+    copies = 2.0 if np.any(L < 0) else 1.0                  # BdG: the negative-energy partners are copies
+    w = nk * (1 + nk) / Tn * g.meas * g.cell_area * g.nambu * copies
+    v = np.stack([np.real(np.diagonal(g.to_qp(g.V[a]), axis1=-2, axis2=-1))[pos] for a in (0, 1)], axis=1)
+    qq = q[pos]
+    if callable(tau) or np.ndim(tau) > 0:
+        raise ValueError("spacetime_from_grid: give a constant tau (s)")
+    if tau_mr is None and alpha_G is None:
+        raise ValueError("spacetime_from_grid: give tau_mr or alpha_G (a number-relaxing channel; without it the "
+                         "spin is conserved and has no static relaxation length)")
+    rate = HBAR / (tau * E0) * np.ones_like(e)
+    nrel = np.zeros_like(e)
+    if tau_mr is not None:
+        nrel = nrel + HBAR / (tau_mr * E0)
+    if alpha_G is not None:
+        nrel = nrel + 2 * alpha_G * e
+    scale = float(np.max(w))
+    wn = w / scale
+    C = STB.conserving_relaxation(wn, rate, qq[:, None]) + np.diag(wn * nrel)
+    solver = STB.SpaceTimeBoltzmann(C, wn, v, tol=0.0, workers=workers)
+    vol = g.cell_area * length_unit ** 2 * float(layer_spacing)
+    x = e / Tn
+    return SpaceTimeTransport(solver=solver, o=qq * wn, o_current=qq * wn * v[:, 0], b_thermal=wn * v[:, 0] * x,
+                              w_scale=scale / (E0 * vol), T=T, length_unit=float(length_unit), time_unit=HBAR / E0,
+                              o_heat=wn * v[:, 0] * x)
+
+
+def nonlocal_noninvasive(injector, detector, transport, d, film_thickness, current=100e-6, projection=1.0,
+                         model="spacetime"):
+    """
+    Electrical (1 omega) nonlocal signal of two Pt strips on a thin magnetic film with a non-invasive detector, in
+    the thin-film limit (film_thickness << lambda_m, d >> strip widths): the spin current J_i injected under the
+    injector spreads in the film as a plane source of strength J_plane = J_i w_inj / t_film, and the detector
+    reads mu_m(d) = G(d) J_plane without absorbing it.  Injector: Thevenin source mu_src behind G_c (as
+    lateral_nonlocal), loaded by the medium, mu_0 = G(0) J_plane:
+        J_i = G_c mu_src / (1 + G_c G(0) w_inj / t_film).
+    Detector: J_d = G_c,det mu_m(d), E = theta <J_d> / sigma_e (projection p^2 as lateral_nonlocal).
+    model 'spacetime': G from SpaceTimeTransport.green (exact profile); 'diffusion': lambda exp(-|x|/lambda) / 2 sigma
+    with the channel of `transport` (a SpaceTimeTransport, BulkMagnonCoefficients or MagnonChannel).
+    Returns dict(d, V, R (V / I), R_per_length, mu_d, J_inj).  d may be an array.
+    """
+    d = np.atleast_1d(np.asarray(d, float))
+    if model == "spacetime":
+        G = transport.green
+    elif model == "diffusion":
+        ch = as_channel(transport)
+        G = lambda x: ch.lambda_m * np.exp(-np.abs(np.asarray(x, float)) / ch.lambda_m) / (2 * ch.sigma_m)
+    else:
+        raise ValueError("model: 'spacetime' or 'diffusion'")
+    geo = injector.width / film_thickness
+    Gi = injector.contact_conductance()
+    mu_src = projection * injector.accumulation(injector.current_density(current))
+    J_i = Gi * mu_src / (1.0 + Gi * float(np.ravel(G(0.0))[0]) * geo)
+    mu_d = G(d) * J_i * geo
+    E = projection * np.array([detector.detection_field(detector.contact_conductance() * m) for m in mu_d])
+    V = E * detector.length
+    return dict(d=d, V=V, R=V / current, R_per_length=V / current / detector.length, mu_d=mu_d, J_inj=J_i)

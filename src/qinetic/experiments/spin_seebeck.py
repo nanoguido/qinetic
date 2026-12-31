@@ -28,7 +28,7 @@ import math
 
 import numpy as np
 
-from .nonlocal_pt import PtContact, MagnonChannel, bulk_from_engine, fm_spin_conductance_from_engine
+from .nonlocal_pt import PtContact, MagnonChannel, as_channel, bulk_from_engine, fm_spin_conductance_from_engine
 
 __all__ = ["lsse_1d", "sigma_sse_closed_form", "build_grid", "lsse_from_engine", "field_sweep",
            "rate_of_energy", "tau_of_energy"]
@@ -37,9 +37,12 @@ __all__ = ["lsse_1d", "sigma_sse_closed_form", "build_grid", "lsse_from_engine",
 def lsse_1d(d, channel, pt, delta_T=1.0, npts=0):
     """
     LSSE of a film of thickness d (m) with bulk channel (MagnonChannel: sigma_m, lambda_m, L, T) under Pt (PtContact).
+    channel may also be a nonlocal_pt.SpaceTimeTransport (transport = "spacetime": sigma_m, lambda_m and L from the
+    space-time Boltzmann solver; the film profile is still the drift-diffusion one, boundaries are out of its scope).
     Returns dict: sigma_sse (V/K), E (V/m), V = E * pt.length, J_int (A/m^2, spin current into the Pt),
     mu_top = mu(d), mu_bottom = mu(0) (V), x, mu (profile on npts points if npts > 0).
     """
+    channel = as_channel(channel)
     lm, sm = channel.lambda_m, channel.sigma_m
     dTdx = -delta_T / d
     s0 = (channel.L / channel.T) * dTdx / sm                  # = -mu'(0) (zero spin current at the substrate)
@@ -81,7 +84,8 @@ def build_grid(cfg, N=60, shift=0.5):
 
 
 def lsse_from_engine(g, temperatures, tau, film_thickness, pt, *, energy_unit, length_unit, layer_spacing,
-                     tau_mr=None, alpha_G=None, lambda_m=None, g_mix=None, spin_density=None, delta_T=1.0):
+                     tau_mr=None, alpha_G=None, lambda_m=None, g_mix=None, spin_density=None, delta_T=1.0,
+                     transport="diffusion", N_spacetime=None):
     """
     LSSE vs temperature with the bulk coefficients of the engine (nonlocal_pt.bulk_from_engine) for a fixed model g.
       temperatures  K (iterable);  tau  transport relaxation time, s: a number, or a callable tau(T) that returns a
@@ -90,6 +94,10 @@ def lsse_from_engine(g, temperatures, tau, film_thickness, pt, *, energy_unit, l
       lambda_m      input relaxation length (m, number or callable) when tau_mr / alpha_G are not given
       g_mix, spin_density  if both given, g_s(T) = fm_spin_conductance_from_engine(...) (ferromagnets); otherwise
                     pt.g_s is used at every temperature
+      transport     "diffusion" (default): sigma_m, L from bulk_from_engine, lambda_m from the input or tau_mr / alpha_G;
+                    "spacetime": sigma_m, L and lambda_m from nonlocal_pt.spacetime_from_grid (a constant tau, and
+                    tau_mr or alpha_G for the number relaxation; lambda_m is then not used) on a grid of N_spacetime
+                    points per side (default: the grid g itself; the solver is dense, keep it ~20-30)
     Returns dict of arrays: T, sigma_m, L, lambda_m, g_s, sigma_sse, V.
     """
     from dataclasses import replace
@@ -98,8 +106,26 @@ def lsse_from_engine(g, temperatures, tau, film_thickness, pt, *, energy_unit, l
         t = tau(T) if callable(tau) else tau
         b = bulk_from_engine(g, T, t, energy_unit=energy_unit, length_unit=length_unit, layer_spacing=layer_spacing,
                              tau_mr=tau_mr, alpha_G=alpha_G)
-        lam = (lambda_m(T) if callable(lambda_m) else lambda_m) if lambda_m is not None else b.lambda_m
-        ch = b.channel(lambda_m=lam)
+        if transport == "spacetime":
+            from .nonlocal_pt import spacetime_from_grid
+            gs = g
+            if N_spacetime is not None and int(N_spacetime) != g.N:
+                from ..engines.kinetic import QKTGrid
+                gs = QKTGrid(g.model, N=int(N_spacetime), shift=g.shift)
+            if not b.spin_conserved:
+                lam, ch = float("nan"), b.channel(lambda_m=float("nan"))
+            else:
+                tr = spacetime_from_grid(gs, T, t, energy_unit=energy_unit, length_unit=length_unit,
+                                         layer_spacing=layer_spacing, tau_mr=tau_mr, alpha_G=alpha_G)
+                ch = tr.channel()
+                bs = tr.coefficients()
+                b = replace(bs, extra=dict(bs.extra, W=b.extra["W"]))        # interface weight of the engine grid
+                lam = ch.lambda_m
+        elif transport == "diffusion":
+            lam = (lambda_m(T) if callable(lambda_m) else lambda_m) if lambda_m is not None else b.lambda_m
+            ch = b.channel(lambda_m=lam)
+        else:
+            raise ValueError("transport: 'diffusion' or 'spacetime'")
         p = pt
         if g_mix is not None and spin_density is not None:
             p = replace(pt, g_s=fm_spin_conductance_from_engine(g_mix, b.extra["W"], spin_density))

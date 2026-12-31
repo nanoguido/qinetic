@@ -437,6 +437,10 @@ TABLES = {
 # ---------------------------------------------------------------- virtual experiments
 _S = lambda dim, f, d="", default=None: Key(kind="any", si=(dim, f), doc=d, default=default)
 _EXP_COMMON = {"type": Key(kind="str"), "N": Key(kind="int", doc="k grid")}
+_TRANSPORT = Key(kind="str", default="diffusion", choices=("diffusion", "spacetime"),
+                 doc="bulk magnon transport: drift diffusion with lambda_m_um as input, or sigma_m, L and lambda_m from "
+                     "the space-time Boltzmann solver (engines.spacetime; lambda_m_um not used)")
+_NST = Key(kind="int", default=24, doc="k grid of the space-time solver (dense: keep it ~20-30)")
 EXPERIMENTS = {
     "neutron": {"path": Key(kind="list"), "labels": Key(kind="list"), "omega": Key(kind="span", doc="energy units"),
                 "T": _S("temperature", 1.0, "K", 0.0), "fwhm": Key(kind="number", default=0.05), "ion": Key(kind="str"),
@@ -456,10 +460,12 @@ EXPERIMENTS = {
     "nonlocal": {"T": _S("temperature", 1.0, "K", 150.0), "tau_s": _S("time", 1.0, "", 1e-13),
                  "alpha_G": Key(kind="number", default=1e-3), "distances_um": _S("length", 1e-6),
                  "film_nm": _S("length", 1e-9, "", 200.0), "kappa": Key(kind="number", default=7.0),
-                 "lambda_m_um": _S("length", 1e-6, "", 2.0), "pt": Key(kind="any")},
+                 "lambda_m_um": _S("length", 1e-6, "", 2.0), "pt": Key(kind="any"),
+                 "transport": _TRANSPORT, "N_spacetime": _NST},
     "spin_seebeck": {"T": _S("temperature", 1.0, "K"), "tau_s": _S("time", 1.0, "", 1e-13),
                      "film_um": _S("length", 1e-6, "", 1.0), "lambda_m_um": _S("length", 1e-6, "", 2.0),
-                     "pt": Key(kind="any")},
+                     "pt": Key(kind="any"), "transport": _TRANSPORT, "N_spacetime": _NST,
+                     "alpha_G": Key(kind="number", default=1e-3, doc="Gilbert damping (transport = \"spacetime\")")},
     "photodetector": {"omega": Key(kind="span"), "T": _S("temperature", 1.0, "K", 10.0),
                       "E0_V_per_m": Key(kind="number", default=1e6), "coupling": Key(kind="str", default="ac"),
                       "dipole": Key(kind="number"), "gamma": Key(kind="number", default=0.05),
