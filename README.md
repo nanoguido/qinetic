@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="tutorials/README.md"><img src="https://img.shields.io/badge/tutorials-67-EE6A33" alt="67 tutorials"></a>
+  <a href="tutorials/README.md"><img src="https://img.shields.io/badge/tutorials-68-EE6A33" alt="68 tutorials"></a>
   <a href="docs/verification.md"><img src="https://img.shields.io/badge/checked%20against-published%20results-2CA25F" alt="checked against published results"></a>
   <img src="https://img.shields.io/badge/python-%E2%89%A53.9-2166AC" alt="Python 3.9+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6E6E6E" alt="MIT license"></a>
@@ -102,7 +102,7 @@ qkt run   examples/afm_honeycomb.toml    # every calculation -> results/afm_hone
 | [`src/qinetic/experiments/`](src/qinetic/experiments) | the virtual lab: neutrons, BLS, ARPES, EELS, STM, optics, NV, nonlocal, spin Seebeck, 3ω, Hall bars, Kerr, TR-MOKE |
 | [`src/qinetic/analysis/`](src/qinetic/analysis) | fitting to data, BEC, formulas of other works, measured data with provenance |
 | [`src/qinetic/inputs/`](src/qinetic/inputs) | the input file, Wannier90, FLEUR and phonopy imports |
-| [`tutorials/`](tutorials) | 67 worked examples, each with `input.toml`, `check.py` and a reference figure |
+| [`tutorials/`](tutorials) | 68 worked examples, each with `input.toml`, `check.py` and a reference figure |
 | [`examples/`](examples) | ready-to-run input files |
 | [`benchmarks/`](benchmarks) | published papers reproduced, one folder per paper |
 | [`docs/`](docs) | guides, input reference, bibliography, gallery |
@@ -112,11 +112,11 @@ qkt run   examples/afm_honeycomb.toml    # every calculation -> results/afm_hone
 
 | | |
 |---|---|
-| 🎓 [**Tutorials**](tutorials/README.md) | 67 worked examples, each compared with a published result |
+| 🎓 [**Tutorials**](tutorials/README.md) | 68 worked examples, each compared with a published result |
 | 📖 [**User guide**](docs/user_guide.md) | the input file, conventions, Python use |
 | 🔑 [**Input reference**](docs/input_reference.md) | every key, with types, defaults and units |
 | ✅ [**Verification**](docs/verification.md) | 21 published studies reproduced |
-| 📑 [**References**](docs/references.md) | the 308 works behind the code |
+| 📑 [**References**](docs/references.md) | the 311 works behind the code |
 | 🛠️ [**Developers**](docs/developer.md) · [**Examples**](docs/examples.md) | |
 
 ## ✍️ Cite

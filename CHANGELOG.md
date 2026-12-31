@@ -33,10 +33,17 @@
   space-time solver; phonon TTG with the MHS cards (energy-conserving RTA or Callaway, Fuchs-Sondheimer membranes),
   Maznev's A(q Lambda) as a closed-form check, and the magnon spin grating (prediction). Compared with Johnson et al.
   (2013): the MHS phonon defaults underestimate the short-period suppression (Known limitation). Tutorial 66.
+* Realistic YIG magnon transport (`experiments.yig_magnons`): `YIGMagnons.literature()` adds the anisotropic
+  magnetoelastic two-magnon one-phonon channel (B_par vertex of Rueckriegel et al. 2014; LA/TA1/TA2 weights 4/5, 6/5, 0;
+  exact kinematics), Flebus et al. disorder (X = 1e-5 m^3/s^2), Gilbert number relaxation with the FMR alpha, and normal
+  four-magnon exchange collisions (Dyson vertex, golden rule) in the Callaway form (also a momentum-conserving operator
+  in `YIGMagnons.spacetime`). Nothing fitted; the exchange-striction fit stays available (`calibrate`). Result: a 210 nm
+  film is boundary limited, sigma_m(293 K) = 6.5e7 S/m against 5.1e5 S/m extracted (the 293 K signal follows with
+  g_s ~ 1.2e12 S/m^2 instead of 1.5e13), sigma_m(5 K)/sigma_m(293 K) = 0.01 against 0.14. Tutorial 68.
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 14 new references, all checked against Crossref (308 in total).
+* 17 new references, all checked against Crossref (311 in total).
 
 ## 1.1.0 (2026-12-31)
 

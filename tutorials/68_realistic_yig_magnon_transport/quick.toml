@@ -1,0 +1,15 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller grids
+[grid]
+n_k = 60
+n_q = 48
+n_4m = 10
+
+[conductivity]
+temperatures = [5.0, 30.0, 100.0, 293.0]
+
+[spacetime]
+n_k = 24
+n_angles = 6
+
+[lsse]
+temperatures = [10.0, 30.0, 75.0, 150.0, 300.0]

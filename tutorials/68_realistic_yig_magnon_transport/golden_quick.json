@@ -1,0 +1,20 @@
+{
+ "check.py": {
+  "<|q.Q.e|^2> LA": 0.7999999999999959,
+  "<|q.Q.e|^2> TA1": 1.2000000000000017,
+  "<|q.Q.e|^2> TA2": 6.624317440507463e-34,
+  "magnetoelastic rate, classical phonons (k = 1e9 1/m, 1e4 K) / closed form": 0.9999999999945284,
+  "disorder mean free path (um)": 80.83378287941724,
+  "Callaway sigma_N (293 K) / space-time o_J C^-1 o_J": 1.000000000000001,
+  "momentum-relaxing bulk rates < 0.1 x boundary rate (k = 0.1, 1 k_T; 30, 293 K)": true,
+  "magnetoelastic rate of thermal magnons (293 K) in 1e4-1e7 1/s": true,
+  "literature model: sigma_m(293 K) > 30 x the extracted 5.1e5 S/m": true,
+  "literature model: sigma_m(5 K) / sigma_m(293 K) < 0.05 (measured 0.14)": true,
+  "film boundaries set sigma_m: bulk channels change sigma_m(293 K) by < 10 %": true,
+  "literature model: lambda_m rises from 293 K to 30 K (data fall to a minimum at 30 K)": true,
+  "FMR damping: lambda_m(293 K) < measured 9.6 um (drift diffusion and space time)": true,
+  "LSSE peak does not move down as the film thins (1 mm -> 0.31 um)": true,
+  "theory sigma_m over-predicts the 293 K nonlocal signal at the SMR interface conductance (> 10 x)": true,
+  "a more opaque interface than the SMR estimate restores it (sigma_m and g_s trade off)": true
+ }
+}

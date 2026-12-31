@@ -1,0 +1,38 @@
+# Tutorial 68: YIG magnon transport with literature couplings (experiments.yig_magnons, YIGMagnons.literature()).
+# check.py reads every table below and runs in Python (no qkt run).  SI units unless the key says otherwise.
+
+[grid]
+n_k = 400              # radial log grid of the acoustic branch (gap to k_D)
+n_q = 300              # Gauss-Legendre phonon nodes per process
+n_4m = 32              # nodes per variable of the four-magnon integral
+
+[conductivity]   # (not [transport]: that table name starts a qkt run)
+film = 210e-9          # m, the YIG film of Cornelissen, Shan, van Wees 2016 (boundary rate v / film)
+temperatures = [3.0, 5.0, 10.0, 20.0, 30.0, 50.0, 70.0, 100.0, 150.0, 200.0, 250.0, 293.0]
+
+# Cornelissen, Shan and van Wees, PRB 94, 180402(R) (2016) (arXiv:1607.01506): sigma_m from a 2D finite-element
+# fit of the nonlocal signal with sigma_m the only free parameter, g_s(293 K) = 1.5e13 S/m^2 from SMR scaled as
+# (T/293)^1.5; lambda_m from the distance dependence.  Values from the text and abstract.
+[data]
+sigma_T = [5.0, 293.0]
+sigma = [0.7e5, 5.1e5]
+sigma_err = [0.4e5, 0.2e5]
+lambda_T = [30.0, 293.0]
+lambda_um = [5.5, 9.6]
+lambda_err_um = [0.7, 0.9]
+g_s = 1.5e13
+
+[spacetime]            # YIGMagnons.spacetime: longest static relaxation length from the full operator
+n_k = 60
+n_angles = 8
+temperatures = [30.0, 293.0]
+
+# Kikkawa, Uchida, Daimon, Qiu, Shiomi and Saitoh, PRB 92, 064413 (2015) (arXiv:1503.05764): 1 mm slab and
+# 10.42, 1.09, 0.31 um films; the slab peaks near 75 K (Fig. 5a), the peak moves up as the film thins (Fig. 7a).
+[lsse]
+thickness_um = [1000.0, 10.42, 1.09, 0.31]
+temperatures = [5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 75.0, 100.0, 150.0, 200.0, 250.0, 300.0]
+slab_peak_K = 75.0
+
+[nonlocal]             # Pt strips 300 nm x 10 nm (nonlocal_pt.PtContact defaults), centre distance d
+d_um = 5.0

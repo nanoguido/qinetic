@@ -121,7 +121,8 @@ band these magnons carry most of σ_N. Reaching 5.1×10⁵ S/m takes b ≈ 2.6×
 striction. A much stronger channel is missing: candidates are four-magnon scattering, anisotropic magnetoelastic
 (B₁, B₂) coupling and the optical magnon branches. With that fit, λ_m rises on cooling (the data fall to a minimum
 at 30 K) and the thick-film LSSE peak sits at 15 K. The 3D band is the right starting point. Part 2's 2D model,
-with its one fitted impurity rate, still places the LSSE peak better.
+with its one fitted impurity rate, still places the LSSE peak better. [Tutorial 68](../68_realistic_yig_magnon_transport/README.md)
+tests those candidates with literature couplings and nothing fitted (`YIGMagnons.literature()`).
 
 ## Try next
 
