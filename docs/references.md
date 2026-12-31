@@ -168,6 +168,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Tamura1983` — S. Tamura, Phys. Rev. B **27**, 858 (1983). [doi:10.1103/physrevb.27.858](https://doi.org/10.1103/physrevb.27.858) — *used in:* T47; engines.phonon_scattering
 - `Togo2015b` — A. Togo, L. Chaput and I. Tanaka, Phys. Rev. B **91**, 094306 (2015). [doi:10.1103/physrevb.91.094306](https://doi.org/10.1103/physrevb.91.094306) · [arXiv:1501.00691](https://arxiv.org/abs/1501.00691) — *used in:* T47; engines.phonon_scattering
 - `Wang2016SrTiO3` — Z. Wang et al., Nat. Mater. **15**, 835 (2016). [doi:10.1038/nmat4623](https://doi.org/10.1038/nmat4623) — *used in:* T54
+- `Termentzidis2018` — K. Termentzidis et al., Phys. Chem. Chem. Phys. **20**, 5159 (2018). [doi:10.1039/c7cp07821h](https://doi.org/10.1039/c7cp07821h) — *used in:* T63
 - `Zou2002` — J. Zou, D. Kotchetkov, A. A. Balandin, D. I. Florescu and F. H. Pollak, J. Appl. Phys. **92**, 2534 (2002). [doi:10.1063/1.1497704](https://doi.org/10.1063/1.1497704) — *used in:* T63
 
 ## Optics, Floquet and photogalvanics
@@ -204,6 +205,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 
 - `Ando2011` — K. Ando et al., J. Appl. Phys. **109**, 103913 (2011). [doi:10.1063/1.3587173](https://doi.org/10.1063/1.3587173) — *used in:* T42; experiments.spin_pumping, photocurrent_detection
 - `Cahill1990` — D. G. Cahill, Rev. Sci. Instrum. **61**, 802 (1990). [doi:10.1063/1.1141498](https://doi.org/10.1063/1.1141498) — *used in:* T58; experiments.three_omega
+- `Boona2014` — S. R. Boona and J. P. Heremans, Phys. Rev. B **90**, 064421 (2014). [doi:10.1103/physrevb.90.064421](https://doi.org/10.1103/physrevb.90.064421) — *used in:* T62; experiments.magnon_polarons
 - `Camley1982` — R. E. Camley, P. Grünberg and C. M. Mayr, Phys. Rev. B **26**, 2609 (1982). [doi:10.1103/physrevb.26.2609](https://doi.org/10.1103/physrevb.26.2609) — *used in:* T55
 - `Chatterjee2019` — S. Chatterjee, J. F. Rodriguez-Nieva and E. Demler, Phys. Rev. B **99**, 104425 (2019). [doi:10.1103/physrevb.99.104425](https://doi.org/10.1103/physrevb.99.104425) · [arXiv:1810.04183](https://arxiv.org/abs/1810.04183) — *used in:* T12; experiments.nv_relaxometry; gallery
 - `Chen2013` — Y.-T. Chen et al., Phys. Rev. B **87**, 144411 (2013). [doi:10.1103/physrevb.87.144411](https://doi.org/10.1103/physrevb.87.144411) · [arXiv:1302.1352](https://arxiv.org/abs/1302.1352) — *used in:* T48; engines.accumulation

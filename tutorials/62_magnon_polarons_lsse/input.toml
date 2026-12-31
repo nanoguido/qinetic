@@ -3,14 +3,16 @@
 # qinetic.experiments.magnon_polarons (no `qkt run` table).  SI units; YIG parameters of Flebus et al., Table I.
 
 [polarons]
-T = 50.0                                   # K (the temperature of Kikkawa et al., Fig. 2)
-eta = [100.0, 1.0, 0.01]                   # |v_mag / v_ph|^2: magnons scattered more (peak), equal, less (dip)
-Gamma_0 = 1e6                              # 1/s, TA phonon disorder rate at the touching wave number (scale only)
+T = 50.0                                   # K: Kikkawa et al., Fig. 2 (peak positions, LSSE)
+T_eta = 10.0                               # K: the eta comparison (Flebus et al., Fig. 5a)
+temperatures = [5.0, 10.0, 20.0, 50.0]     # K: temperature dependence of the anomalies (Flebus et al., Fig. 5b)
+eta = [1000.0, 100.0, 1.0, 0.01]           # |v_mag / v_ph|^2: phonons cleaner (peak), equal (none), dirtier (dip)
+v2_mag = 1e-5                              # m^3/s^2: L^3 |v_mag|^2 / hbar^2 (Flebus et al., Sec. IV A)
 n_mu = 24                                  # Gauss-Legendre nodes in cos(theta)
 dk_fine = 2e5                              # 1/m, k step of the crossing region
 n_coarse = 400                             # k points of the thermal tail
-fields = [0.1, 10.5, 0.4]                  # T: overview sweep (start, stop, step)
-window_TA = [2.3, 3.1, 0.02]               # T: fine sweep around the TA touching field
-window_LA = [9.0, 9.9, 0.02]               # T: fine sweep around the LA touching field
-window_eta = [2.4, 3.0, 0.04]              # T: the eta comparison
+n_omega = 100000                           # frequency mesh of the coupling-induced change of the densities of states
+fields = [0.5, 10.0, 0.5]                  # T: overview sweep (start, stop, step)
+window_TA = [2.56, 2.86, 0.01]             # T: fine sweep around the TA touching field
+window_LA = [9.26, 9.62, 0.015]            # T: fine sweep around the LA touching field
 film_thickness = 4e-6                      # m, YIG film of Kikkawa et al. (Pt: 5 nm)

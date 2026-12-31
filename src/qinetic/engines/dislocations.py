@@ -23,10 +23,12 @@ limited by the strain field alone, 1/tau = A omega, has in the relaxation-time a
         kappa_xx = sum_s int d^2k/(2pi)^2 C v_x^2 / (A omega) = n_branches pi T / (12 A),
 independent of the velocities (int_0^inf x^2 e^x / (e^x - 1)^2 dx = pi^2 / 3).
 
-Status of the Klemens forms.  Klemens' 1955 paper and Sun's Supplementary were not available when this module was
-written; the core and edge-factor expressions above follow Zou et al. (2002) as quoted in the literature and still
-need checking against Sun et al., Supplementary Eqs. (2)-(3) (core prefactor V^(4/3), the edge factor F_edge, and
-any orientation weight).  The strain-field prefactor is checked against Carruthers (1959), who quotes Klemens' edge
+Status of the Klemens forms.  The core and strain expressions above are checked term by term against Sun et al.,
+Supplementary Eqs. (2)-(3) (arXiv:1804.02825, supplementary section on phonon-dislocation scattering): core
+N_d V^(4/3) omega^3 / v_s^2, strain (2^(3/2)/3^(7/2)) gamma^2 omega {N_s b_s^2 + N_e b_e^2 F_edge} with the same F_edge.
+Mixed dislocations count in both terms there (N_s -> N_ds + N_dm, N_e -> N_de + N_dm).  Their Carruthers form,
+Supplementary Eq. (4), 1/tau = (1/3) N_d b^2 gamma^2 v_s |q| [ln(1/(b sqrt(N_d)))]^2, is carruthers_rate with the
+typical constants below.  The strain-field prefactor is also checked against Carruthers (1959), who quotes Klemens' edge
 result, enlarged by Klemens' later anharmonicity factor ~15 and an edge factor ~1.1, as
 1/tau_K = N_d b^2 gamma^2 omega (Carruthers Eq. 51): 1 / (15 x 1.1) = 0.0606 against 2^(3/2)/3^(7/2) = 0.0605.
 

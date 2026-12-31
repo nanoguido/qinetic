@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.1.0)
+## 1.1.0 (2026-12-31)
 
 Virtual experiments for every quasiparticle, not only magnons.
 
@@ -16,9 +16,11 @@ Virtual experiments for every quasiparticle, not only magnons.
 * Kitaev honeycomb matter Majoranas (`models.kitaev_honeycomb`): flux-free Majorana bands as a fermion model with
   weight 1/2; half-quantized thermal Hall plateau (nu/2)(pi/6) k_B^2/hbar, Majorana gap 6 sqrt3 |kappa|; checked
   against the free-fermion Streda formula and the alpha-RuCl3 plateau (Kasahara et al. 2018). Tutorial 61.
-* Magnon polarons in the spin Seebeck effect (`experiments.magnon_polarons`): 3D YIG with TA/LA magnetoelastic
-  hybridization, polaron lifetimes, zeta_xx, sigma_N, lambda_m and the film voltage; anomalies at 2.68 T and 9.44 T
-  vs 2.6 T and 9.3 T measured (Kikkawa et al. 2016); peak/dip rule in eta. Tutorial 62.
+* Magnon polarons in the spin Seebeck effect (`experiments.magnon_polarons`): magnon-polaron Boltzmann theory of
+  Flebus et al. (2017) for 3D YIG: golden-rule polaron lifetimes (Eq. 31), zeta_xx, sigma_xx, kappa_m, lambda_n; LSSE
+  from the bulk spin current (peak, as measured). Coefficients match Flebus' figures within 5 %, anomalies at
+  2.68/9.44 T vs 2.6/9.3 T measured (Kikkawa et al. 2016); a diffusive-film variant shows why a film model gives a
+  dip (zeta/sigma). Tutorial 62.
 * Phonon-dislocation scattering (`engines.dislocations`): Klemens core (w^3) and strain-field (w) channels and
   Carruthers' strain-field rate (Phys. Rev. 114, 995 (1959), Eqs. 45-53; `DislocationCarruthers`) for the lifetimes
   API, strain-limited 2D closed form; GaN kappa vs threading-dislocation density on the Morelli-Heremans-Slack card,
@@ -26,7 +28,7 @@ Virtual experiments for every quasiparticle, not only magnons.
 * `experiments.three_omega`: substrates from the Morelli-Heremans-Slack model (PRB 66, 195304 (2002): per-branch
   Debye temperature, velocity and Grüneisen parameter; Umklapp, normal, isotope and boundary rates; Callaway per
   branch): kappa(Si, 300 K) = 151 W/mK vs about 150 measured; cards SILICON, GERMANIUM, DIAMOND, GAN.
-* 44 new references, all checked against Crossref (292 in total).
+* 46 new references, all checked against Crossref (294 in total).
 
 ## 1.0.0 (2026-12-30)
 

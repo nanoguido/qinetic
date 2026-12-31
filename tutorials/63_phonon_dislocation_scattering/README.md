@@ -77,23 +77,26 @@ al.'s Fig. 3); shaded: where Mion et al. report the decrease; diamond: their ≈
 | GaN κ(10¹⁰)/κ(10⁷), Carruthers | 0.854 | decrease over 10⁷–10¹⁰ cm⁻² (Mion et al.) |
 | GaN κ(10¹⁰)/κ(0) at 300 K: Klemens / Carruthers / 3 × Carruthers | 0.986 / 0.854 / 0.694 | — |
 | GaN κ(10¹⁰)/κ(0) at 80 K, Carruthers | 0.385 | dislocations matter more at low T |
-| N_d that halves κ(300 K), Carruthers | 1.0·10¹¹ cm⁻² | Sun et al.: dislocations dominate GaN above ~10⁹ cm⁻² (with 10¹⁸ cm⁻³ Ga vacancies) |
+| N_d that halves κ(300 K), Carruthers | 1.0·10¹¹ cm⁻² | Sun et al.: dislocations dominate GaN above ~10⁹ cm⁻² (with 10¹⁸ cm⁻³ Ga vacancies); molecular dynamics (Termentzidis et al. 2018 and refs. therein): onset ~10¹¹ cm⁻², against ~10⁷ cm⁻² in experiments |
 | Carruthers / Klemens strain rate, GaN, 10⁶ / 10¹⁰ cm⁻² | 615 / 190 | "~1000" for edge dislocations (Sun et al.) |
 
 **Result.** Klemens' rates leave GaN untouched up to 10¹⁰ cm⁻² (−1.4 %). Carruthers' rates keep the flat region
 below 10⁶ cm⁻² and give a decrease that starts near 10⁸ cm⁻² (−15 % at 10¹⁰). Mion et al. report a decrease
 already from 10⁷ cm⁻², and Sun et al. find dislocations dominant above ~10⁹ cm⁻²; here that needs ~10¹¹ cm⁻². So,
 as Sun et al. found for InN, Carruthers is far closer than Klemens but still too weak, by roughly one to two
-decades in N_d at 300 K.
+decades in N_d at 300 K. Molecular dynamics of bulk GaN (Termentzidis et al., PCCP 20, 5159 (2018), open as
+arXiv:1704.07424) places the onset near 10¹¹ cm⁻² too, and notes the same four-decade gap to experiment; their
+κ ∝ 1/ln N_d at high density and the growing anisotropy between heat flow along and across the dislocation lines are
+outside this isotropic channel.
 
 **Known limitations.**
 * Mion et al.: only the abstract was available (≈230 W m⁻¹K⁻¹; flat below 10⁶ cm⁻²; logarithmic decrease over
   10⁷–10¹⁰ cm⁻²). The figure shows that range, not their data points. Their samples are bulk HVPE GaN measured by 3ω;
   the dislocations are taken perpendicular to the heat flow (orientation factor 1; Carruthers suggests ~½ for random
   orientation).
-* Sun et al.: main text only. Their GaN statement refers to Supplementary Fig. 16a. The Klemens core and edge-factor
-  forms (written after Zou et al. 2002) still need checking against Sun's Supplementary Eqs. (2)–(3); Carruthers'
-  paper confirms only the size of Klemens' strain coefficient.
+* Sun et al.: the Klemens core and strain forms and their Carruthers form agree term by term with their
+  Supplementary Eqs. (2)–(4) (arXiv:1804.02825). Their GaN calculation (Supplementary Fig. 16a of the published
+  version, with 10¹⁸ cm⁻³ Ga vacancies) is quoted from the main text only; the arXiv supplement does not contain it.
 * The MHS GaN card gives 161 W m⁻¹K⁻¹ without dislocations, 30 % below Mion's 230: no prefactor is adjusted.
 * ν = 0.32 follows from the card's v_L/v_T with isotropic elasticity (it enters Klemens' F_edge only; Carruthers'
   rate uses his typical α). b = a = 3.189 Å for edge threading dislocations.

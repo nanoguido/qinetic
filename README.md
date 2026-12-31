@@ -116,7 +116,7 @@ qkt run   examples/afm_honeycomb.toml    # every calculation -> results/afm_hone
 | 📖 [**User guide**](docs/user_guide.md) | the input file, conventions, Python use |
 | 🔑 [**Input reference**](docs/input_reference.md) | every key, with types, defaults and units |
 | ✅ [**Verification**](docs/verification.md) | 21 published studies reproduced |
-| 📑 [**References**](docs/references.md) | the 292 works behind the code |
+| 📑 [**References**](docs/references.md) | the 294 works behind the code |
 | 🛠️ [**Developers**](docs/developer.md) · [**Examples**](docs/examples.md) | |
 
 ## ✍️ Cite
