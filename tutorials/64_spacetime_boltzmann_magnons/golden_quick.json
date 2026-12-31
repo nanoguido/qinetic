@@ -1,0 +1,25 @@
+{
+ "check.py": {
+  "gray 3D: max |chi(q, omega) / Hua-Minnich - 1| (Kn 0.1-3, omega tau 0-1)": 7.471829057504767e-14,
+  "gray 3D: relaxon D / (v^2 / 3 gamma)": 1.0000000000000084,
+  "gray 3D: max |Gamma(q) / gamma (1 - x cot x) - 1| (diffusion pole, x < pi/2)": 3.510433144171543e-07,
+  "gray 3D: max |Im Gamma(q)| / gamma (no drift)": 2.8390804088381123e-15,
+  "gray 2D: longest relaxation length / v / sqrt(gamma_r (2 gamma + gamma_r))": 0.9999999999999827,
+  "gray 2D: diffusive sqrt(D / Gamma) / exact length": 1.0049875621120874,
+  "magnons: max |chi_NN(q = 0, omega) / LinearBoltzmann.ac - 1|": 1.5276668818842154e-13,
+  "magnons: chi_JJ(q = 0, omega = 0) / Lifetimes.conductivity (number)": 1.0000000046345594,
+  "magnons, 4m + phonons: conserved quantities (zero relaxons)": 1,
+  "magnons: relaxon D (Eq. 5) / Einstein sigma_N / chi_N": 1.0000000046747566,
+  "magnons: D(q) of the diffusion pole at D q^2 = 1e-4 gap / relaxon D": 1.0000977196658944,
+  "magnons + Gilbert: slowest rate / sum w 2 alpha E / sum w": 0.9993034542417158,
+  "magnons + Gilbert: sqrt(D / Gamma) / exact longest relaxation length": 1.0056902901812073,
+  "magnons: max |relaxon / direct - 1|, |pencil / direct - 1|": 2.4419950479766565e-15,
+  "magnons: 2D point source, int rho d^2r / chi(0, 0)": 1.0,
+  "magnons: 2D map, max |rho(x, y) - rho(y, x)| / max rho": 1.851830801666091e-15,
+  "magnons: static D_eff(q = 0.0001) / relaxon D": 0.9999985552201236,
+  "YIG: decay length of the profile (fit 10-40 um, um; alpha_mr was fitted to it: consistency)": 9.108860932757821,
+  "YIG: longest relaxation length / drift-diffusion sqrt(sigma_N / R) (same grid)": 1.0000015194410696,
+  "YIG: relaxon sqrt(D / Gamma) / drift-diffusion length": 1.0000015150963748,
+  "YIG, FMR damping alpha = 1e-4 (no fit): lambda inside the CPBDW 2016 estimate 0.1-1 um": true
+ }
+}

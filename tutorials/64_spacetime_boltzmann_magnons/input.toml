@@ -1,0 +1,43 @@
+# Tutorial 64: space-time Boltzmann equation (engines.spacetime).  check.py reads every table below and runs in
+# Python (no qkt run).  Sections 1-2 use hbar = k_B = 1 and lattice units; section 3 (YIG) is in SI and is converted
+# to ps and um inside check.py.
+
+# ------------------------------------------------------------------ 1. gray model: closed forms
+[gray]
+v = 1.0                # speed of every carrier
+gamma = 1.0            # conserving (number or energy) relaxation rate
+gamma_r = 0.02         # relaxing rate (Gilbert-like) of the 2D relaxation-length check
+n_angles_3d = 96       # Gauss-Legendre nodes in cos(theta)
+n_angles_2d = 128      # angles on the circle
+Kn = [0.1, 0.3, 1.0, 3.0]          # q v / gamma of the Hua-Minnich comparison
+omega_tau = [0.0, 0.1, 1.0]        # omega / gamma
+Kn_pole = [0.05, 0.2, 0.5, 0.8, 1.2, 1.4]   # diffusion pole Gamma(q) = gamma (1 - x cot x), x < pi/2
+
+# ------------------------------------------------------------------ 2. lattice magnons with the package's channels
+[magnons]              # square-lattice ferromagnet S = 1, J = 1, gap h = 0.1 (as tutorial 52)
+N = 20
+sigma = 0.12
+window = 1.6
+T = 0.3
+scale_4m = 50.0        # multiplies the Born four-magnon rate
+dJ = 1.0               # exchange striction dJ/dr (magnon-phonon, phonons in equilibrium)
+kL = 0.5
+kT = 0.2
+alpha = 1e-4           # Gilbert damping (the magnon-number relaxing channel; slow, as in tutorial 52)
+q = [1e-4, 3e-4, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 2.0]   # D(q): diffusive -> ballistic
+omegas = [0.0, 0.01, 0.1]
+fft_points = 48        # 2D point-source map: fft_points^2 wave vectors
+fft_box = 400.0        # box (lattice units)
+
+# ------------------------------------------------------------------ 3. YIG, room temperature
+[yig]
+T = 300.0              # K
+sigma_m = 5.0e5        # S/m, magnon spin conductivity (Cornelissen et al. PRB 94, 014412 (2016), Table II): input
+lambda_m = 9.4e-6      # m, Cornelissen et al. Nat. Phys. 11, 1022 (2015), first harmonic, 9.4 +- 0.6 um
+lambda_err = 0.6e-6
+film = 200e-9          # m, YIG thickness of the Nat. Phys. devices (boundary scattering v / film)
+alpha_fmr = 1e-4       # Gilbert damping from FMR (the value quoted by Cornelissen et al. 2016)
+n_k = 160              # radial grid of the acoustic branch (experiments.yig_magnons)
+n_angles = 24
+distances = [0.5, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30, 35, 40, 50]   # um, injector-detector distances
+fit_range = [10.0, 40.0]                                            # um, exponential fit as in the experiment

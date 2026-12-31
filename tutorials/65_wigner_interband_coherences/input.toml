@@ -1,0 +1,82 @@
+# Tutorial 65: the matrix Wigner equation in Fourier space (qinetic.engines.wigner), exact in q, with interband
+# coherences.  check.py reads these tables (no `qkt run` table).  Units: hbar = k_B = 1, energies in J S (FM: J),
+# lengths in the nearest-neighbour distance.
+
+# Honeycomb ferromagnet with DMI (Owerre, J. Appl. Phys. 120, 043903 (2016), Fig. 2 parameters, as
+# benchmarks/owerre2016_honeycomb_fm): thermal Hall, heat currents.
+[fm.model]
+name = "Owerre honeycomb FM"
+S = 0.5
+[fm.lattice]
+a1 = [1.7320508075688772, 0.0]
+a2 = [-0.8660254037844386, 1.5]
+sites = [[0.0, 0.0], [0.0, -1.0]]
+names = ["A", "B"]
+spins = [1, 1]
+[[fm.interaction]]
+type = "heisenberg"
+J = -1.0
+shell = 1
+[[fm.interaction]]
+type = "heisenberg"
+J = -0.1
+shell = 2
+[[fm.interaction]]
+type = "dmi"
+D = 0.1
+shell = 2
+[fm.field]
+Bz = 0.1
+
+# Honeycomb Neel antiferromagnet with DMI (Zyuzin and Kovalev, PRL 117, 217203 (2016), D = 0.2 J, as
+# benchmarks/zyuzin2016_spin_nernst) plus an easy-axis anisotropy that gaps the Goldstone mode: spin Nernst effect.
+[afm.model]
+name = "J-D honeycomb AFM, easy axis"
+S = 1.0
+[afm.lattice]
+a1 = [1.7320508075688772, 0.0]
+a2 = [0.8660254037844386, 1.5]
+sites = [[0.0, 0.0], [0.0, -1.0]]
+names = ["A", "B"]
+spins = [1, -1]
+[[afm.interaction]]
+type = "heisenberg"
+J = 1.0
+shell = 1
+[[afm.interaction]]
+type = "dmi"
+D = 0.2
+shell = 2
+[afm.anisotropy]
+K = -0.02
+
+[limits]                       # 1-2: q -> 0 and first order in q against engines/kinetic.py
+N = 24                         # k grid (same points as QKTGrid)
+T = 0.4
+tau = 7.0
+q = 1e-4                       # Richardson extrapolation from q and 2q
+N_hall = 48                    # thermal Hall with the magnetization current
+tau_hall = 1000.0
+q_hall = 1e-6
+
+[closed_ribbon]                # 3a: closed ribbon (realspace.torus_profile) = infinite medium at +-q
+T = 0.4
+tau = 3.0
+Nkx = 24
+widths = [12, 24, 36, 48]      # cells along a2
+
+[open_ribbon]                  # 3b: open ribbon, interior against the bulk
+T = 0.4
+taus = [2.0, 5.0]
+Ny = 40
+Nkx = 60
+
+[spin]                         # 4: magnon spin injected on a line, Mermin's conserving relaxation
+N = 72
+T = 0.5
+Gamma = 0.2                    # momentum (and coherence) relaxation rate
+ratio = 10.0                   # lambda / l, sets the spin relaxation rate gamma_s = D / (ratio l)^2
+box = 12.0                     # period of the Fourier box in units of lambda
+ql_max = 8.0                   # largest q l of the harmonics
+gammas_coh = [0.1, 0.2, 0.4]   # Gamma of the coherence correction to D
+width = 3.0                    # bar width of the edge accumulation, in units of lambda

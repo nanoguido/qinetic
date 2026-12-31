@@ -4,8 +4,8 @@ stand-in of tutorial 13): energy-resolved relaxation rates inside 3D Boltzmann i
 lambda_m(T) for experiments/nonlocal_pt.py and experiments/spin_seebeck.py.
 
 Magnons.  Acoustic (Goldstone) branch eps(k) = Delta + D k^2, isotropic, inside the Debye sphere of one acoustic mode
-per primitive cell (bcc, V_c = a^3 / 2, a = 12.376 A: k_D = (6 pi^2 / V_c)^(1/3)); D = 5.4e-40 J m^2 (the exchange
-stiffness of YIG used by Cornelissen, Peters, Bauer, Duine and van Wees, PRB 94, 014412 (2016), Table II;
+per primitive cell (bcc, V_c = a^3 / 2, a = 12.376 A: k_D = (6 pi^2 / V_c)^(1/3)); D = 8.458e-40 J m^2 (the exchange
+stiffness J_s of YIG in Cornelissen, Peters, Bauer, Duine and van Wees, PRB 94, 014412 (2016), Table II, about 0.53 eV A^2;
 V. Cherepanov, I. Kolokolov and V. L'vov, Phys. Rep. 229, 81 (1993)).  Gap: the in-plane Kittel frequency
 Delta = hbar gamma sqrt(B (B + mu0 Ms)) (mu0 Ms = 0.18 T); dipolar effects beyond the gap are not included.  The
 optical branches of the 20-sublattice spectrum (A. J. Princep et al., npj Quantum Mater. 2, 63 (2017)) are left out.
@@ -53,7 +53,7 @@ def kittel_gap(B, mu0Ms):
 
 @dataclass(frozen=True)
 class YIGMagnons:
-    D: float = 5.4e-40            # J m^2
+    D: float = 8.458e-40          # J m^2 (Cornelissen et al. 2016, Table II)
     a: float = 12.376e-10         # m
     B: float = 0.01               # T
     mu0Ms: float = 0.18           # T

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased (1.2.0)
+
+* Space-time Boltzmann equation (`engines.spacetime`): the linearized band Boltzmann equation with a drift term, exact
+  in q, solved for every (q, omega) with the full collision operators (Lifetimes, LinearBoltzmann). Relaxon
+  decomposition done once (Cepellotti & Marzari 2016), a fixed-direction pencil giving every |q| at O(n) and the exact
+  static Green's function as a sum of exponentials (Chiloyan et al. 2021), and a sparse direct solve as fallback. Gives
+  chi(q, omega), relaxon diffusion constants (Einstein relation), D_eff(q) from diffusive to ballistic, relaxation
+  lengths, 1D/2D real-space profiles, and conserving relaxation-time operators. (q, omega) points run on parallel.pmap
+  with identical results for any number of workers. Checked against Hua & Minnich (2014), LinearBoltzmann/Lifetimes at
+  q = 0, and the YIG nonlocal decay (Cornelissen et al. 2015, 2016). Tutorial 64.
+* Matrix Wigner equation in Fourier space (`engines.wigner`): rho(r, k) with interband coherences, exact in q, linear
+  response at any (q, omega); BdG metric; pluggable collisions (full population operator, relaxation-time coherences,
+  Mermin's conserving relaxation); parallel over (q, omega). Reproduces the QKT rho^(1) at q -> 0, the Moyal terms at
+  O(q), Matsumoto-Murakami kappa_xy with the magnetization current, and closed ribbons of geometries/realspace
+  exponentially in the width; magnon spin decay length sqrt(D tau_s) and the interband-coherence correction to D.
+  Tutorial 65.
+* Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
+  Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
+  were regenerated.
+* 7 new references, all checked against Crossref (301 in total).
+
 ## 1.1.0 (2026-12-31)
 
 Virtual experiments for every quasiparticle, not only magnons.

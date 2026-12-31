@@ -27,10 +27,10 @@
   "micro tau(T): sigma_m(5 K)/sigma_m(300 K) closer to the measured 0.14 than with constant tau": true
  },
  "check_yig3d.py": {
-  "constant tau: sigma_m(300 K) / CPBDW Table I": 0.9999971267914083,
-  "constant tau: L(300 K) / CPBDW Table I": 0.9999999999947614,
-  "fit: sigma_m(293 K) (S/m)": 510000.01467748237,
-  "fit: sigma_m(5 K) (S/m)": 70000.06920943815,
-  "fit: lambda_m(293 K) (um)": 9.600000000000009
+  "constant tau: sigma_m(300 K) / CPBDW Table I": 0.9999971267914078,
+  "constant tau: L(300 K) / CPBDW Table I": 0.9999999999947613,
+  "fit: sigma_m(293 K) (S/m)": 510000.0178533931,
+  "fit: sigma_m(5 K) (S/m)": 70000.0768080178,
+  "fit: lambda_m(293 K) (um)": 9.600000000000046
  }
 }

@@ -1,0 +1,16 @@
+# quick mode (QKT_QUICK=1, the default test suite): same checks, smaller sizes
+[limits]
+N = 12
+N_hall = 16
+
+[closed_ribbon]
+Nkx = 8
+widths = [12, 24, 36]
+
+[open_ribbon]
+Nkx = 30
+
+[spin]
+N = 36
+ratio = 5.0
+ql_max = 6.0
