@@ -1,0 +1,74 @@
+# Tutorial 69: ab initio phonon transport in silicon from phono3py force constants (inputs.phonopy.load_phono3py,
+# engines.phonon_abinitio).  check.py reads every table below and runs in Python (no qkt run).  SI units unless the
+# key says otherwise.
+
+# ------------------------------------------------------------------ force constants
+[data]
+# Full mode: the phono3py Si-PBEsol example (BSD-3-Clause, Copyright (c) 2015-2024 Phonopy; no DFT run here):
+# phono3py_disp.yaml + FORCES_FC3 from https://github.com/phonopy/phono3py/tree/develop/example/Si-PBEsol, turned
+# into fc2.hdf5 / fc3.hdf5 by `phono3py-load phono3py_disp.yaml` (README, Run).  Folder: QKT_SI_PHONO3PY or this key.
+phono3py_dir = "~/qkt_data/si-pbesol"
+sha256_phono3py_disp = "1375e3ae19a2c4138a888af8177a3becfcaa3b127ca50755773c405c3e28a2a7"
+sha256_forces_fc3 = "d53c5443f028c5d66c70adff20191e00b54af56a81e93d8d20e28f9320c94039"
+# Quick mode: the same fc2 with fc3 cut to triplets inside 3.9 A (make_fixture.py; ~2nd neighbours)
+fixture = "data/si_pbesol_fc3_cut.npz"
+use_fixture = false
+
+# ------------------------------------------------------------------ 1. dispersion vs inelastic neutron scattering
+# Si at room temperature, G. Dolling (1963), as tabulated by the Ioffe NSM database (Si, mechanical properties):
+# nu in THz.  rtol: PBEsol (0 K, no anharmonic shift) softens the TA branches by ~10 %, the others by ~2 %.
+[dispersion]
+points = ["G", "X", "X", "X", "L", "L", "L", "L"]
+modes = [5, 0, 2, 4, 0, 2, 3, 4]              # band index (ascending) at that point
+labels = ["Gamma O", "X TA", "X LA", "X TO", "L TA", "L LA", "L LO", "L TO"]
+nu_exp = [15.5, 4.5, 12.3, 13.9, 3.45, 11.3, 12.6, 14.7]
+rtol = [0.03, 0.12, 0.03, 0.03, 0.12, 0.03, 0.03, 0.03]
+
+# ------------------------------------------------------------------ 2. thermal conductivity at 300 K
+[kappa]
+T = 300.0
+meshes = [12, 16, 20, 24]     # RTA, adaptive Gaussian (Li et al. 2014), natural isotopes (Tamura)
+extrapolate = [20, 24]        # kappa(N) = kappa_inf - a / N (Esfarjani, Chen and Stokes, PRB 84, 085204, Eq. 9)
+mesh_full = 11                # full linearized Boltzmann equation (dense Omega)
+sigma_full_THz = 0.1          # fixed Gaussian of the same-mesh comparison with phono3py
+# phono3py 4.16 on the same force constants (run by the author of this tutorial, phono3py-load ... --ts 300):
+phono3py_11_sigma01_rta = 111.721       # --mesh 11 11 11 --br --sigma 0.1
+phono3py_11_sigma01_lbte = 117.204      # --mesh 11 11 11 --lbte --sigma 0.1
+phono3py_19_tetra_rta = 124.411         # --mesh 19 19 19 --br (tetrahedron; README of the example: 124.4)
+phono3py_19_tetra_rta_iso = 117.328     # --mesh 19 19 19 --br --isotope
+experiment = 150.0            # natural Si, 300 K, ~150 W/mK (Glassbrenner and Slack, Phys. Rev. 134, A1058 (1964); value as commonly quoted)
+
+# ------------------------------------------------------------------ 3. mean-free-path spectrum
+[mfp]
+# Henry and Chen (2008), as quoted by Johnson et al. 2013: phonons with Lambda > 1 um carry almost 40 % of kappa;
+# Esfarjani et al. 2011 (277 K): "about half"; Johnson et al.: median MFP Lambda_m ~ 0.5-1 um (13, 14, 16 there)
+fraction_above_1um = [0.40, 0.50]
+median_um = [0.5, 1.0]
+
+# ------------------------------------------------------------------ 4. transient thermal grating, 400 nm membrane
+[ttg]
+membrane = 400e-9
+periods_um = [1.0, 1.5, 2.0, 2.4, 3.2, 3.7, 4.9, 7.5, 10.0, 15.0, 25.0, 100.0]
+reference_um = 25.0
+directions = [[1.0, 0.0, 0.0], [1.0, 1.0, 0.0]]     # grating vector along [100] and [110] of the (001) membrane
+mesh_full = 8                 # full operator vs RTA in the space-time solver (dense relaxons)
+mhs_n_k = 40                  # the MHS Debye card of tutorial 66, for comparison
+mhs_n_angles = 16
+
+# Johnson et al. 2013, Fig. 3A (arXiv:1204.4735), read off the figure by eye (+- 0.01), as in tutorial 66
+[ttg.johnson]
+m1_L = [2.4, 2.7, 3.2, 3.7, 4.2, 4.9, 5.7, 6.6, 7.5, 9.0, 10.0, 11.5, 13.5, 15.5, 18.0, 21.0]
+m1_k = [0.424, 0.445, 0.492, 0.519, 0.527, 0.558, 0.576, 0.576, 0.582, 0.593, 0.596, 0.600, 0.601, 0.613, 0.625, 0.612]
+m2_L = [2.0, 2.4, 2.7, 3.2, 3.7, 4.2, 4.9, 5.7, 6.6, 7.5, 10.0, 13.5, 18.0, 21.0, 24.5]
+m2_k = [0.439, 0.454, 0.464, 0.503, 0.528, 0.556, 0.576, 0.591, 0.601, 0.611, 0.610, 0.626, 0.636, 0.637, 0.616]
+plateau_from_um = 15.0
+compare_um = [2.4, 4.9, 10.0]
+
+# ------------------------------------------------------------------ refinement around Gamma (kappa, MFP, TTG)
+# The cells of Gamma and of its first `shells` neighbour shells of the grid are replaced by n_sub^3 sub-points each
+# (PhononBTE.refine_gamma): the acoustic modes with the longest mean free paths, whose weight the grid puts on the
+# excluded Gamma point.  rtol: the refined kappa differs from the grid value by less than this (convergence).
+[refine]
+n_sub = 5
+shells = 3
+rtol = 0.1

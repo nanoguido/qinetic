@@ -1,0 +1,22 @@
+{
+ "check.py": {
+  "dispersion: nu(Gamma O) (THz) vs INS": 15.269761844811377,
+  "dispersion: nu(X TA) (THz) vs INS": 4.038509592602317,
+  "dispersion: nu(X LA) (THz) vs INS": 12.158951661256694,
+  "dispersion: nu(X TO) (THz) vs INS": 13.744801295023672,
+  "dispersion: nu(L TA) (THz) vs INS": 3.096336448288802,
+  "dispersion: nu(L LA) (THz) vs INS": 11.068272173776133,
+  "dispersion: nu(L LO) (THz) vs INS": 12.295995737460752,
+  "dispersion: nu(L TO) (THz) vs INS": 14.577366821507933,
+  "kappa_RTA(6^3 + Gamma refinement) / kappa_RTA(6^3), natural Si": 1.13645652689392,
+  "kappa_RTA(6^3, natural Si) / kappa_RTA(pure) (isotope reduction)": 0.9320267770038351,
+  "full / RTA kappa (4^3)": 1.1676969532995554,
+  "MFP: fraction of kappa from Lambda > 1 um (Henry-Chen 0.40, Esfarjani ~0.5; +-0.1)": 0.07320786921633615,
+  "MFP: median MFP (um) (Johnson: ~0.5-1 um; +-0.1)": 0.18550494079992577,
+  "TTG 400 nm: kappa_eff(2.4 um) / kappa_eff(25 um), ab initio RTA": 0.9065503942945331,
+  "TTG 400 nm: kappa_eff(4.9 um) / kappa_eff(25 um), ab initio RTA": 0.9708763077076994,
+  "TTG: the ab initio suppression at 2.4 um is stronger than the MHS card's": true,
+  "TTG: plateau kappa_eff(100 um, 400 nm) / bulk kappa_RTA (Fuchs-Sondheimer)": 0.8047057049142283,
+  "TTG full / RTA suppression at 2.4 um (4^3)": 0.9996905601415301
+ }
+}

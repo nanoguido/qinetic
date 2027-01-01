@@ -40,6 +40,14 @@
   in `YIGMagnons.spacetime`). Nothing fitted; the exchange-striction fit stays available (`calibrate`). Result: a 210 nm
   film is boundary limited, sigma_m(293 K) = 6.5e7 S/m against 5.1e5 S/m extracted (the 293 K signal follows with
   g_s ~ 1.2e12 S/m^2 instead of 1.5e13), sigma_m(5 K)/sigma_m(293 K) = 0.01 against 0.14. Tutorial 68.
+* Ab initio phonon transport (`engines.phonon_abinitio`, `inputs.phonopy.load_phono3py`): harmonic and cubic force
+  constants from phono3py (fc2/fc3 hdf5), lattice-gauge dynamical matrix, three-phonon scattering in Chaput's symmetric
+  form with adaptive (Li et al. 2014) or fixed Gaussian broadening, Tamura isotopes, boundaries; point-group reduction;
+  RTA and the full linearized collision operator (normal/umklapp), refinement of the grid around Gamma, MFP spectra;
+  LinearBoltzmann-form operators for engines.spacetime / engines.wigner and experiments.transient_grating. Parallel on
+  parallel.pmap. Si (phono3py PBEsol example, BSD-3): kappa_RTA and kappa_full equal phono3py on the same grid to
+  0.1-0.2 %; TTG in a 400 nm membrane 0.85 at 2.4 um (Debye card 0.955, measured 0.70; the remaining gap is in the
+  PBEsol three-phonon MFP spectrum, Known limitation). Tutorial 69.
 * Magnon-number relaxation of YIG (`experiments.yig_number_relaxation`): number-nonconserving channels of the 3D band
   (three-magnon dipolar splitting and confluence, anomalous magnetoelastic two-magnon -> phonon, magnon-phonon
   conversion), Gamma_n(T), the equivalent alpha and lambda_m in drift diffusion and space time. Three-magnon dipolar
@@ -52,7 +60,7 @@
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 20 new references, all checked against Crossref (314 in total).
+* 24 new references, all checked against Crossref (318 in total).
 
 ## 1.1.0 (2026-12-31)
 

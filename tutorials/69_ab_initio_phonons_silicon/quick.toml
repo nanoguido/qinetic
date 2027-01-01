@@ -1,0 +1,18 @@
+# quick mode (QKT_QUICK=1, the default test suite): the self-contained fixture (fc3 cut to 3.9 A) and small grids
+[data]
+use_fixture = true
+
+[kappa]
+meshes = [4, 6]
+extrapolate = [4, 6]
+mesh_full = 4
+
+[ttg]
+periods_um = [1.0, 2.4, 4.9, 10.0, 25.0, 100.0]
+mesh_full = 4
+mhs_n_k = 12
+mhs_n_angles = 6
+
+[refine]
+n_sub = 3
+shells = 1
