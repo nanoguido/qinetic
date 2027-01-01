@@ -1,0 +1,30 @@
+{
+ "check.py": {
+  "1. |Bastin - (Streda I + II)| / |sigma|, largest": 3.088297393693103e-16,
+  "1. workers 1 and 4: identical numbers": true,
+  "1. insulator: sigma_xy / (e^2/h), Bastin, smallest Gamma": 0.9999999903198041,
+  "1. insulator: Fermi-sea part / (e^2/h), smallest Gamma": 0.9981820790675059,
+  "1. insulator: Fermi-surface part / Gamma, two smallest Gamma (ratio)": 0.9999785262178804,
+  "1. insulator: |Bastin - quantized|, smallest Gamma": 9.680195867112218e-09,
+  "1. metal: Bastin (smallest Gamma) / Berry-curvature value": 0.9985197398480941,
+  "1. metal: clean Kubo (T = 0.05) / package responses.linear": 0.9996171692159888,
+  "2. ju_WIP Rashba + exchange: max |ju_WIP / (pi sigma_xy) - 1|": 4.569677969357144e-13,
+  "2. ju_WIP Haldane (hr file): max |ju_WIP c / (pi sigma_xy) - 1|": 2.120525977034049e-14,
+  "2. ju_WIP Haldane, E_F = 0.0 eV, smallest Gamma: c ju_WIP / pi x 2 pi": 0.9999913337179597,
+  "2. ju_WIP Haldane (hr + r files, Wannier centres), Gamma > 0.05 eV: max deviation": 2.453592884421596e-14,
+  "2. ju_WIP Haldane (Wannier centres), Gamma = 0.01 eV: deviation below 1e-3 (k-grid level)": true,
+  "3. Dirac: Kubo-Streda (Born + ladder, n V0^2 -> 0) / Sinitsyn et al. total": 0.9999992740433524,
+  "3. Dirac: sigma_xx n V0^2 (ladder) / Sinitsyn et al.": 0.9995964253561697,
+  "3. Dirac: package Boltzmann (impurity.ImpurityTransport, 4th-order rates) / Kubo-Streda": 1.0000007245220854,
+  "3. Dirac: constant Gamma = 2e-3, Bastin / sigma^int": 0.9999299851457738,
+  "3. Dirac: constant Gamma = 2e-3, Fermi sea / sigma^int": 0.0021581402464323444,
+  "3. Dirac, window: Kubo-Streda / Sinitsyn et al.": 0.999999273403849,
+  "3. Dirac, window: Born-Markov kinetic theory / Kubo-Streda": 0.8585812616237912,
+  "3. Dirac, window: (Kubo-Streda - kinetic theory) / (2/3 sk(4a))": 1.0083674946872156,
+  "3. Dirac, Gamma ~ Delta: on-shell ladder moves away from the tau^0 limit": true,
+  "4. insulator: Keldysh Fermi-surface term (Born + ladder, mu in the gap)": 1.5504955382708218e-11,
+  "4. insulator: Keldysh sigma_xy (n V0^2 -> 0) - clean value, same grid": -2.7339708708612118e-05,
+  "4. insulator: Keldysh symmetric off-diagonal part": 4.336808689942018e-19,
+  "4. insulator: Born-Markov kinetic theory, tau^0 first-order Hall - clean value (open)": true
+ }
+}

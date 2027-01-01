@@ -48,6 +48,13 @@
   parallel.pmap. Si (phono3py PBEsol example, BSD-3): kappa_RTA and kappa_full equal phono3py on the same grid to
   0.1-0.2 %; TTG in a 400 nm membrane 0.85 at 2.4 um (Debye card 0.955, measured 0.70; the remaining gap is in the
   PBEsol three-phonon MFP spectrum, Known limitation). Tutorial 69.
+* Keldysh / Green's-function linear response (`engines.keldysh`): Kubo-Bastin with constant broadening and analytic
+  energy integrals, Smrcka-Streda Fermi-surface / Fermi-sea split, Born self-energy (on-shell, with principal part,
+  SCBA) from the same impurity channels as the kinetic theory, ladder vertex correction, Fermi sea on the complex
+  contour; parallel over k. Checked against the package's Berry-curvature sigma_xy, the quantized Haldane insulator,
+  ju_WIP (Merte 2026; Rashba + exchange and a Wannier90-exported Haldane model, to 1e-12) and Sinitsyn et al. (2007)
+  (1e-6). Shows that the Born-Markov kinetic equation keeps 1/3 of the Gaussian skew term omega^(4a), and the
+  first-order origin of the open insulator Fermi-sea xfail. Tutorial 72.
 * Full YIG magnon spectrum (`models.yig_garnet`): the 20 Fe spins of the primitive bcc cell, exchange J1-J6 of
   Princep et al. (2017) with the J3a/J3b split by the threefold axis of the a site, the Saga 1993 set for comparison,
   Zeeman + Kittel dipolar gap; 3D LSWT, Hellmann-Feynman velocities, S^z (chirality) of every branch, LSWT M(T).
@@ -68,7 +75,7 @@
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 27 new references, all checked against Crossref (321 in total).
+* 33 new references, all checked against Crossref / DataCite (327 in total).
 
 ## 1.1.0 (2026-12-31)
 

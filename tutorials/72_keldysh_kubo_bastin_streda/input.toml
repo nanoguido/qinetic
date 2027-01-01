@@ -1,0 +1,40 @@
+# Tutorial 72: Green's functions (Keldysh; Kubo-Bastin; Smrcka-Streda) against the kinetic theory of the package and
+# against the Wannier-interpolation code ju_WIP (qinetic.engines.keldysh).  check.py reads these tables.
+# Units: hbar = e = 1; conductivities per unit area in e^2/hbar (times 2 pi: e^2/h).
+
+[haldane]                          # 1. constant broadening Gamma, analytic energy integrals (tutorial 18 model)
+model = "../18_electrons_haldane/input.toml"
+N = 120
+shift = 0.37
+mu_gap = 0.0                       # Chern insulator (C = -1 for the filled band)
+mu_metal = -1.2                    # metal (lower band)
+gammas = [1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 5e-2, 0.1, 0.2, 0.4]
+T_package = 0.05                   # a temperature that smooths the Fermi line, for the comparison with responses.linear
+
+[ju_wip]                           # 2. code to code: ju_WIP numbers stored in ju_wip_reference.json
+reference = "ju_wip_reference.json"
+gamma_index = [0, 1, 2, 3]         # which broadenings and Fermi energies of the stored runs are recomputed
+ef_index = [0, 1, 2, 3, 4]
+
+[dirac]                            # 3. massive Dirac fermions, white noise: Born self-energy + ladder (Sinitsyn et al. 2007)
+Delta = 0.3
+mu = 0.7
+nV2 = [0.004, 0.002]               # n V0^2 of the Kubo-Streda runs: Richardson extrapolation to the weak-disorder limit
+n_r = 120                          # radial nodes (lorentzian_polar_grid) and angles
+n_phi = 8
+k_max = 12.0
+window = 0.04                      # Gaussian energy window of the kinetic-theory comparison (as tutorial 67)
+n_window = 9                       # Gauss-Hermite nodes of that window
+strong = [0.01, 0.05, 0.1, 0.2, 0.4, 0.8]   # n V0^2 of the Gamma ~ Delta panel
+eta_full = 1e-4                    # Born self-energy with its principal part (cutoff k_max)
+
+[dirac.qkt]                        # the Born-Markov kinetic equation (extrinsic_nonlinear.linear_parts)
+nV2 = 0.05
+sigma = 0.03
+n_r = 40
+n_phi = 24
+
+[insulator]                        # 4. the band insulator of tests/test_extrinsic_electric.py (trivial, C = 0)
+N = 14
+nV2 = 0.1
+sigma = 0.15

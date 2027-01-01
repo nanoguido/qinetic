@@ -1,0 +1,19 @@
+[haldane]
+N = 48
+gammas = [1e-3, 2e-3, 1e-2, 0.1, 0.4]
+
+[ju_wip]
+gamma_index = [0, 3]
+ef_index = [1, 2, 3]
+
+[dirac]
+n_r = 60
+n_window = 5
+strong = [0.01, 0.1, 0.4]
+
+[dirac.qkt]
+n_r = 16
+n_phi = 12
+
+[insulator]
+N = 10
