@@ -2,6 +2,10 @@
 
 ## Unreleased (1.2.0)
 
+* The tutorials are now a path of lessons from easy to hard, in seven levels (install, first steps, linear response
+  and topology, nonlinear and light, interactions and collisions, real materials, beyond Boltzmann), shown on the
+  front page; folder numbers stay as identifiers. New tutorial 00: installation, the test suite, a first `qkt bands`
+  checked against Bloch spin waves, running on a SLURM cluster.
 * Space-time Boltzmann equation (`engines.spacetime`): the linearized band Boltzmann equation with a drift term, exact
   in q, solved for every (q, omega) with the full collision operators (Lifetimes, LinearBoltzmann). Relaxon
   decomposition done once (Cepellotti & Marzari 2016), a fixed-direction pencil giving every |q| at O(n) and the exact

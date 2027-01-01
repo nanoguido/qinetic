@@ -1,0 +1,23 @@
+# Tutorial 00: the smallest input file, to check that the installation works.
+# Square-lattice Heisenberg ferromagnet, S = 1/2, nearest-neighbour exchange |J| = 1 and Zeeman energy h = 0.1.
+# Linear spin waves give E(k) = 2|J|S (2 - cos kx - cos ky) + h (F. Bloch, Z. Phys. 61, 206 (1930);
+# textbook form: C. Kittel, Quantum Theory of Solids).
+# Package convention: +J S_i.S_j per pair, so a ferromagnet enters with J < 0.
+
+[model]
+name = "square-lattice ferromagnet"
+S = 0.5
+
+[lattice]
+a1 = [1.0, 0.0]
+a2 = [0.0, 1.0]
+sites = [[0.0, 0.0]]
+spins = [1]
+
+[[interaction]]
+type = "heisenberg"
+J = -1.0
+shell = 1
+
+[field]
+Bz = 0.1
