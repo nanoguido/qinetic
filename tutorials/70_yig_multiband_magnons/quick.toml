@@ -1,0 +1,19 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller grids
+[quadrature]
+n_face = 3
+n_log = 20
+n_lin = 10
+
+[conductivity]
+temperatures = [5.0, 30.0, 293.0]
+
+[pumping]
+N = 5
+temperatures = [200.0, 300.0, 400.0]
+
+[four_magnon]
+bands = [11, 12]           # acoustic and lowest beta only (the full set takes minutes)
+n_q = 3
+n_kp = 4
+temperatures = [293.0]
+f = [1.0]

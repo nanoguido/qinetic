@@ -1,0 +1,44 @@
+# Tutorial 70: YIG on its full 20-band magnon spectrum (models.yig_garnet, experiments.yig_multiband).
+# check.py reads every table below and runs in Python (no qkt run).  Units: meV, A, T, K, m unless the key says otherwise.
+
+[garnet]                   # (not [model]: that table name starts a qkt check)
+exchange = "Princep2017"   # "Princep2017" (npj Quantum Mater. 2, 63 (2017), Table 1) or "Saga1993" (as listed there)
+B = 0.01                   # T, applied in-plane field
+mu0Ms = 0.18               # T, the dipolar gap of the uniform mode: hbar gamma sqrt(B (B + mu0 Ms))
+
+[quadrature]               # zone = 12 pyramids; n_face^2 directions per face, radial log + linear nodes
+n_face = 6
+n_log = 32
+n_lin = 24
+
+[conductivity]   # (not [transport]: that table name starts a qkt run)
+film = 210e-9              # m, the film of Cornelissen, Shan, van Wees 2016 (boundary rate |v| / film)
+alpha = 1e-4               # Gilbert damping (Flebus et al. 2017, Table I), applied to every branch
+X_dis = 1e-5               # m^3/s^2, disorder (Flebus et al. 2017, Eq. 32)
+temperatures = [3.0, 5.0, 10.0, 20.0, 30.0, 50.0, 70.0, 100.0, 150.0, 200.0, 250.0, 293.0, 350.0, 400.0]
+
+[pumping]                  # Barker and Bauer's interface correlator S(T) on an N^3 mesh
+N = 12
+temperatures = [30.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 350.0, 400.0, 450.0]
+
+[four_magnon]              # Born 2-2 rate of the acoustic magnon at k = f k_T along (1, 0, 0), k_T = sqrt(k_B T / D)
+bands = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]   # other legs: the 12 alpha branches (11 = acoustic) and the lowest beta (12)
+n_q = 5                    # k2 cells per side of the reciprocal cell (midpoint rule)
+n_kp = 8                   # k3 cells per side (linear tetrahedron method)
+temperatures = [293.0, 200.0]
+f = [0.5, 1.0, 2.0]
+T_low = 30.0               # Gamma-centred patches of half side patch x k_T at T_low
+patch = 4.0
+
+# Reference values (printed in the comparison table; see the README for the sources)
+[reference]
+D = 8.458e-40              # J m^2, Cornelissen, Peters, Bauer, Duine, van Wees, PRB 94, 014412 (2016), Table II
+optical_gap_meV = 30.0     # Princep et al. 2017 (text): optical mode ~30 meV above the acoustic one at Gamma
+plant_gap_THz = 8.0        # Plant (1977) at 83 K, as quoted by Xie et al., PRB 95, 014423 (2017)
+top_meV = 100.0            # Princep et al. 2017 (text): modes up to nearly 100 meV
+parabolic_fraction = 0.148 # Princep et al. 2017: quadratic within 5 % up to 14.8 % of Gamma-H
+mu0Ms_RT = 0.18            # T, room-temperature YIG (the value of experiments.yig_magnons)
+sigma_T = [5.0, 293.0]     # Cornelissen, Shan, van Wees, PRB 94, 180402(R) (2016)
+sigma = [0.7e5, 5.1e5]
+sigma_err = [0.4e5, 0.2e5]
+boundary_rate = 1.7e11     # 1/s, parabolic thermal magnon at 293 K over 210 nm (tutorial 68)

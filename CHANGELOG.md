@@ -48,6 +48,14 @@
   parallel.pmap. Si (phono3py PBEsol example, BSD-3): kappa_RTA and kappa_full equal phono3py on the same grid to
   0.1-0.2 %; TTG in a 400 nm membrane 0.85 at 2.4 um (Debye card 0.955, measured 0.70; the remaining gap is in the
   PBEsol three-phonon MFP spectrum, Known limitation). Tutorial 69.
+* Full YIG magnon spectrum (`models.yig_garnet`): the 20 Fe spins of the primitive bcc cell, exchange J1-J6 of
+  Princep et al. (2017) with the J3a/J3b split by the threefold axis of the a site, the Saga 1993 set for comparison,
+  Zeeman + Kittel dipolar gap; 3D LSWT, Hellmann-Feynman velocities, S^z (chirality) of every branch, LSWT M(T).
+  `experiments.yig_multiband`: Boltzmann transport on all 20 branches, spin vs alpha-only coefficients, Barker-Bauer
+  interface pumping correlator, four-magnon Born rates split into normal/umklapp and intra/interbranch. The
+  opposite-chirality branches remove 22 % of the spin Seebeck coefficient and 28 % of the pumping at 300 K but do not
+  lower sigma_m; umklapp + interbranch rates (4e11 1/s at k_T, 293 K) exceed the boundary rate and lower sigma_m(293 K)
+  3x, leaving a factor ~50 to the extracted value. Tutorial 70.
 * Magnon-number relaxation of YIG (`experiments.yig_number_relaxation`): number-nonconserving channels of the 3D band
   (three-magnon dipolar splitting and confluence, anomalous magnetoelastic two-magnon -> phonon, magnon-phonon
   conversion), Gamma_n(T), the equivalent alpha and lambda_m in drift diffusion and space time. Three-magnon dipolar
@@ -60,7 +68,7 @@
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 24 new references, all checked against Crossref (318 in total).
+* 27 new references, all checked against Crossref (321 in total).
 
 ## 1.1.0 (2026-12-31)
 

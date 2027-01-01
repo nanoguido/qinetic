@@ -1,0 +1,29 @@
+{
+ "check.py": {
+  "every exchange shell is one orbit (environment signature)": true,
+  "J1 (a-d, 3.46 A) neighbours of an a / d site": "(6, 4)",
+  "J3a / J3b (a-a, 5.36 A) neighbours of an a site": "(6, 2)",
+  "acoustic mode at Gamma / Kittel energy hbar gamma sqrt(B (B + mu0 Ms))": 1.0000000096732584,
+  "branches with S^z = -1 / +1 (from t^dag eta t)": "(12, 8)",
+  "Hellmann-Feynman velocity - finite difference (max, meV A)": 1.0507052120800608e-05,
+  "zone quadrature: sum of weights / zone volume": 0.9999999999999993,
+  "1 - M(0.5 K)/M(0) / Bloch T^3/2 law": 1.0074847532857412,
+  "parabolic branch in the zone / experiments.yig_magnons: sigma_N (30 K)": 0.9999981653553903,
+  "pumping correlator, classical occupations / (2 k_B T / hbar S)(sum sigma / N_c)": 1.0000000000000004,
+  "stiffness D within 10 % of CPBDW Table II (8.458e-40 J m^2)": true,
+  "lowest optical mode at Gamma: opposite chirality, 28-36 meV": true,
+  "top of the spectrum 90-110 meV": true,
+  "LSWT M(293 K) x mu0 M(0) within 10 % of mu0 Ms(RT) = 0.18 T": true,
+  "beta branches carry S^z = +1 and are thermally populated at 293 K (n_beta / n_alpha > 5 %)": true,
+  "they lower the spin Seebeck coefficient at 293 K by 10-40 %": true,
+  "and Barker-Bauer's interface pumping at 300 K by 10-40 %": true,
+  "the pumping reduction grows with T": true,
+  "beta branches add to sigma_m (spin-accumulation drive), < 10 % at 293 K": true,
+  "20-band sigma_m(293 K) stays within 20 % of the parabolic band (boundary limited)": true,
+  "sigma_m(5 K) / sigma_m(293 K) < 0.05 (measured 0.14)": true,
+  "umklapp + interbranch rate at k_T (293 K) above the true boundary rate |v(k_T)| / L_b": true,
+  "umklapp + interbranch rate at k_T (30 K) < 1e-3 x boundary": true,
+  "with umklapp and interbranch collisions sigma_m(293 K) drops, but stays > 10 x the extracted 5.1e5 S/m": true,
+  "and sigma_m(5 K) / sigma_m(293 K) rises, but stays below the measured 0.14": true
+ }
+}
