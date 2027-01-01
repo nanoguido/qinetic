@@ -1,0 +1,32 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller grids
+[channels]
+n_theta = 3
+n_x = 16
+n_beta = 6
+n_k = 10
+temperatures = [30.0, 293.0]
+gamma_ph_scan = [1e8, 1e12]
+
+[medium]
+n_k = 60
+n_q = 48
+n_4m = 8
+n_table = 10
+
+[spacetime]
+n_k = 24
+n_angles = 6
+temperatures = [293.0]
+
+[checks]
+n_sphere = 400
+n_q_ref = 8000
+n_conv = 8000
+
+[extraction]
+temperatures = [293.0]
+n_sigma = 3
+n_gs = 3
+profile = false
+workers = 1
+spacetime_T = [293.0]

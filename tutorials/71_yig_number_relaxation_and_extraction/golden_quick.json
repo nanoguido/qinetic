@@ -1,0 +1,23 @@
+{
+ "check.py": {
+  "three-magnon splitting / spherical-shell integral": 1.0002862292233163,
+  "three-magnon confluence / analytic-root integral": 0.9999999999732354,
+  "two magnons -> phonon (B_par, B_perp anomalous) / analytic-cosine integral": 0.9997755808448084,
+  "detailed balance: sum w Gamma_split / (sum w Gamma_conf / 2), dipolar band, 30 K": 1.0182518701327015,
+  "magnon-phonon conversion, gamma_ph >> g: R / golden-rule limit": 1.005441110218515,
+  "three-magnon linewidth (split + conf) at k_T, 293 K (1/s)": 1551168.6467334686,
+  "anomalous two-magnon -> phonon and conversion < 5 % of the three-magnon confluence (0.1 k_T, 293 K)": true,
+  "conversion stays < 0.2 x three-magnon for every phonon decay rate scanned (293 K)": true,
+  "lambda_m(293 K), literature sigma + three-magnon relaxation, drift diffusion (um)": 7.25150850525699,
+  "lambda_m(293 K), same medium, space time (um)": 9.846136777150704,
+  "alpha_eq of the three-magnon channel / alpha needed by the literature sigma_m (293 K)": 1.78024625020347,
+  "no minimum of lambda_m near 30 K: lambda(30 K) > lambda(293 K) with the three-magnon channel": true,
+  "three-magnon alpha_eq exceeds the alpha_mr of the tutorial-13 fit (which used the extracted sigma_m)": true,
+  "authors' procedure (sigma_m only, g_s from SMR, lambda from Fig. 3), sigma_m(293 K) (S/m)": 560746.8983038351,
+  "joint fit lambda_m(293 K) (um)": 9.613541017411265,
+  "theory sigma_m(293 K) is excluded by the d-dependence at 95 % (scaled Delta chi^2 > 3.84)": true,
+  "two_contact (thin film, absorbing strips) within 30 % of the 2D FEM at 293 K (3.5 and 20 um)": true,
+  "space-time profile of the theory medium fits the 293 K data no worse than drift diffusion (chi2)": true,
+  "space-time profile: theory amplitude compatible with the 293 K data at 95 % (Delta chi^2 < 3.84)": true
+ }
+}

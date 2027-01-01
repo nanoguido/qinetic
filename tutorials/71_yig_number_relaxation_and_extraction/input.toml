@@ -1,0 +1,55 @@
+# Tutorial 71: magnon-number relaxation of YIG from microscopic channels (experiments.yig_number_relaxation) and the
+# joint re-extraction of sigma_m, lambda_m, g_s from the nonlocal data (experiments.nonlocal_extraction).
+# check.py reads every table below and runs in Python (no qkt run).  SI units unless the key says otherwise.
+
+[channels]             # NumberChannels: golden-rule quadratures (directions, moduli per interval, azimuths)
+n_theta = 6
+n_x = 48
+n_beta = 12
+n_k = 24               # moduli of the number-relaxation sums R = sum_k w Gamma_n
+temperatures = [5.0, 10.0, 20.0, 30.0, 50.0, 100.0, 200.0, 293.0]
+gamma_ph_scan = [1e6, 1e8, 1e10, 1e12]   # phonon decay rates (1/s) for the conversion channel
+
+[medium]               # YIGMagnons.literature (tutorial 68) grids; 210 nm film (not [transport] or [bulk]: those start a qkt run)
+film = 210e-9
+n_k = 200
+n_q = 200
+n_4m = 16
+n_table = 24           # YIGNumberRelaxation: moduli of the tabulated number rates
+
+[spacetime]            # YIGNumberRelaxation.spacetime: longest relaxation length and the plane-source profile
+n_k = 60
+n_angles = 8
+temperatures = [25.0, 30.0, 293.0]
+
+[checks]               # independent shell parametrizations (isotropic band) and limits
+split = [1.0e9, 100.0, 0.3]        # p (1/m), T (K), cos t
+confluence = [3.0e7, 30.0, 0.6]
+anomalous = [1.0e8, 30.0, 0.5]
+n_sphere = 1500
+n_q_ref = 40000
+conversion_gamma = 2e10
+conversion_T = 50.0
+n_conv = 30000
+
+# Cornelissen, Shan, van Wees, PRB 94, 180402(R) (2016), arXiv:1607.01506: values READ OFF the vector figures of the
+# arXiv source (data/*.csv; marker centres and drawn error bars, read-off uncertainty in each file header).
+[data]
+fig2a = "data/csw2016_fig2a.csv"   # R_nl^1w(d) at 293, 200, 140, 100, 60, 25, 12.5 K
+fig3 = "data/csw2016_fig3.csv"     # lambda_m(T), first and second harmonic
+fig5 = "data/csw2016_fig5.csv"     # sigma_m(T) of the authors' FEM fit
+g293 = 1.5e13          # S/m^2, the authors' g_s(293 K), scaled (T/293)^1.5
+lambda_text = [[30.0, 5.5, 0.7], [293.0, 9.6, 0.9]]       # abstract: lambda_m (um) +- error
+sigma_text = [[5.0, 0.7e5, 0.4e5], [293.0, 5.1e5, 0.2e5]] # abstract: sigma_m (S/m) +- error
+
+[extraction]
+temperatures = [293.0, 200.0, 140.0, 100.0, 60.0, 25.0, 12.5]
+s_read = 0.02          # read-off uncertainty of log10 R (decades), added in quadrature to the drawn error bars
+nz = 8                 # FEM cells across the film (nz = 16 changes R by < 0.1 %)
+n_sigma = 31           # Delta chi^2 grid sigma_m x g_s (log spaced), lambda_m fixed at the joint best fit
+n_gs = 31
+sigma_range = [3.0, 9.0]          # log10 S/m
+gs_range = [9.0, 15.0]            # log10 S/m^2
+profile = false        # true: lambda_m re-fitted at every grid point (slow; fragmented contours on this data)
+workers = 12
+spacetime_T = [293.0, 25.0]       # temperatures of the space-time-profile fits

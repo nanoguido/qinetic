@@ -28,13 +28,16 @@ Phonon and electron transport:
   harmonic_hall           1omega/2omega Hall voltages of a macrospin, SOT fields (Hayashi analysis)
   kerr_microscopy         Kerr scans of edge / surface spin and orbital accumulation
   tr_moke                 pump-probe Kerr trace of ultrafast demagnetization (M3TM, 3TM)
+  transient_grating       transient thermal / magnon spin gratings from the space-time Boltzmann solver
+  yig_number_relaxation   magnon-number relaxation of YIG: three-magnon dipolar, magnetoelastic, conversion
+  nonlocal_extraction     joint (sigma_m, lambda_m, g_s) fit of nonlocal-distance data
 """
 from . import (lockin_2omega, edge_accumulation, nonlocal_pt, spin_seebeck, neutron, nv_relaxometry,  # noqa: F401
                photocurrent_detection, magnon_polarons, arpes, bls, eels, optical, stm, three_omega,
                thermal_hall_bar, phonon_zeeman, nonlinear_hall_lockin, anomalous_hall_metal, harmonic_hall,
-               kerr_microscopy, tr_moke)
+               kerr_microscopy, tr_moke, transient_grating, yig_number_relaxation, nonlocal_extraction)
 
 __all__ = ["lockin_2omega", "edge_accumulation", "nonlocal_pt", "spin_seebeck", "neutron", "nv_relaxometry",
            "photocurrent_detection", "magnon_polarons", "arpes", "bls", "eels", "optical", "stm", "three_omega",
            "thermal_hall_bar", "phonon_zeeman", "nonlinear_hall_lockin", "anomalous_hall_metal", "harmonic_hall",
-           "kerr_microscopy", "tr_moke"]
+           "kerr_microscopy", "tr_moke", "transient_grating", "yig_number_relaxation", "nonlocal_extraction"]

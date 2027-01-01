@@ -40,10 +40,19 @@
   in `YIGMagnons.spacetime`). Nothing fitted; the exchange-striction fit stays available (`calibrate`). Result: a 210 nm
   film is boundary limited, sigma_m(293 K) = 6.5e7 S/m against 5.1e5 S/m extracted (the 293 K signal follows with
   g_s ~ 1.2e12 S/m^2 instead of 1.5e13), sigma_m(5 K)/sigma_m(293 K) = 0.01 against 0.14. Tutorial 68.
+* Magnon-number relaxation of YIG (`experiments.yig_number_relaxation`): number-nonconserving channels of the 3D band
+  (three-magnon dipolar splitting and confluence, anomalous magnetoelastic two-magnon -> phonon, magnon-phonon
+  conversion), Gamma_n(T), the equivalent alpha and lambda_m in drift diffusion and space time. Three-magnon dipolar
+  processes alone give lambda_m(293 K) = 9.8 um (space time) against 9.6 +- 0.9 um measured, nothing fitted; no channel
+  gives the measured minimum near 30 K. Tutorial 71.
+* Nonlocal extraction (`experiments.nonlocal_extraction`): joint (sigma_m, lambda_m, g_s) fit of nonlocal-distance data
+  with correlations and Delta chi^2 regions (2D FEM, thin film with absorbing contacts, space-time profile). Applied to
+  Cornelissen, Shan & van Wees (2016): the data fix only a sigma_m-g_s combination (corr -0.95); the theory sigma_m is
+  compatible with a more opaque interface in the space-time profile but not in drift diffusion at 293 K. Tutorial 71.
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 17 new references, all checked against Crossref (311 in total).
+* 20 new references, all checked against Crossref (314 in total).
 
 ## 1.1.0 (2026-12-31)
 
