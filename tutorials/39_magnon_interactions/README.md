@@ -1,32 +1,98 @@
 # 39 · Magnon–magnon interactions: Hartree–Fock, four-magnon scattering, three-magnon decay
 
-**Goal:** go one order beyond linear spin waves: the 1/S (quartic) renormalization of the spectrum at finite T,
-the Born relaxation rate from four-magnon collisions, and the spontaneous decay of magnons in a non-collinear magnet.
+> **Lesson 4.2** · level 4, interactions and collisions · ⏱ 60 minutes · 🧲 magnons
+> **Before:** [lesson 4.1](../08_phonons_and_polarons) (phonons and magnon polarons) · **Next:** [lesson 4.3](../40_noncollinear_magnons) (non-collinear magnons)
 
-**Physics** (`qinetic.engines.magnon_interactions`).
-* **Hartree–Fock.** The quartic Holstein–Primakoff terms are decoupled with ⟨a†a⟩ and ⟨a†a⟩ / ⟨ab⟩ on every bond,
-  self-consistently at temperature T (`hartree_fock`). Each bond is multiplied by 1 − (n − χ)/S (parallel spins) or
-  1 − (n + Δ)/S (antiparallel). Square-lattice Néel AFM: Z_c = 1 + r/2S, r = 0.157947 (Oguchi), lowered at T > 0 by
-  a T³ term. Cubic ferromagnet: Dyson's T^{5/2} softening of the stiffness.
-* **Four magnons** (`FerromagnetQuartic`). The symmetrized quartic vertex of a Bravais ferromagnet reduces to
-  Dyson's −(D/2S) k₁·k₂ at long wavelength. The occupation relaxation rate 1/τ_k is the golden-rule integral, done
-  with the linear triangle method for the energy δ function.
-* **Three magnons** (`TriangularAFM`). In the 120° state the cubic term survives. A magnon decays into two where
-  ε_k > min_q(ε_q + ε_{k−q}): 65 % of the zone at S = 1/2. The decay vertex is built from the Bogoliubov
-  transformation and equals CZ's Eq. (22). Γ_k (T = 0, on shell, order 1/S) is their Eq. (55).
-* **Antiferromagnets** (continued in tutorial 47). The same engine builds the quartic and cubic vertices of
-  collinear Bogoliubov magnets (Heisenberg, out-of-plane DMI, single-ion anisotropy, field) and gives the four-magnon
-  Born rate of every band: `relaxation_rate(k, band, T, processes=("2-2", "1-3", "3-1"), method="triangle")`, or
-  `method="shell"` (on-shell quadrature, `engines.afm_born_shell`). Tutorial 47 compares it with the sigma model and
-  the Harris et al. (1971) limits and uses it as a lifetime channel.
+## 🎯 What you will learn
 
-**References:**
-* T. Oguchi, Phys. Rev. **117**, 117 (1960); J. Igarashi, PRB **46**, 10763 (1992) (Z_c = 1.158 at S = 1/2)
-* F. J. Dyson, Phys. Rev. **102**, 1217 and 1230 (1956); F. Keffer, *Handbuch der Physik* XVIII/2 (1966)
-* A. L. Chernyshev and M. E. Zhitomirsky, PRB **79**, 144416 (2009) [CZ]; RMP **85**, 219 (2013)
-* G. Lehmann and M. Taut, phys. stat. sol. (b) **54**, 469 (1972) (linear triangle/tetrahedron method)
+* what the next terms of the Holstein–Primakoff expansion (cubic and quartic in the bosons) do to linear spin waves;
+* to renormalize the spectrum self-consistently at temperature T (Hartree–Fock, order 1/S): Oguchi's Z<sub>c</sub>
+  of the antiferromagnet and Dyson's T<sup>5/2</sup> softening of the ferromagnet;
+* to compute a magnon lifetime from four-magnon collisions with the Fermi golden rule;
+* why magnons of a non-collinear magnet decay spontaneously at T = 0, and where in the zone they do.
 
-## Run
+**Publications:** T. Oguchi, Phys. Rev. **117**, 117 (1960); F. J. Dyson, Phys. Rev. **102**, 1217 and 1230 (1956);
+A. L. Chernyshev and M. E. Zhitomirsky, Phys. Rev. B **79**, 144416 (2009) [CZ], Eqs. (22), (55), Figs. 5 and 7.
+
+## 📐 The physics, step by step
+
+*Textbook background:* A. Auerbach, *Interacting Electrons and Quantum Magnetism* (Springer, 1994), Ch. 11
+(spin-wave theory and its 1/S corrections); the review M. E. Zhitomirsky and A. L. Chernyshev, Rev. Mod. Phys.
+**85**, 219 (2013), for magnon decays.
+
+**1. Beyond quadratic order.** Holstein–Primakoff to the next order (T. Holstein and H. Primakoff, Phys. Rev. **58**,
+1098 (1940); Auerbach, Ch. 11),
+
+$$
+S^z = S - a^\dagger a,\qquad S^+ = \sqrt{2S}\Big(1-\frac{a^\dagger a}{4S}+\dots\Big)a ,
+$$
+
+turns H into H₂ + H₃ + H₄ + …: H₂ gives the linear spin waves of levels 1–3, H₄ (quartic, order 1/S relative to H₂)
+scatters two magnons into two, and H₃ (cubic) turns one magnon into two. In a collinear magnet H₃ vanishes by
+symmetry; in a non-collinear one (the 120° state) it does not.
+
+**2. Hartree–Fock.** Decoupling H₄ with the thermal averages n = ⟨a<sup>†</sup>a⟩, χ = ⟨a<sub>i</sub><sup>†</sup>a<sub>j</sub>⟩
+and Δ = ⟨a<sub>i</sub>b<sub>j</sub>⟩, self-consistently at T, multiplies every bond by
+
+$$
+1-\frac{n-\chi}{S}\ \ (\text{parallel spins}),\qquad 1-\frac{n+\Delta}{S}\ \ (\text{antiparallel}).
+$$
+
+* Square-lattice Néel antiferromagnet, T = 0: the velocity is multiplied by Z<sub>c</sub> = 1 + r/2S,
+  r = 1 − ⟨√(1 − γ<sub>k</sub>²)⟩ = 0.157947 (Oguchi 1960; J. Igarashi, Phys. Rev. B **46**, 10763 (1992)).
+  At low T, thermal magnons near k = 0 and (π, π) lower it:
+  Z<sub>c</sub>(T) − Z<sub>c</sub>(0) = −(√2 ζ(3)/πS)(T/c)³, c = 2√2 JSZ<sub>c</sub> (derived in the docstring of
+  `check.py`).
+* Simple-cubic ferromagnet: the stiffness softens as D(T)/D(0) = 1 − (π/S) ζ(5/2)(T/4πD)<sup>5/2</sup> (Dyson
+  1956; F. Keffer, *Handbuch der Physik* XVIII/2 (Springer, 1966)), plus a T<sup>7/2</sup> term derived in
+  `check.py`.
+
+**3. Four-magnon collisions.** Write the quartic term as H₄ = (1/N) Σ V(1,2;3,4) a<sup>†</sup><sub>1</sub>a<sup>†</sup><sub>2</sub>a<sub>3</sub>a<sub>4</sub>,
+symmetrized under 1 ↔ 2 and 3 ↔ 4. The golden rule gives the relaxation rate of the occupation of mode k (module
+text of `engines/magnon_interactions.py`; the amplitude decays at 1/2τ<sub>k</sub>),
+
+$$
+\frac{1}{\tau_{\mathbf k}} = \frac{16\pi}{N^2}\sum_{\mathbf q,\mathbf k'}|V|^2\,
+\delta(\varepsilon_{\mathbf k}+\varepsilon_{\mathbf q}-\varepsilon_{\mathbf k'}-\varepsilon_{\mathbf q'})\,
+\big[n_{\mathbf q}(1+n_{\mathbf k'}+n_{\mathbf q'})-n_{\mathbf k'}n_{\mathbf q'}\big],
+$$
+
+with q′ = k + q − k′. At long wavelength Dyson's vertex is V = −(D/2S) k₁·k₂. In 2D the energy shell of the
+outgoing pair has the same measure π/2D for every incoming pair, and for ε<sub>k</sub> ≫ T the rate takes the
+closed form 1/τ<sub>k</sub> = k²T² Li₂(e<sup>−h/T</sup>)/(16πS²D) (gap h; derivation in `check.py`). The energy δ
+is integrated with the linear triangle method (G. Lehmann and M. Taut, phys. stat. sol. (b) **54**, 469 (1972)).
+
+**4. Spontaneous decay in the 120° state.** In the triangular antiferromagnet, H₃ couples one magnon to two with
+the vertex of CZ Eq. (22), built here from the Bogoliubov transformation. A magnon can decay at T = 0 where energy
+and momentum allow it, ε<sub>k</sub> > min<sub>q</sub>(ε<sub>q</sub> + ε<sub>k−q</sub>), and its on-shell Born rate
+is (CZ Eq. (55))
+
+$$
+\Gamma_{\mathbf k} = \frac{\pi}{2}\int\frac{d^2q}{A_{\rm BZ}}\,|M_{\mathbf q,\mathbf k-\mathbf q;\mathbf k}|^2\,
+\delta(\varepsilon_{\mathbf k}-\varepsilon_{\mathbf q}-\varepsilon_{\mathbf k-\mathbf q}).
+$$
+
+ε<sub>k</sub> is of order JS and Γ<sub>k</sub> of order J: the decay is a 1/S effect, but a large one at S = ½.
+
+**5. Antiferromagnets** (continued in [lesson 4.7](../47_microscopic_lifetimes)). The same engine builds the
+quartic and cubic vertices of collinear Bogoliubov magnets (Heisenberg, out-of-plane DMI, single-ion anisotropy,
+field) and gives the four-magnon Born rate of every band,
+`relaxation_rate(k, band, T, processes=("2-2", "1-3", "3-1"), method="triangle")` or `method="shell"` (on-shell
+quadrature, `engines.afm_born_shell`).
+
+## 🧾 The input, line by line (`input.toml`)
+
+| table | what it says | watch out |
+|---|---|---|
+| `[model]` | `S = 0.5` | the 1/S corrections are largest here |
+| `[lattice]` | `type = "square_neel"`, `spins = [1, -1]` | two-site checkerboard cell |
+| `[[interaction]]` heisenberg | `J = 1.0`, `shell = 1` | antiferromagnetic |
+| `[output]` | `plots = true` | |
+
+`check.py` takes S and J from this file; the temperatures, meshes and the other models (cubic ferromagnet, square
+ferromagnet, triangular antiferromagnet) are set in `check.py`.
+
+## ▶️ Run it
 
 ```bash
 qkt check tutorials/39_magnon_interactions/input.toml        # the square-lattice AFM at the LSWT level
@@ -34,32 +100,77 @@ python tutorials/39_magnon_interactions/check.py             # full mode: about 
 QKT_QUICK=1 python tutorials/39_magnon_interactions/check.py # quick mode (coarse meshes, ~10 s): regression only
 ```
 
-The test suite runs the quick mode and compares it with `golden_quick.json`; the full mode compares with the papers.
+**What `qkt check` tells you:**
 
-## Input
+```
+order      : collinear (along z), S^z conserved (metric diag(+1, -1): down spins carry the hole block)
+stable     : yes (min eigenvalue of H(k) = 0)
+note       : zero modes at k = 0 (Goldstone or acoustic); k grids are shifted by half a step
+magnons    : gap = 0.0654382, top of the band = 2 (energy units of the input)
+```
 
-`input.toml` holds the square-lattice Néel AFM (S = 1/2, J = 1) of tutorial 11. `check.py` takes S and J from it.
-Temperatures and meshes are set in `check.py` for now. The same in Python:
+the linear spin waves 4JS√(1 − γ<sub>k</sub>²), gapless (Goldstone) with top 4JS = 2. **What `check.py` prints**
+(full mode, excerpt):
 
-```python
-from qinetic.engines import magnon_interactions as MI
-hf = MI.hartree_fock(MI.square_afm(S=0.5, J=1.0), T=0.1, N=256)  # hf.factors, hf.spectrum(k), hf.energy
-fm = MI.FerromagnetQuartic.square(S=1, J=1, h=0.002)
-fm.relaxation_rate(k, T, q_patch, kp_patch)                       # 1/tau_k, Born, patches: MI.Patch.square
-tr = MI.TriangularAFM(S=0.5, J=1.0)
-tr.decay_rate(k, n=1200)                                          # Gamma_k, whole zone
-tr.decay_rate(k, tr.small_k_patches(k))                           # small k: products near +-Q
-k, eps, E2 = tr.decay_map(120)                                    # decay region: E2 < eps
+```
+square AFM, T = 0: Z_c                                          1.15795       1.15795  ok   (Oguchi 1960)
+square AFM: moment reduction S - <S^z> (Richardson N = 64, 128) 0.196602      0.196602  ok   (Hamer et al. 1992)
+cubic FM: 1 - D(T)/D(0), T = 0.1 JS                          2.4464e-05   2.44323e-05  ok   (Dyson 1956 (+ T^7/2))
+cubic vertex: max |M|^2 / (27/2 J^2 S G1^2) - 1             1.01696e-13             0  ok   (CZ Eq. (22))
+Gamma_k on G-K: median |ours - CZ| / CZ (Gamma > 0.01 J)     0.00441724             0  ok   (CZ Fig. 7)
+M point stable, 0.2 pi on Gamma-K decays         decay region: 0.65 of the zone                ok   (CZ Sec. V)
 ```
 
 ![Magnon-magnon interactions](../../docs/images/tutorial_39_magnon_interactions.png)
 
-(a) Hartree–Fock softening: cubic FM 1 − D(T)/D(0) with Dyson's T^{5/2} law (gray) and the T^{7/2} correction
-(dotted); square AFM Z_c(0) − Z_c(T) with its T³ law. (b) Four-magnon rate of the square-lattice FM against
-ε_k/k_BT (gap h = 0.2 k_BT): continuum Born integral (line), lattice (circles), and the ε_k ≫ T closed form
-(dashed). (c) Γ_k of the triangular AFM along Γ–K and M–Γ, against CZ's Fig. 7 (gray). (d) The decay region.
+**What to look at.** (a) Hartree–Fock softening: cubic FM 1 − D(T)/D(0) with Dyson's T<sup>5/2</sup> law (gray) and
+the T<sup>7/2</sup> correction (dotted); square AFM Z<sub>c</sub>(0) − Z<sub>c</sub>(T) with its T³ law.
+(b) Four-magnon rate of the square-lattice FM against ε<sub>k</sub>/k<sub>B</sub>T (gap h = 0.2 k<sub>B</sub>T):
+continuum Born integral (line), lattice (circles), and the ε<sub>k</sub> ≫ T closed form (dashed). (c) Γ<sub>k</sub>
+of the triangular AFM along Γ–K and M–Γ, against CZ's Fig. 7 (gray): the peak at k<sub>x</sub> = 0.608π is a
+logarithmic singularity where the decay surface touches a van Hove line. (d) The decay region.
 
-## Comparison (`check.py`)
+## 🐍 The same from Python
+
+```python
+import numpy as np
+from qinetic.engines import magnon_interactions as MI
+
+hf = MI.hartree_fock(MI.square_afm(S=0.5, J=1.0), T=0.0, N=128)   # hf.factors, hf.spectrum(k), hf.energy
+print(float(hf.factors[0]))                                       # 1.157947
+fm = MI.FerromagnetQuartic.square(S=1, J=1, h=0.002)
+# fm.relaxation_rate(k, T, q_patch, kp_patch)                     # 1/tau_k, Born; patches: MI.Patch.square
+tr = MI.TriangularAFM(S=0.5, J=1.0)
+print(tr.decay_rate(np.array([0.5 * np.pi, 0.0]), n=600))         # 0.07451 (printed to 5 digits)
+k, eps, E2 = tr.decay_map(120)                                    # decay region: E2 < eps
+print(np.mean(E2 < eps - 1e-12))                                  # 0.65
+```
+
+## 📏 Convergence and common mistakes
+
+* **Goldstone modes.** The Hartree–Fock sums use a shifted mesh (`shift=0.5`); the T = 0 moment reduction converges
+  as 1/N and is Richardson-extrapolated from N = 64 and 128 in `check.py`.
+* **Vertices near Goldstone modes.** The three-magnon vertex diverges as q<sup>−1/2</sup>. Mesh points exactly on 0
+  or ±Q are left out (a set of measure zero). Γ<sub>k</sub> close to K (|k − Q| ≲ 0.1) is not resolved by the
+  whole-zone mesh; small k needs `tr.small_k_patches(k)`.
+* **Order 1/S only.** Hartree–Fock and the Born rates are the first order in 1/S; there is no self-consistent damping
+  (no Γ inside the decay rate, no off-shell broadening). Near the decay threshold and the Γ–K log peak this is where
+  CZ's 1/S theory itself becomes inaccurate.
+* **Scope.** `FerromagnetQuartic` covers Bravais ferromagnets with Heisenberg exchange; anisotropy, DMI and several
+  sites go through the collinear Bogoliubov engine of [lesson 4.7](../47_microscopic_lifetimes). Three-magnon decay
+  is coded for the triangular 120° state only; other non-collinear states have LSWT
+  ([lesson 4.3](../40_noncollinear_magnons)) but no cubic vertex yet. Temperatures and meshes are set in `check.py`,
+  not in `input.toml`.
+
+## 🧪 From the model to a material
+
+The square-lattice S = ½ antiferromagnet is the model of the cuprate parent compounds (La₂CuO₄), whose neutron
+spectra show the velocity renormalization Z<sub>c</sub> ≈ 1.18 of quantum spin-wave theory. Magnon decays of the
+triangular-lattice type are discussed for Ba₃CoSb₂O₉ and similar compounds in the review of Zhitomirsky and
+Chernyshev (2013). The four-magnon rate enters transport as a k-dependent lifetime: feed 1/τ<sub>k</sub> from
+`fm.relaxation_rate` into a response as `tau=` (lesson 4.7).
+
+## 📊 Comparison with the publication (`check.py`)
 
 | quantity | Qinetic | reference |
 |---|---|---|
@@ -76,7 +187,8 @@ k, eps, E2 = tr.decay_map(120)                                    # decay region
 | Γ_k near Γ (Fig. 5 dots, k_x ≤ 0.26π): max deviation | 4.4 % | CZ Fig. 5 |
 | Γ_k/k² as k → 0 | 0.0862 J (constant to 0.03 %) | Γ ∝ k² (CZ) |
 
-**Notes.**
+<details><summary>Notes on the comparison</summary>
+
 1. The closed forms of the four-magnon rows and the finite-T rows are derived in the docstring of `check.py`. In 2D
    the energy shell of the outgoing pair has the same measure π/2D for every incoming pair, so with Dyson's vertex the
    Born rate is a 3D integral. For ε_k ≫ T it becomes 1/τ_k = k²T² Li₂(e^{−h/T}) / 16πS²D. The approach is
@@ -92,22 +204,71 @@ k, eps, E2 = tr.decay_map(120)                                    # decay region
 5. The vertex near a Goldstone mode diverges as q^{−1/2}. Mesh points exactly on 0 or ±Q are left out (a set of
    measure zero). Γ_k close to K (|k − Q| ≲ 0.1) is not resolved by the whole-zone mesh, so it is not compared.
 6. `FerromagnetQuartic` covers Bravais ferromagnets with Heisenberg exchange; anisotropy, DMI and several sites are
-   handled by the collinear Bogoliubov engine of the antiferromagnets (above, tutorial 47).
+   handled by the collinear Bogoliubov engine of the antiferromagnets (lesson 4.7).
 
-## Try next
+</details>
 
-* `MI.hartree_fock(MI.square_afm(S=1), T)`: Z_c(T) for larger spins.
-* Feed 1/τ_k from `fm.relaxation_rate` into a transport run as a k-resolved relaxation time.
-* `tr.decay_rate(k, n=2400)` along K–M: the decays switch off where the single-magnon branch leaves the continuum.
+## ✍️ Exercises
 
-## Known limitations
+1. **Larger spins.** Compute Z<sub>c</sub> and the moment reduction S − ⟨S<sup>z</sup>⟩ of the square AFM for
+   S = ½, 1 and 5/2 (`MI.hartree_fock(MI.square_afm(S=S), 0.0, N=128)`). Which one depends on S?
+   <details><summary>Solution</summary>
 
-* **Order 1/S only.** Hartree–Fock and the Born rates are the first order in 1/S; no self-consistent damping
-  (no Γ inside the decay rate, no off-shell broadening). Near the decay threshold and the Γ–K log peak this is where
-  CZ's 1/S theory itself becomes inaccurate.
-* **Three-magnon decay** is coded for the triangular 120° state only; other non-collinear states have LSWT
-  (`spiral.build_spiral_model`, tutorial 40) but no cubic vertex yet.
-* **Γ_k near K** (|k − Q| ≲ 0.1) is not resolved by the whole-zone mesh.
-* **The k → 0 coefficient** 0.0862 J k² is 8 % above the 0.080 J k² of CZ's Fig. 5 asymptote (note 4): the
-  computed rates agree with their dots within 4 %; the difference is in the asymptotic constant.
-* **Temperatures and meshes** are set in `check.py`, not in `input.toml`.
+| S | Z<sub>c</sub> | 1 + r/2S (r = 0.157947) | ⟨S<sup>z</sup>⟩ | S − ⟨S<sup>z</sup>⟩ |
+|---|---|---|---|---|
+| ½ | 1.157947 | 1.157947 | 0.305407 | 0.194593 |
+| 1 | 1.078974 | 1.078974 | 0.805407 | 0.194593 |
+| 5/2 | 1.031589 | 1.031589 | 2.305407 | 0.194593 |
+
+Z<sub>c</sub> − 1 falls as 1/S (it is a 1/S correction to the velocity). The moment reduction does not depend on S at
+this order: it is the zero-point ⟨a†a⟩ of linear spin waves, 0.196602 in `check.py` after the
+Richardson extrapolation in N; one mesh, N = 128, gives 0.194593.
+
+</details>
+
+2. **The T³ law.** Compute Z<sub>c</sub>(T) − Z<sub>c</sub>(0) at T = 0.05, 0.1, 0.2 J (N = 256) and compare with
+   −(√2 ζ(3)/πS)(T/c)³.
+   <details><summary>Solution</summary>
+
+| T (J) | Z<sub>c</sub>(T) − Z<sub>c</sub>(0) | T³ law |
+|---|---|---|
+| 0.05 | −3.0908 × 10⁻⁵ | −3.0805 × 10⁻⁵ |
+| 0.1 | −2.5034 × 10⁻⁴ | −2.4644 × 10⁻⁴ |
+| 0.2 | −2.1371 × 10⁻³ | −1.9715 × 10⁻³ |
+
+The law holds to 0.3 % at T = 0.05 J and to 8 % at 0.2 J: at higher T the thermal magnons leave the linear
+(Goldstone) part of the spectrum, where c alone sets their number.
+
+</details>
+
+3. **Where magnons decay.** What fraction of the zone of the triangular AFM lies in the decay region (`decay_map(120)`)?
+   <details><summary>Solution</summary>
+
+`np.mean(E2 < eps - 1e-12)` on the 120 mesh gives 0.6500: about two thirds of the zone. Those magnons can decay
+into two, so their lifetime is finite already at T = 0.
+
+</details>
+
+4. **Decay is a 1/S effect.** Compute ε<sub>k</sub> and Γ<sub>k</sub> at k = (π/2, 0) for S = ½, 1 and 5/2.
+   <details><summary>Solution</summary>
+
+| S | k = (π/2, 0): ε | Γ | Γ/ε | k = (π, 0): ε | Γ | Γ/ε |
+|---|---|---|---|---|---|---|
+| ½ | 1.52009 | 0.07451 | 0.04902 | 1.00000 | 0.02115 | 0.02115 |
+| 1 | 3.04017 | 0.07459 | 0.02454 | 2.00000 | 0.02124 | 0.01062 |
+| 5/2 | 7.60043 | 0.07464 | 0.00982 | 5.00000 | 0.02130 | 0.00426 |
+
+ε grows as S while Γ stays almost the same (0.0745 and 0.021), so Γ/ε ∝ 1/S: decay is a 1/S effect, largest
+for S = ½.
+
+</details>
+
+
+## 🔗 What comes next
+
+* [Lesson 4.3](../40_noncollinear_magnons): linear spin waves of any non-collinear order (spirals, canted states,
+  skyrmion crystals).
+* [Lesson 4.7](../47_microscopic_lifetimes): four-magnon scattering of antiferromagnetic magnons as a lifetime channel
+  in transport.
+* [Lesson 4.11](../49_bethe_salpeter_bound_states): the same quartic vertex, summed to all orders for two magnons
+  (bound states).

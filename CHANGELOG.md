@@ -5,7 +5,7 @@
 * The tutorials are now a path of lessons from easy to hard, in seven levels (install, first steps, linear response
   and topology, nonlinear and light, interactions and collisions, real materials, beyond Boltzmann), shown on the
   front page; folder numbers stay as identifiers. New tutorial 00: installation, the test suite, a first `qkt bands`
-  checked against Bloch spin waves, running on a SLURM cluster. Lessons 1.1–1.6, 2.1–2.11, 3.1–3.17 and 4.13–4.24 rewritten as full
+  checked against Bloch spin waves, running on a SLURM cluster. Lessons 1.1–1.6, 2.1–2.11, 3.1–3.17 and 4.1–4.24 rewritten as full
   lessons: the physics step by step with equation-level references, the input line by line, real outputs, Python,
   convergence and common mistakes, materials, exercises with solutions.
 * Space-time Boltzmann equation (`engines.spacetime`): the linearized band Boltzmann equation with a drift term, exact
@@ -96,7 +96,7 @@
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 67 new references, all checked against Crossref / DataCite / arXiv (361 in total).
+* 77 new references, all checked against Crossref / DataCite / arXiv (371 in total).
 * `qkt run [josephson]` no longer labels a junction without a zero crossing as 4π periodic.
 
 ## 1.1.0 (2026-12-31)
