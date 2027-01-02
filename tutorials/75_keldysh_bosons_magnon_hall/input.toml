@@ -1,0 +1,51 @@
+# Tutorial 75: Keldysh Green's functions of magnons (Bogoliubov bosons, metric eta), thermal Hall and spin Nernst
+# with broadening, and one self-energy for spectroscopy and transport (qinetic.engines.keldysh_bosons).
+# Three magnets, all models of the package:
+#   kagome   : the kagome ferromagnet of A. Mook, J. Henk and I. Mertig, PRB 89, 134409 (2014) (lesson 1.2), meV;
+#   afm_pt   : the PT-symmetric Neel honeycomb antiferromagnet of Saez, Qaiumzadeh & Troncoso (2026)
+#              (examples/afm_honeycomb.toml), units of J: kappa_xy = 0, spin Nernst finite;
+#   afm_field: the same with Bz = 0.2 J, which breaks PT: a Bogoliubov magnet with a thermal Hall effect.
+
+[[magnet]]
+name = "kagome"
+model = "../04_lattices_and_orders/input.toml"
+N = 40
+T = 5.0                          # meV (58 K)
+observable = "heat"
+gammas = [1.0, 0.3, 0.1, 0.03]   # meV
+
+[[magnet]]
+name = "afm_pt"
+model = "../../examples/afm_honeycomb.toml"
+N = 40
+T = 0.5                          # J
+observable = "spin"
+gammas = [0.3, 0.1, 0.03, 0.01]  # J
+
+[[magnet]]
+name = "afm_field"
+model = "../../examples/afm_honeycomb.toml"
+Bz = 0.2
+N = 40
+T = 0.5
+observable = "heat"
+gammas = [0.3, 0.1, 0.03, 0.01]
+
+# ---------------------------------------------------------------- spectroscopy: Gilbert damping
+[gilbert]
+alpha = 0.02                     # Neel antiferromagnet, k = 0: linewidth alpha A_0 (Kamra et al. 2018)
+n_omega = 4001
+
+[fmr]                            # YIG sphere, broadband FMR of Klingler et al., APL 110, 092409 (2017)
+alpha = 2.7e-5                   # their Gilbert damping, alpha = 2.7(5) x 10^-5 (abstract)
+f_GHz = [2.0, 5.0, 10.0, 15.0, 20.0]
+
+# ---------------------------------------------------------------- one self-energy: impurities + Gilbert
+[self_energy]
+N = 24                           # grid of the Born self-energy and of the on-shell check (as lesson 4.7, tutorial 47)
+sigma = 0.25                     # Gaussian width of the energy delta (J), as tutorial 47
+impurity_density = 0.05          # site impurities per cell, on both sublattices
+V0 = 1.0                         # J
+alpha = 0.02
+width = 0.01                     # panel width of the energy grid of the Bastin density (J)
+temperatures = [0.3, 0.5, 0.8, 1.2]

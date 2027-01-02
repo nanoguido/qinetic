@@ -113,9 +113,10 @@ an energy-dependent (Born) Sigma(e) has no closed energy integrals at second ord
 STATISTICS
 ----------
 Only the occupation f enters, through the smearing of the T = 0 kernels over mu (fermions).  The kernels J and the
-Green's functions are statistics agnostic; Bogoliubov bosons (the metric eta, G^R = (e eta - H + ...)^-1 with the
-para-unitary spectral weight, Bose occupations that do not step at a chemical potential) need G^< written with
-n_B(e) and an energy grid or Matsubara sum instead of the mu smearing: hooks `statistics` (only 'fermi' now).
+Green's functions are statistics agnostic.  Bogoliubov bosons (magnons; metric eta, G^R = (e eta - H - Sigma)^-1, the
+para-unitary basis, the vacuum-subtracted Bose function): engines.keldysh_bosons, which uses the same kernels J in
+the para-unitary basis (E_n -> L_n) and replaces the mu smearing with the Smrcka-Streda moments of the Bose
+function (kubo_bastin(statistics='bose') points there).
 
 Units: hbar = e = 1, conductivities per unit area (2D: e^2/hbar; multiply by 2 pi for e^2/h) or per unit volume (3D).
 """
@@ -396,7 +397,8 @@ def kubo_bastin(ks, mu, gamma, pairs=PAIRS_2D, T=0.0, n_T=32, workers=None, chun
     The k points are cut in chunks summed in a fixed order: the result does not depend on `workers`.
     """
     if statistics != "fermi":
-        raise NotImplementedError("keldysh.kubo_bastin: fermions only (bosons: module text, STATISTICS)")
+        raise NotImplementedError("keldysh.kubo_bastin: fermions only; Bogoliubov bosons (magnons): "
+                                  "engines.keldysh_bosons (hall_spectrum, transport_hall, transport_hall_sigma)")
     mus = np.atleast_1d(np.asarray(mu, float))
     gams = np.atleast_1d(np.asarray(gamma, float))
     if np.any(gams <= 0):

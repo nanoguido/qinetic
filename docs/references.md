@@ -98,6 +98,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Zhitomirsky1999` — M. E. Zhitomirsky and A. L. Chernyshev, Phys. Rev. Lett. **82**, 4536 (1999). [doi:10.1103/physrevlett.82.4536](https://doi.org/10.1103/physrevlett.82.4536) · [arXiv:cond-mat/9808100](https://arxiv.org/abs/cond-mat/9808100) — *used in:* T40
 - `Zhitomirsky2013` — M. E. Zhitomirsky and A. L. Chernyshev, Rev. Mod. Phys. **85**, 219 (2013). [doi:10.1103/revmodphys.85.219](https://doi.org/10.1103/revmodphys.85.219) · [arXiv:1205.5278](https://arxiv.org/abs/1205.5278) — *used in:* T39; engines.magnon_interactions
 - `Zyuzin2016` — V. A. Zyuzin and A. A. Kovalev, Phys. Rev. Lett. **117**, 217203 (2016). [doi:10.1103/physrevlett.117.217203](https://doi.org/10.1103/physrevlett.117.217203) · [arXiv:1606.03088](https://arxiv.org/abs/1606.03088) — *used in:* T03, T38; gallery
+- `ZyuzinKovalev2016` — V. A. Zyuzin and A. A. Kovalev, Phys. Rev. Lett. **117**, 217203 (2016). [doi:10.1103/physrevlett.117.217203](https://doi.org/10.1103/physrevlett.117.217203) — *used in:* T75
 
 ## Nonlinear responses and quantum geometry
 
@@ -280,6 +281,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Kikkawa2015` — T. Kikkawa, K. Uchida, S. Daimon, Z. Qiu, Y. Shiomi and E. Saitoh, Phys. Rev. B **92**, 064413 (2015). [doi:10.1103/physrevb.92.064413](https://doi.org/10.1103/physrevb.92.064413) — *used in:* T68; experiments.yig_magnons
 - `Kikkawa2016` — T. Kikkawa et al., Phys. Rev. Lett. **117**, 207203 (2016). [doi:10.1103/physrevlett.117.207203](https://doi.org/10.1103/physrevlett.117.207203) — *used in:* T74; T62; experiments.magnon_polarons
 - `Kittel1958` — C. Kittel, Phys. Rev. **110**, 836 (1958). [doi:10.1103/physrev.110.836](https://doi.org/10.1103/physrev.110.836) — *used in:* T74; T62
+- `Klingler2017` — S. Klingler, H. Maier-Flaig, C. Dubs, O. Surzhenko, R. Gross, H. Huebl, S. T. B. Goennenwein and M. Weiler, Appl. Phys. Lett. **110**, 092409 (2017). [doi:10.1063/1.4977423](https://doi.org/10.1063/1.4977423) — *used in:* T75
 - `Kurebayashi2014` — H. Kurebayashi et al., Nat. Nanotechnol. **9**, 211 (2014). [doi:10.1038/nnano.2014.15](https://doi.org/10.1038/nnano.2014.15) — *used in:* T51; engines.torques
 - `Lee2021` — D. Lee et al., Nat. Commun. **12**, 6710 (2021). [doi:10.1038/s41467-021-26650-9](https://doi.org/10.1038/s41467-021-26650-9) — *used in:* T51; engines.orbital_torque, engines.slater_koster  
   **Note:** Not to be confused with S. Lee et al., Commun. Phys. 4, 234 (2021) (orbital-to-spin conversion in Ni).

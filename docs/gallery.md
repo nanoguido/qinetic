@@ -69,6 +69,7 @@ Every figure below is made by the `check.py` of its tutorial, which compares it 
 | ![YIG on its 20-band spectrum: branches by chirality, beta population, sigma_m(T), what the opposite chirality removes](images/tutorial_70_yig_multiband_magnons.png)<br><sub>[70](../tutorials/70_yig_multiband_magnons) · YIG on its 20-band spectrum: chirality, spin Seebeck/pumping reduction, umklapp and interbranch rates</sub> | |
 | ![YIG magnon polarons with coherences: TA/LA anomalies in three treatments, broadening scans, TA peak vs T vs Kikkawa, nonlocal vs Cornelissen, finite-q kernel](images/tutorial_74_yig_magnon_polarons_wigner.png)<br><sub>[74](../tutorials/74_yig_magnon_polarons_wigner) · YIG magnon polarons in the matrix Wigner equation: where the band picture holds and fails</sub> | |
 | ![Rice-Mele shift current, Weyl injection vs the quantum, ju_WIP code to code, Gamma against the gap](images/tutorial_73_keldysh_second_order_photocurrents.png)<br><sub>[73](../tutorials/73_keldysh_second_order_photocurrents) · Green's functions at second order: shift and injection photocurrents</sub> | |
+| ![Keldysh vs kinetic thermal Hall and spin Nernst of magnons, energy-resolved sigma(mu), spectral function with Born + Gilbert, kappa_xy(T) with one self-energy](images/tutorial_75_keldysh_bosons_magnon_hall.png)<br><sub>[75](../tutorials/75_keldysh_bosons_magnon_hall) · Green's functions for magnons: thermal Hall and spin Nernst with broadening</sub> | |
 
 ## Magnon benchmarks
 

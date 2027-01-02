@@ -54,6 +54,14 @@
   parallel.pmap. Si (phono3py PBEsol example, BSD-3): kappa_RTA and kappa_full equal phono3py on the same grid to
   0.1-0.2 %; TTG in a 400 nm membrane 0.85 at 2.4 um (Debye card 0.955, measured 0.70; the remaining gap is in the
   PBEsol three-phonon MFP spectrum, Known limitation). Tutorial 69.
+* Keldysh Green's functions for magnons (tutorial 75, `engines.keldysh_bosons`): Bogoliubov bosons with the metric
+  eta; thermal Hall kappa_xy and spin Nernst alpha^s_xy from the Smrcka-Streda moments of the Bose function (vacuum
+  subtracted, magnetization current included). Gamma -> 0 equals Matsumoto-Murakami and `responses.linear` to
+  rounding; the departure is O(Gamma^2), 1 % at Gamma/gap = 0.05-0.13. Self-energies: wide-band bath, Gilbert, Born
+  impurities (on shell, or analytic with its Kramers-Kronig shift); spectral function; on-shell rates equal
+  `Lifetimes` to 1e-15; AFM linewidth = alpha A0 (Kamra et al. 2018). The full Sigma of a Bogoliubov magnet in the
+  bare bubble is flagged as open (needs vertex corrections). `docs/verification_keldysh.md`: the Keldysh
+  verification matrix; `tests/test_keldysh_crosscheck.py`.
 * Second-order photocurrents from the Keldysh Green's functions (tutorial 73, `engines.keldysh.photocurrent`): shift
   and injection currents in the velocity gauge with all one-, two- and three-photon vertices (Parker et al. 2019),
   constant broadening as a wide-band bath, analytic energy integrals, Fermi-surface / Fermi-sea split, T > 0, parallel
@@ -102,7 +110,7 @@
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 78 new references, all checked against Crossref / DataCite / arXiv (372 in total).
+* 80 new references, all checked against Crossref / DataCite / arXiv (374 in total).
 * `qkt run [josephson]` no longer labels a junction without a zero crossing as 4π periodic.
 
 ## 1.1.0 (2026-12-31)

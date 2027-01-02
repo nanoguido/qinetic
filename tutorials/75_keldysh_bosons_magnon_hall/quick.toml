@@ -1,0 +1,36 @@
+# Quick mode (QKT_QUICK=1): coarse grids, large broadenings; same code path.
+[[magnet]]
+name = "kagome"
+model = "../04_lattices_and_orders/input.toml"
+N = 8
+T = 5.0
+observable = "heat"
+gammas = [1.0, 0.5]
+
+[[magnet]]
+name = "afm_pt"
+model = "../../examples/afm_honeycomb.toml"
+N = 8
+T = 0.5
+observable = "spin"
+gammas = [0.3, 0.15]
+
+[[magnet]]
+name = "afm_field"
+model = "../../examples/afm_honeycomb.toml"
+Bz = 0.2
+N = 8
+T = 0.5
+observable = "heat"
+gammas = [0.3, 0.15]
+
+[gilbert]
+n_omega = 801
+
+[fmr]
+f_GHz = [5.0, 15.0]
+
+[self_energy]
+N = 8
+width = 0.05
+temperatures = [0.5]
