@@ -1,8 +1,9 @@
 """
-Green's-function (Keldysh) linear response of non-interacting fermions with disorder: an independent route to the
-responses that the package computes with the quantum kinetic equation (rho^(n) of engines.kinetic and
-engines.responses, the Wigner equation with the full Born collision operator of engines.wigner.FullCollision and
-engines.extrinsic_nonlinear).
+Green's-function (Keldysh) linear response of non-interacting fermions with disorder, and second-order photocurrents
+with constant broadening: an independent route to the responses that the package computes with the quantum kinetic
+equation (rho^(n) of engines.kinetic and engines.responses, the Wigner equation with the full Born collision operator
+of engines.wigner.FullCollision and engines.extrinsic_nonlinear, the shift and injection currents of
+engines.photogalvanic).
 
 HIERARCHY
 ---------
@@ -75,6 +76,40 @@ Fermi-sea term with a self-energy analytic in the upper half plane (constant bro
 sigma^II = (1 / 2 pi) int_0^inf dy Im F^R(mu + i y), F^R(z) = int[dk] Tr[v_i G v_j G' - v_i G' v_j G],
 G' = -G (1 - Sigma') G (the real-axis integral rotated to the line mu + i y; streda_sea_contour).
 
+SECOND ORDER: PHOTOCURRENTS (photocurrent, ju_wip_photo)
+--------------------------------------------------------
+Field E(t) = E e^{-i w t} + c.c. = -dA/dt (A = E / (i w)), minimal coupling H(k - qA): one-photon vertex -q v^b A_b,
+two-photon vertex (q^2/2) w^{bc} A_b A_c (w = d_b d_c H), current q v^a - q^2 w^{ab} A_b + (q^3/2) u^{abc} A_b A_c
+(u = d_a d_b d_c H).  Constant broadening is a wide-band bath, Sigma^R = -i Gamma, Sigma^< = 2 i Gamma f(e), so that
+G^< = G^R Sigma^< G^A holds exactly and G0^< = -f (G^R - G^A).  Expanding to second order in A (hbar = 1),
+J^a_dc = chi^{abc} E^b E^{c*} with chi^{abc} = q^3 K^{abc} / w^2,
+
+    K^{abc} = X_acb(w) + X_abc(-w) + Y_acb(w) + Y_abc(-w) + Z_abc + U_abc,
+    X_ijk(w) = (i / 2 pi) [F_ijk(w) - F_ikj(w)^*],
+    F_ijk(w) = int[dk] int de { f(e) Tr[v^i G^R v^j G^R(e + w) v^k G^R]
+                               + [f(e + w) - f(e)] Tr[v^i G^R v^j G^R(e + w) v^k G^A] },
+    Y_ijk(w) = (i / 2 pi) int[dk] int de { f(e) Tr[w^ij G^R(e + w) v^k (G^R - G^A)]
+                                          + f(e + w) Tr[w^ij (G^R - G^A)(e + w) v^k G^A] },
+    Z_abc = (i / 2 pi) int[dk] int de f(e) Tr[v^a G^R w^bc G^R - v^a G^A w^bc G^A],
+    U_abc = (i / 2 pi) int[dk] int de f(e) Tr[u^abc (G^R - G^A)]
+
+(G without argument at e).  X is the velocity triangle (paramagnetic vertices, the form of F. Freimuth, S. Bluegel and
+Y. Mokrousov, PRB 94, 144432 (2016), Eq. (2), used by ju_WIP); Y, Z and U carry the two- and three-photon vertices
+(the diagrams of D. E. Parker, T. Morimoto, J. Orenstein and J. E. Moore, PRB 99, 045121 (2019)).  A static A is a
+pure gauge, so K(w -> 0) = 0 with all vertices (tested).  The triangle alone is not the physical current: in the
+Rice-Mele chain and in gapped graphene it gives no sigma^aaa at all (tutorial 73), the d^2H, d^3H vertices carry it.  With
+Gamma -> 0 the result is the length-gauge current of engines.photogalvanic (J. E. Sipe and A. I. Shkrebtii, PRB 61,
+5337 (2000)), the tight-binding position operator being the one of the position gauge of the Bloch table:
+    chi^{abc} = eta^{abc} / (2 Gamma) + chi_shift^{abc} + O(Gamma),
+eta the injection coefficient (populations relax at the rate 2 Gamma, tau = 1 / 2 Gamma) and chi_shift the shift
+tensor, the resonances Lorentzians of half width 2 Gamma (tutorial 73).  'surface' collects the window terms
+[f(e + w) - f(e)] (G^R G^R(e + w) G^A, and R(e + w) A in Y), 'sea' the rest (the split of ju_WIP).
+Energy integrals at T = 0: every term is int_{-inf}^{mu'} de prod_i (e - z_i)^-1 with two or three poles
+z = E_n -+ i Gamma (shifted by -w) and mu' = mu or mu - w: the divided difference phi[z_1, ..., z_n] of
+phi(z) = log(mu' - z) + i pi sign(Im z) (partial fractions), with a Taylor series for clusters of poles in one half
+plane (degenerate or resonant bands), the analogue of Eqs. (B7)-(B11) of Freimuth et al. (2016).  Constant Gamma only:
+an energy-dependent (Born) Sigma(e) has no closed energy integrals at second order.
+
 STATISTICS
 ----------
 Only the occupation f enters, through the smearing of the T = 0 kernels over mu (fermions).  The kernels J and the
@@ -98,7 +133,7 @@ class KSpace:
     """k points, integration weights w_k (int[dk] f = sum_k w_k f_k) and a function k (nk, d) -> (H, [dH_a]) in the
     orbital basis (dH_a = dH/dk_a, the velocity, hbar = 1)."""
 
-    def __init__(self, derivatives, k, weights, name="k space"):
+    def __init__(self, derivatives, k, weights, name="k space", higher=None, charge=1.0):
         self.derivatives = derivatives
         self.k = np.atleast_2d(np.asarray(k, float))
         w = np.asarray(weights, float).ravel()
@@ -108,16 +143,32 @@ class KSpace:
         self.dim = self.k.shape[1]
         self.n = np.asarray(derivatives(self.k[:1])[0]).shape[-1]
         self.name = name
+        # higher: k -> (H, [dH_a], [[d2H_ab]], [[[d3H_abc]]]), the two- and three-photon (diamagnetic) vertices of the
+        # second-order response (photocurrent); charge: carrier charge q of the minimal coupling H(k - qA)
+        self.higher = higher
+        self.charge = float(charge)
 
     @classmethod
-    def from_table(cls, table, N=120, shift=0.0, box=None):
-        """A Bloch table (engines.photogalvanic.BlochTable, position gauge, exact derivatives) on its k grid."""
-        k, w = table.grid(N, shift, box)
+    def from_table(cls, table, N=120, shift=0.0, box=None, k=None, weights=None):
+        """A Bloch table (engines.photogalvanic.BlochTable, position gauge, exact derivatives) on its k grid (or on
+        explicit k points and weights)."""
+        if k is None:
+            k, w = table.grid(N, shift, box)
+        else:
+            w = weights
 
         def der(kk):
             P = table._phases(kk) * table.mats                            # (nk, nR, n, n)
             return P.sum(-3), [np.sum(P * (1j * table.dvec[..., a]), -3) for a in range(table.dim)]
-        return cls(der, k, w, name=table.name)
+
+        def higher(kk):
+            P = table._phases(kk) * table.mats
+            d, D = table.dim, table.dvec
+            return (P.sum(-3), [np.sum(P * (1j * D[..., a]), -3) for a in range(d)],
+                    [[np.sum(P * (-D[..., a] * D[..., b]), -3) for b in range(d)] for a in range(d)],
+                    [[[np.sum(P * (-1j * D[..., a] * D[..., b] * D[..., c]), -3) for c in range(d)]
+                      for b in range(d)] for a in range(d)])
+        return cls(der, k, w, name=table.name, higher=higher, charge=getattr(table, "charge", 1.0))
 
     @classmethod
     def from_model(cls, model, N=120, shift=0.0, box=None):
@@ -126,11 +177,21 @@ class KSpace:
         return cls.from_table(BlochTable.from_model(model, charge=1.0), N, shift, box)
 
     @classmethod
-    def continuum(cls, H, dH, k, weights, name="continuum"):
-        """H(k) (nk, n, n) and dH(k, a) (nk, n, n), e.g. impurity.dirac_hamiltonian; k, weights e.g. polar_grid."""
+    def continuum(cls, H, dH, k, weights, name="continuum", d2H=None, d3H=None, charge=1.0):
+        """H(k) (nk, n, n) and dH(k, a) (nk, n, n), e.g. impurity.dirac_hamiltonian; k, weights e.g. polar_grid.
+        d2H(k, a, b), d3H(k, a, b, c): the higher derivatives for the photocurrent (zero if d2H is given without d3H;
+        without d2H only the paramagnetic vertices are available)."""
         d = np.atleast_2d(np.asarray(k, float)).shape[1]
-        return cls(lambda kk: (np.asarray(H(kk), complex), [np.asarray(dH(kk, a), complex) for a in range(d)]),
-                   k, weights, name=name)
+        der = lambda kk: (np.asarray(H(kk), complex), [np.asarray(dH(kk, a), complex) for a in range(d)])  # noqa: E731
+        higher = None
+        if d2H is not None:
+            def higher(kk):
+                h, v = der(kk)
+                w2 = [[np.asarray(d2H(kk, a, b), complex) + 0 * h for b in range(d)] for a in range(d)]
+                u3 = [[[(np.asarray(d3H(kk, a, b, c), complex) + 0 * h) if d3H is not None else 0 * h
+                        for c in range(d)] for b in range(d)] for a in range(d)]
+                return h, v, w2, u3
+        return cls(der, k, weights, name=name, higher=higher, charge=charge)
 
     def bounds(self, chunk):
         nk = len(self.k)
@@ -148,6 +209,28 @@ class KSpace:
         E, U = np.linalg.eigh(H)
         Ud = np.conj(np.swapaxes(U, -1, -2))
         return w, E, np.stack([Ud @ x @ U for x in dH], axis=1)
+
+    def eigen_photo(self, b, full=True):
+        """(w, E, v (nk, d, n, n), w2 (nk, d, d, n, n), u3 (nk, d, d, d, n): diagonal of d3H) in the eigenbasis;
+        w2 = u3 = None with full=False (paramagnetic vertices only)."""
+        kk = self.k[b[0]:b[1]]
+        if not full:
+            w, E, v = self.eigen(b)
+            return w, E, v, None, None
+        if self.higher is None:
+            raise ValueError("KSpace: the diamagnetic vertices need d2H and d3H (from_table, or continuum(d2H=...)); "
+                             "use vertices='paramagnetic' for the velocity triangle alone")
+        H, dH, d2H, d3H = self.higher(kk)
+        E, U = np.linalg.eigh(np.asarray(H, complex))
+        Ud = np.conj(np.swapaxes(U, -1, -2))
+        d = self.dim
+        v = np.stack([Ud @ np.asarray(x, complex) @ U for x in dH], axis=1)
+        w2 = np.stack([np.stack([Ud @ np.asarray(d2H[a][c], complex) @ U for c in range(d)], axis=1)
+                       for a in range(d)], axis=1)
+        u3 = np.stack([np.stack([np.stack([np.einsum("kin,kij,kjn->kn", np.conj(U), np.asarray(d3H[a][c][e], complex),
+                                                     U) for e in range(d)], axis=1) for c in range(d)], axis=1)
+                       for a in range(d)], axis=1)
+        return self.w[b[0]:b[1]], E, v, w2, u3
 
 
 def polar_grid(k_lo, k_hi, n_r, n_phi, center=(0.0, 0.0)):
@@ -179,6 +262,30 @@ def lorentzian_polar_grid(k_F, width, n_r, n_phi, k_max=10.0, window=30.0, cente
         s, ws = _gl(np.log(L), np.log(k_F), n_o)                  # left: k = k_F - e^s
         r.append(k_F - np.exp(s)); dr.append(ws * np.exp(s))
     return _polar(np.concatenate(r), np.concatenate(dr), n_phi, center)
+
+
+def lorentzian_spherical_grid(k_F, width, n_r, n_theta, n_phi, k_max=10.0, window=30.0, center=(0.0, 0.0, 0.0)):
+    """Three-dimensional version of lorentzian_polar_grid (same radial nodes about the shell |k| = k_F), Gauss-Legendre
+    in cos(theta) (n_theta) and midpoints in phi (n_phi); weights k^2 dk dcos(theta) dphi / (2 pi)^3."""
+    L = min(window * width, 0.5 * k_F)
+    tm = np.arctan(L / width)
+    t, wt = _gl(-tm, tm, n_r)
+    r, dr = [k_F + width * np.tan(t)], [wt * width / np.cos(t) ** 2]
+    n_o = max(4, int(n_r) // 2)
+    s, ws = _gl(np.log(L), np.log(k_max - k_F), n_o)
+    r.append(k_F + np.exp(s)); dr.append(ws * np.exp(s))
+    if k_F - L > 1e-12 * k_F:
+        s, ws = _gl(np.log(L), np.log(k_F), n_o)
+        r.append(k_F - np.exp(s)); dr.append(ws * np.exp(s))
+    r, dr = np.concatenate(r), np.concatenate(dr)
+    ct, wct = np.polynomial.legendre.leggauss(int(n_theta))
+    ph = TWO_PI * (np.arange(n_phi) + 0.5) / n_phi
+    R, CT, PH = np.meshgrid(r, ct, ph, indexing="ij")
+    ST = np.sqrt(1.0 - CT ** 2)
+    k = np.c_[(R * ST * np.cos(PH)).ravel(), (R * ST * np.sin(PH)).ravel(), (R * CT).ravel()] + np.asarray(center,
+                                                                                                          float)
+    w = (R ** 2 * dr[:, None, None] * wct[None, :, None] * (TWO_PI / n_phi)).ravel() / TWO_PI ** 3
+    return k, w
 
 
 def _polar(r, dr, n_phi, center):
@@ -553,3 +660,265 @@ def ju_wip_bastin_hall(E, v, mu, gamma):
             t3 = 2 * np.imag(np.log(la)) / dnm ** 2
             tot += vv * (t1 + t2 + t3)
     return 0.5 * tot
+
+
+# ====================================================================== second order: photocurrents
+def _phi(mu, z):
+    """Regularized primitive of 1 / (e - z) at e = mu: log(mu - z) minus its limit at e -> -inf (without log|e|)."""
+    return np.log(mu - z) + 1j * np.pi * np.sign(np.imag(z))
+
+
+def _pole2_raw(mu, z1, z2, tol=0.15, n_series=14):
+    """int_{-inf}^{mu} de / ((e - z1)(e - z2)) = phi[z1, z2] (first divided difference); Taylor series about the
+    midpoint when both poles lie in one half plane and |z1 - z2| / 2 < tol |mu - midpoint|."""
+    z1, z2 = np.asarray(z1, complex), np.asarray(z2, complex)
+    d = z1 - z2
+    u = mu - 0.5 * (z1 + z2)
+    y = 0.5 * d / u
+    small = (np.sign(z1.imag) == np.sign(z2.imag)) & (np.abs(y) <= tol)
+    out = (_phi(mu, z1) - _phi(mu, z2)) / np.where(small, 1.0, d)
+    if np.any(small):
+        out = np.array(np.broadcast_to(out, small.shape))
+        ys, us = np.broadcast_to(y, small.shape)[small], np.broadcast_to(u, small.shape)[small]
+        y2, s, p = ys * ys, np.zeros_like(ys), np.ones_like(ys)
+        for j in range(n_series):                     # -(1/u) atanh(y)/y
+            s = s + p / (2 * j + 1)
+            p = p * y2
+        out[small] = -s / us
+    return out
+
+
+def _pole3_raw(mu, z1, z2, z3, tol=0.15, n_series=28):
+    """int_{-inf}^{mu} de / ((e - z1)(e - z2)(e - z3)) = phi[z1, z2, z3]: the two farthest poles in the denominator
+    of the recursion; a cluster of three poles in one half plane (all within tol |mu - centre| of their centre m)
+    by the series -sum_k h_k(z - m) / ((k + 2) (mu - m)^(k+2)), h_k the complete homogeneous polynomials."""
+    z1, z2, z3 = (np.asarray(x, complex) for x in (z1, z2, z3))
+    A, B, C = _pole2(mu, z1, z2), _pole2(mu, z2, z3), _pole2(mu, z1, z3)
+    d12, d23, d13 = z1 - z2, z2 - z3, z1 - z3
+    a12, a23, a13 = np.abs(d12), np.abs(d23), np.abs(d13)
+    p13 = (a13 >= a12) & (a13 >= a23)
+    p12 = ~p13 & (a12 >= a23)
+    nz = lambda x: np.where(x == 0, 1.0, x)                                    # noqa: E731
+    out = np.where(p13, (A - B) / nz(d13), np.where(p12, (C - B) / nz(d12), (A - C) / nz(d23)))
+    m = (z1 + z2 + z3) / 3.0
+    u = mu - m
+    e1, e2, e3 = (z1 - m) / u, (z2 - m) / u, (z3 - m) / u
+    s1 = np.sign(z1.imag)
+    small = ((s1 == np.sign(z2.imag)) & (s1 == np.sign(z3.imag))
+             & (np.maximum(np.maximum(np.abs(e1), np.abs(e2)), np.abs(e3)) <= tol))
+    if np.any(small):
+        out = np.array(np.broadcast_to(out, small.shape))
+        sel = lambda x: np.broadcast_to(x, small.shape)[small]                 # noqa: E731
+        x1, x2, x3, us = sel(e1), sel(e2), sel(e3), sel(u)
+        h1, h2, h3 = np.ones_like(x1), np.ones_like(x1), np.ones_like(x1)       # h_0
+        s = 0.5 * h3
+        for k in range(1, n_series):
+            h1 = h1 * x1
+            h2 = h1 + x2 * h2
+            h3 = h2 + x3 * h3
+            s = s + h3 / (k + 2)
+        out[small] = -s / us ** 2
+    return out
+
+
+def _pole2(mu, z1, z2):
+    with np.errstate(divide="ignore", invalid="ignore"):      # a real midpoint at mu: the series test is False
+        return _pole2_raw(mu, z1, z2)
+
+
+def _pole3(mu, z1, z2, z3):
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return _pole3_raw(mu, z1, z2, z3)
+
+
+def pole_integral(mu, *z):
+    """int_{-inf}^{mu} de prod_i 1 / (e - z_i) for two or three poles z_i off the real axis (broadcast): divided
+    differences of phi(z) = log(mu - z) + i pi sign(Im z) (module text, SECOND ORDER)."""
+    if len(z) == 2:
+        return _pole2(float(mu), *z)
+    if len(z) == 3:
+        return _pole3(float(mu), *z)
+    raise ValueError("pole_integral: two or three poles")
+
+
+def _triple(c):
+    ax = {"x": 0, "y": 1, "z": 2}
+    return tuple(ax[x] if isinstance(x, str) else int(x) for x in c)
+
+
+def _photo_components(components, d):
+    if components is None:
+        import itertools
+        return [tuple(c) for c in itertools.product(range(d), repeat=3)]
+    return [_triple(c) for c in components]
+
+
+def _photo_chunk(w, E, v, w2, u3, mus, gams, oms, tri, ytr, comps):
+    """Raw k sums of one chunk, at T = 0 and every chemical potential in mus: the triangle F_ijk(+-omega) (Fermi sea
+    and Fermi-surface window parts), Y_ijk(+-omega), Z_abc, U_abc without the factor i / 2 pi (module text)."""
+    nmu, ng, nw = len(mus), len(gams), len(oms)
+    vT = np.swapaxes(v, -1, -2)                                        # vT[:, i][k, a, c] = v^i_ca
+    M3 = np.stack([vT[:, i][:, :, None, :] * v[:, j][:, :, :, None] * v[:, l][:, None, :, :]
+                   for i, j, l in tri]) * w[None, :, None, None, None]                  # [t, k, a, b, c]
+    full = w2 is not None
+    out = {"F_sea": np.zeros((nmu, ng, nw, 2, len(tri)), complex), "F_surf": np.zeros((nmu, ng, nw, 2, len(tri)),
+                                                                                      complex)}
+    if full:
+        My = np.stack([w2[:, i, j] * vT[:, l] for i, j, l in ytr]) * w[None, :, None, None]   # w^ij_nm v^l_mn
+        Mz = np.stack([v[:, p] * np.swapaxes(w2[:, q, s], -1, -2) for p, q, s in comps]) * w[None, :, None, None]
+        Mu = np.stack([u3[:, p, q, s] for p, q, s in comps]) * w[None, :, None]
+        out.update(Y_sea=np.zeros((nmu, ng, nw, 2, len(ytr)), complex),
+                   Y_surf=np.zeros((nmu, ng, nw, 2, len(ytr)), complex),
+                   Z=np.zeros((nmu, ng, len(comps)), complex), U=np.zeros((nmu, ng, len(comps)), complex))
+    for im, mu in enumerate(mus):
+        for ig, g in enumerate(gams):
+            r, a = E - 1j * g, E + 1j * g                              # poles of G^R and G^A
+            if full:
+                Kz = _pole2(mu, r[:, None, :], r[:, :, None]) - _pole2(mu, a[:, None, :], a[:, :, None])
+                out["Z"][im, ig] = np.tensordot(Mz, Kz, axes=3)
+                out["U"][im, ig] = np.tensordot(Mu, _phi(mu, r) - _phi(mu, a), axes=2)
+            for iw, om in enumerate(oms):
+                for js, o in enumerate((om, -om)):
+                    ra, rb = r[:, :, None, None], (r - o)[:, None, :, None]       # G^R_a(e), G^R_b(e + o)
+                    rc, ac = r[:, None, None, :], a[:, None, None, :]
+                    sea = _pole3(mu, ra, rb, rc)
+                    surf = _pole3(mu - o, ra, rb, ac) - _pole3(mu, ra, rb, ac)
+                    out["F_sea"][im, ig, iw, js] = np.tensordot(M3, sea, axes=4)
+                    out["F_surf"][im, ig, iw, js] = np.tensordot(M3, surf, axes=4)
+                    if full:
+                        rm, am = (r - o)[:, None, :], (a - o)[:, None, :]          # band m at e + o
+                        rn, an = r[:, :, None], a[:, :, None]
+                        ysea = _pole2(mu, rm, rn) - _pole2(mu - o, am, an)
+                        ysurf = _pole2(mu - o, rm, an) - _pole2(mu, rm, an)
+                        out["Y_sea"][im, ig, iw, js] = np.tensordot(My, ysea, axes=3)
+                        out["Y_surf"][im, ig, iw, js] = np.tensordot(My, ysurf, axes=3)
+    return out
+
+
+def _photo_sums(ks, omega, mu, gamma, tri, ytr, comps, full, T, n_T, workers, chunk):
+    mus = np.atleast_1d(np.asarray(mu, float))
+    gams = np.atleast_1d(np.asarray(gamma, float))
+    oms = np.atleast_1d(np.asarray(omega, float))
+    if np.any(gams <= 0):
+        raise ValueError("photocurrent: Gamma > 0")
+    nodes = [_fermi_nodes(m, T, n_T) for m in mus]
+    allmu = np.concatenate([x[0] for x in nodes])
+    parts = parallel.pmap(lambda b: _photo_chunk(*ks.eigen_photo(b, full), allmu, gams, oms, tri, ytr, comps),
+                          ks.bounds(chunk), workers=workers, chunksize=1)
+    tot = {key: sum(p[key] for p in parts) for key in parts[0]}
+    res = {}
+    for key, val in tot.items():                                       # smearing over mu (finite temperature)
+        acc, i0 = [], 0
+        for x, wt in nodes:
+            acc.append(np.tensordot(wt, val[i0:i0 + len(x)], axes=(0, 0)))
+            i0 += len(x)
+        res[key] = np.array(acc)
+    return mus, gams, oms, res
+
+
+def photocurrent(ks, omega, mu, gamma, components=None, T=0.0, n_T=32, vertices="full", charge=None, workers=None,
+                 chunk=128, statistics="fermi"):
+    """
+    Second-order dc photocurrent from the Keldysh functions with constant broadening Gamma (module text, SECOND
+    ORDER):  J^a = chi^{abc}(omega) E^b E^{c*},  E(t) = E e^{-i omega t} + c.c.,  minimal coupling H(k - qA).
+
+    ks         : KSpace (from_table/from_model: all vertices; continuum: give d2H, d3H for vertices='full')
+    omega, mu, gamma : photon energies (!= 0), chemical potentials, broadenings Gamma > 0 (Sigma^R = -i Gamma)
+    components : e.g. ["xxx", "yxy"] or index triples; default all d^3
+    vertices   : 'full' (one-, two- and three-photon vertices: gauge invariant, the length gauge of
+                 engines.photogalvanic in the clean limit) or 'paramagnetic' (the velocity triangle alone, as ju_WIP)
+    T, n_T     : temperature (the T = 0 kernels smeared over mu, as kubo_bastin)
+    Returns {'omega', 'mu', 'gamma', 'components' (keys), 'chi' (nmu, ngam, nw, ncomp) complex, 'surface', 'sea'
+    (its Fermi-surface window and Fermi-sea parts), 'paramagnetic', 'diamagnetic' (vertex split),
+    'K' = omega^2 chi / q^3 (K -> 0 as omega -> 0: a static A is a pure gauge)}.  Linear polarization:
+    sigma^{abc} = Re(chi^{abc} + chi^{acb}) / 4 (J^a = 2 sigma^{abc} Re E^b E^{c*}, engines.photogalvanic);
+    circular: the imaginary part of chi^{abc} - chi^{acb}.  chi^{acb} = conj(chi^{abc}) (real current).
+    Units: hbar = 1, charge q, per unit volume (area) of the KSpace weights.  Workers do not change the numbers.
+    """
+    if statistics != "fermi":
+        raise NotImplementedError("keldysh.photocurrent: fermions only")
+    full = vertices == "full"
+    if vertices not in ("full", "paramagnetic"):
+        raise ValueError("vertices: 'full' or 'paramagnetic'")
+    comps = _photo_components(components, ks.dim)
+    tri = sorted({t for p, q, s in comps for t in ((p, s, q), (p, q, s))})
+    ytr = tri
+    mus, gams, oms, S = _photo_sums(ks, omega, mu, gamma, tri, ytr, comps, full, T, n_T, workers, chunk)
+    q3 = (ks.charge if charge is None else float(charge)) ** 3
+    ic = 1j / TWO_PI
+    nmu, ng, nw = len(mus), len(gams), len(oms)
+    part = {key: np.zeros((nmu, ng, nw, len(comps)), complex) for key in ("tri_sea", "tri_surf", "dia_sea",
+                                                                         "dia_surf")}
+    for ic_, (p, q, s) in enumerate(comps):
+        t1, t2 = tri.index((p, s, q)), tri.index((p, q, s))
+        for key, F in (("tri_sea", S["F_sea"]), ("tri_surf", S["F_surf"])):
+            part[key][..., ic_] = ic * (F[..., 0, t1] - np.conj(F[..., 0, t2]) + F[..., 1, t2] - np.conj(F[..., 1, t1]))
+        if full:
+            for key, Y in (("dia_sea", S["Y_sea"]), ("dia_surf", S["Y_surf"])):
+                part[key][..., ic_] = ic * (Y[..., 0, t1] + Y[..., 1, t2])
+            part["dia_sea"][..., ic_] += ic * (S["Z"][..., ic_] + S["U"][..., ic_])[:, :, None]
+    K = sum(part.values())
+    om2 = np.where(oms == 0, np.nan, oms ** 2)[None, None, :, None]        # omega = 0: chi undefined (nan), K = 0
+
+    def chi(X):
+        with np.errstate(invalid="ignore"):
+            return q3 * X / om2
+    return {"omega": oms, "mu": mus, "gamma": gams, "components": ["".join("xyz"[i] for i in c) for c in comps],
+            "chi": chi(K), "surface": chi(part["tri_surf"] + part["dia_surf"]),
+            "sea": chi(part["tri_sea"] + part["dia_sea"]), "paramagnetic": chi(part["tri_sea"] + part["tri_surf"]),
+            "diamagnetic": chi(part["dia_sea"] + part["dia_surf"]), "K": K, "T": float(T)}
+
+
+def photo_component(res, key, comp):
+    """chi^{abc} of part `key` ('chi', 'surface', 'sea', 'paramagnetic', 'diamagnetic', 'K') for comp 'abc'."""
+    return res[key][..., res["components"].index(comp)]
+
+
+def ju_wip_photo(ks, omega, mu, gamma, components=None, workers=None, chunk=128):
+    """
+    The second-order electric photocurrent tensors as ju_WIP writes them (kely_epC_surf.npy, kely_epC_sea.npy of
+    src/keldysh.f90, keldysh_elec_photoC, written after the k sum times 1/omega^2): for the component (i, j, k)
+        P_ijk = F_ijk(omega) + F_ikj(-omega),  surf: the [f(e + omega) - f(e)] G^R G^R(e + omega) G^A window terms,
+                                              sea: the f(e) G^R G^R(e + omega) G^R terms (module text),
+    divided by omega^2, with the KSpace weights (ju_WIP: 1 / (N_k V_cell), atomic units), T = 0.  The physical
+    velocity-triangle current is chi_para^{pqs} = (i q^3 / 2 pi) (P_psq - conj P_pqs) / omega^2; ju_WIP leaves out
+    the two- and three-photon vertices (photocurrent(vertices='full') adds them).
+    Returns {'components', 'surf', 'sea' (nmu, ngam, nw, ncomp) complex}.
+    """
+    comps = _photo_components(components, ks.dim)
+    tri = sorted({t for i, j, k in comps for t in ((i, j, k), (i, k, j))})
+    mus, gams, oms, S = _photo_sums(ks, omega, mu, gamma, tri, tri, comps, False, 0.0, 1, workers, chunk)
+    out = {"components": ["".join("xyz"[i] for i in c) for c in comps], "omega": oms, "mu": mus, "gamma": gams}
+    for key, F in (("surf", S["F_surf"]), ("sea", S["F_sea"])):
+        P = np.stack([F[..., 0, tri.index((i, j, k))] + F[..., 1, tri.index((i, k, j))] for i, j, k in comps], -1)
+        out[key] = P / (oms ** 2)[None, None, :, None]
+    return out
+
+
+def _photoc_chunk(w, E, v, mus, etas, oms):
+    dE = E[:, :, None] - E[:, None, :]                                  # E_n - E_m at [k, n, m]
+    d = v.shape[1]
+    out = np.zeros((len(mus), len(etas), len(oms), d, d, d), complex)
+    for ie, eta in enumerate(etas):
+        D1 = 1.0 / (dE - 1j * eta)
+        for iw, om in enumerate(oms):
+            D2 = 1.0 / (dE + om - 1j * eta) + 1.0 / (dE - om - 1j * eta)
+            for im, mu in enumerate(mus):
+                f = (E < mu).astype(float)
+                df = f[:, None, :] - f[:, :, None]                          # f_l - f_n at [k, n, l]
+                out[im, ie, iw] = np.einsum("k,knl,knm,kanl,kblm,kcmn->cab", w, df * D2, D1, v, v, v, optimize=True)
+    return out
+
+
+def ju_wip_photoc(ks, omega, mu, eta, workers=None, chunk=256):
+    """ju_WIP's photo_2nd_cond (src/photo.f90, written after the velocity-gauge expression of Y. Zhang et al., PRB 97,
+    241118(R) (2018), Eq. (1); file photoC2_naga.npy), for code-to-code checks, T = 0:
+        [c, a, b] = int[dk] sum_{n, m, l != n} v^a_nl v^b_lm v^c_mn (f_l - f_n)
+                    sum_{s = +-1} 1 / ((E_n - E_m - i eta)(E_n - E_l + s omega - i eta)),
+    with the KSpace weights (ju_WIP: 1 / (N_k V_cell)).  Returns (nmu, neta, nw, d, d, d) complex [.., c, a, b]."""
+    mus = np.atleast_1d(np.asarray(mu, float))
+    etas = np.atleast_1d(np.asarray(eta, float))
+    oms = np.atleast_1d(np.asarray(omega, float))
+    parts = parallel.pmap(lambda b: _photoc_chunk(*ks.eigen(b), mus, etas, oms), ks.bounds(chunk), workers=workers,
+                          chunksize=1)
+    return sum(parts)

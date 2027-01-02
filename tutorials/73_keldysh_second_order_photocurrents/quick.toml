@@ -1,0 +1,28 @@
+[rice_mele]
+N = 3000
+gamma = 0.03
+n_omega = 15
+gamma_limit = [0.04, 0.02]
+N_gauge = 200
+
+[broadening]
+N = 2000
+gammas = [0.03, 0.2, 0.8]
+
+[weyl]
+gammas = [0.04, 0.02]
+n_r = 60
+n_theta = 12
+n_phi = 12
+
+[ju_wip]
+ef_index = [1]
+gamma_index = [2]
+hw_index = [0, 2]
+eta_index = [100]
+shipped = false
+
+[insulator]
+N = 30
+gammas = [0.1]
+omegas = [0.02, 0.01]

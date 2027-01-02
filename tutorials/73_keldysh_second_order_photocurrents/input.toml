@@ -1,0 +1,44 @@
+# Tutorial 73: second-order Keldysh photocurrents (qinetic.engines.keldysh.photocurrent) against the kinetic
+# (Sipe-Shkrebtii) shift and injection currents of tutorial 43, a published quantum (de Juan et al. 2017) and the
+# Wannier-interpolation code ju_WIP.  check.py reads these tables.
+# Units: hbar = e = 1 (carrier charge q = +1), model energy and length units; the ju_WIP rows in atomic units.
+
+[rice_mele]                        # 1. shift current, clean limit (the chain of tutorial 43, half filling)
+model = "../43_photogalvanic_shift_injection/input.toml"
+N = 40000                          # k points (the resonance is a Lorentzian of half width 2 Gamma)
+gamma = 0.01                       # broadening of the spectrum panel
+omega_min = 1.7
+omega_max = 4.6
+n_omega = 59
+omega_exact = [2.0, 2.8, 3.6]      # exact delta-function closed form (tutorial 43)
+gamma_limit = [0.01, 0.005]        # Gamma -> 0 (linear extrapolation)
+N_gauge = 400                      # gauge identity K(0) = 0 and the vertex split, Gamma = gamma_gauge
+gamma_gauge = 0.1
+
+[broadening]                       # 4. Gamma ~ gap: Keldysh against the kinetic result with the same Lorentzian
+N = 8000
+gammas = [0.01, 0.03, 0.1, 0.2, 0.4, 0.8]
+omega_band = 2.8                   # inside the absorption band (gap 2 sqrt(4 delta^2 + Delta^2) = 1.56)
+omega_subgap = 1.2
+
+[weyl]                             # 2. injection current: quantized circular photogalvanic trace at a Weyl node
+lam = 0.5                          # tilt of tutorial 43 (node at (0, 0, pi/2), energy lam, C = -1)
+omega = 0.8
+gammas = [0.02, 0.01]              # Gamma -> 0 of 2 Gamma chi (populations relax at 2 Gamma)
+n_r = 120                          # lorentzian_spherical_grid about |k| = omega / 2
+n_theta = 24
+n_phi = 24
+k_max = 1.2
+
+[ju_wip]                           # 3. code to code: ju_WIP numbers stored in ju_wip_reference.json
+reference = "ju_wip_reference.json"
+ef_index = [0, 1, 2]               # which Fermi energies / broadenings / photon energies of the stored runs
+gamma_index = [0, 1, 2]
+hw_index = [0, 1, 2]
+eta_index = [1, 20, 50, 100, 150, 200]   # the photoC (Zhang et al. 2018) broadenings compared (index 0 is eta = 0)
+shipped = true                     # also recompute the 512^2 reference file that ships with ju_WIP
+
+[insulator]                        # 5. dc limit of a band insulator (model of tests/test_extrinsic_electric.py)
+N = 60
+gammas = [0.1, 0.05]
+omegas = [0.04, 0.02, 0.01]

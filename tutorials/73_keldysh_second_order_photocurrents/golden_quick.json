@@ -1,0 +1,33 @@
+{
+ "check.py": {
+  "1. Rice-Mele: |K(0)| / |K(2.8)|, all vertices": 2.086599591364353e-15,
+  "1. gapped graphene (gap and metal, 8 components): max |K(0)| / max |K(2.5)|, all vertices": 4.921974361943093e-15,
+  "1. velocity triangle alone: max |K(0)| / max |K(2.5)| (graphene), |K(0)| / |K(2.8)| (Rice-Mele)": 4.410231316594765e-15,
+  "1. workers 1 and 4: identical numbers": true,
+  "1. |surface + sea - chi| / |chi|": 4.4503718983847426e-33,
+  "1. Rice-Mele: |Im chi^xxx| / max |chi^xxx|": 8.200424967654128e-17,
+  "1. Rice-Mele, Gamma = 0.03: Keldysh vs kinetic shift current (Lorentzian 2 Gamma), max dev. / max": 0.01703535978137769,
+  "1. Rice-Mele, w = 2.8, Gamma = 0.03: velocity triangle alone / all vertices, xxx": 6.519111478972609e-14,
+  "1. Rice-Mele, orbitals at the cell origin: triangle / all vertices, xxx": 1.9952641869355476e-15,
+  "1. Rice-Mele: shift current with orbitals at the cell origin / with the model positions (w = 2.8)": true,
+  "1. Rice-Mele: Keldysh (Gamma -> 0) / exact Sipe-Shkrebtii, max |ratio - 1| at w = 2, 2.8, 3.6": 0.006303212972090355,
+  "2. Weyl node: 2 Gamma Im tr beta (Keldysh, Gamma -> 0) / (q^3 C / 4 pi)": 0.9959006833821603,
+  "2. Weyl node: 2 Gamma tr chi (Keldysh) / tr eta (kinetic, Lorentzian 2 Gamma), smallest Gamma": 1.007489161175783,
+  "2. Weyl node: |Re tr| / |quantum|": 2.615901373506474e-18,
+  "3. ju_WIP Rashba + exchange: Keldysh surf, max |Qinetic - ju_WIP| / max": 2.0620396043023647e-14,
+  "3. ju_WIP Rashba + exchange: Keldysh sea, max |Qinetic - ju_WIP| / max": 6.969180270699376e-15,
+  "3. ju_WIP rashba photo: photoC [c,a,b], max |Qinetic - ju_WIP| / max": 2.49945695118001e-15,
+  "3. ju_WIP: shipped photoC_2nd.npy / rerun of config/Rashba/input.cfg (a constant factor)": 308.2037351168457,
+  "3. ju_WIP: shipped / (factor x rerun), max deviation": 5.080945093933019e-15,
+  "3. ju_WIP graphene (hr file): Keldysh surf, max |Qinetic - c ju_WIP| / max": 1.2006404854039559e-14,
+  "3. ju_WIP graphene (hr file): Keldysh sea, max |Qinetic - c ju_WIP| / max": 2.9209894955931797e-12,
+  "3. ju_WIP graphene (hr file): photoC, max |Qinetic - c ju_WIP| / max": 4.383926152479931e-15,
+  "3. graphene: Qinetic velocity triangle = (i/2pi)(P_psq - conj P_pqs) of ju_WIP (x c), yxx": 1.0000000000000326,
+  "3. graphene (lattice gauge), E_F = 0.75 eV, w = 4.00 eV, Gamma = 0.30 eV: |triangle| / |all vertices|, yyy": 2.4676033264508447e-16,
+  "3. graphene (lattice gauge), E_F = 0.75 eV, w = 4.00 eV, Gamma = 0.30 eV: triangle / all vertices, yxx": true,
+  "4. Gamma / E_gap = 0.019: Keldysh / kinetic at w = 2.8": 0.9549303729817346,
+  "4. Gamma / E_gap = 0.51: Keldysh / kinetic at w = 2.8 departs from 1 by > 10 %": true,
+  "4. sub-gap w = 1.2: Keldysh / kinetic departs from 1 by > 10 % at Gamma / E_gap = 0.51": true,
+  "5. band insulator, Gamma = 0.1: dc sigma^abc (w -> 0), largest component": true
+ }
+}

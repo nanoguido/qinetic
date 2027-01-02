@@ -241,6 +241,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Xiao2012` — D. Xiao, G.-B. Liu, W. Feng, X. Xu and W. Yao, Phys. Rev. Lett. **108**, 196802 (2012). [doi:10.1103/physrevlett.108.196802](https://doi.org/10.1103/physrevlett.108.196802) — *used in:* T57
 - `YaoNiu2008` — W. Yao and Q. Niu, Phys. Rev. Lett. **101**, 106401 (2008). [doi:10.1103/physrevlett.101.106401](https://doi.org/10.1103/physrevlett.101.106401) — *used in:* T49
 - `YaoXiaoNiu2008` — W. Yao, D. Xiao and Q. Niu, Phys. Rev. B **77**, 235406 (2008). [doi:10.1103/physrevb.77.235406](https://doi.org/10.1103/physrevb.77.235406) — *used in:* T57
+- `Zhang2018PGE` — Y. Zhang, H. Ishizuka, J. van den Brink, C. Felser, B. Yan and N. Nagaosa, Phys. Rev. B **97**, 241118(R) (2018). [doi:10.1103/physrevb.97.241118](https://doi.org/10.1103/physrevb.97.241118) — *used in:* T73; engines.keldysh
 - `Zhou2015` — J. Zhou, W.-Y. Shan, W. Yao and D. Xiao, Phys. Rev. Lett. **115**, 166803 (2015). [doi:10.1103/physrevlett.115.166803](https://doi.org/10.1103/physrevlett.115.166803) — *used in:* T49
 
 ## Experiments and virtual set-ups
