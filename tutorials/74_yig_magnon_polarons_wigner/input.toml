@@ -1,0 +1,22 @@
+# Tutorial 74: magnon polarons of YIG in the matrix Wigner equation (hybridization kept as magnon-phonon coherences).
+# check.py reads this table and calls qinetic.experiments.yig_polarons (no `qkt run` table).  SI units; the YIG
+# parameters and the disorder model are those of tutorial 62 (Flebus et al., PRB 95, 144420 (2017), Table I).
+
+[polarons]
+T = 50.0                                   # K: Kikkawa et al., Fig. 2 and 3 (LSSE peaks at 2.6 T and 9.3 T)
+temperatures = [3.5, 10.0, 20.0, 50.0]     # K: temperature dependence (Kikkawa et al., Fig. 3(d))
+eta = 100.0                                # |v_mag / v_ph|^2 (Flebus et al.; tutorial 62)
+v2_mag = 1e-5                              # m^3/s^2: L^3 |v_mag|^2 / hbar^2 (Flebus et al., Sec. IV A)
+n_mu = 24                                  # Gauss-Legendre nodes in cos(theta)
+dk_fine = 2e5                              # 1/m, k step of the crossing region
+n_coarse = 400                             # k points of the thermal tail
+n_omega = 100000                           # frequency mesh of the coupling-induced change of the densities of states
+window_TA = [2.50, 2.86, 0.02]             # T: field sweep around the TA touching field (start, stop, step)
+window_LA = [9.20, 9.62, 0.03]             # T: field sweep around the LA touching field
+broadening = [0.0, 1e8, 3e8, 1e9, 3e9, 1.2e10]            # 1/s: extra magnon rate gamma_m (phonons stay clean)
+disorder_scale = [1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0]  # all disorder rates x s at fixed eta
+Q_ac = [1e6, 1e4, 1e3]                     # acoustic quality factors (phonon bath rate omega / Q)
+T_nonlocal = 300.0                         # K: Cornelissen et al. 2017, Fig. 3(a)
+distances = [1.0e-6, 2.0e-6, 3.0e-6, 4.0e-6, 5.0e-6, 8.0e-6]   # m, injector-detector distances
+kernel_q = [1e3, 1e4, 1e5, 1e6]       # 1/m: wave numbers of the finite-q LSSE kernel
+n_phi = 8                                  # azimuthal nodes of the finite-q kernel

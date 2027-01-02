@@ -1,0 +1,23 @@
+# Values READ OFF published figures by eye (not tabulated by the authors). Uncertainty: about +-30 % of the relative
+# anomaly (low-resolution arXiv/ar5iv figures), +-0.05 T for fields, +-0.5 um for distances.
+# source,figure,quantity,T_K,d_um,field_T,value,unit,note
+Kikkawa2016_PRL117_207203,Fig.3(d),TA peak relative to background of S,49.61,,2.55,0.055,1,"peak ~0.322 on ~0.305 uV/K"
+Kikkawa2016_PRL117_207203,Fig.3(d),TA peak relative to background of S,34.38,,2.55,0.09,1,"~0.172 on ~0.157"
+Kikkawa2016_PRL117_207203,Fig.3(d),TA peak relative to background of S,16.24,,2.55,0.13,1,"~0.066 on ~0.058"
+Kikkawa2016_PRL117_207203,Fig.3(d),TA peak relative to background of S,13.22,,2.55,0.2,1,"~0.053 on ~0.043"
+Kikkawa2016_PRL117_207203,Fig.3(d),TA peak relative to background of S,3.46,,2.55,0.9,1,"~0.021 on ~0.011; noisy"
+Kikkawa2016_PRL117_207203,Fig.3(e),LA peak relative to background of S,49.61,,9.35,0.065,1,"~0.325 on ~0.305"
+Kikkawa2016_PRL117_207203,Fig.3(e),LA peak,3.46,,9.35,0.0,1,"not distinguishable (text: suppressed below ~10 K)"
+Kikkawa2016_PRL117_207203,Fig.3(d),TA line shape,all,,,peak then steep drop above H_TA,,"text: 'drops steeply to a value below the initial one'"
+Cornelissen2017_PRB96_104441,Fig.3(a),nlSSE at H_TA relative to background,300,0.5,2.2,small,1,"feature barely visible; same sign as background (peak in |V|)"
+Cornelissen2017_PRB96_104441,Fig.3(a),nlSSE at H_TA relative to background,300,5,2.2,-0.12,1,"0.212 on 0.24 uV: dip"
+Cornelissen2017_PRB96_104441,Fig.3(a),nlSSE at H_TA relative to background,300,6,2.2,-0.09,1,"0.222 on 0.245: dip"
+Cornelissen2017_PRB96_104441,Fig.3(a),nlSSE at H_TA relative to background,300,8,2.2,-0.11,1,"0.138 on 0.155: dip"
+Cornelissen2017_PRB96_104441,text+Fig.3(a),sign change distance peak->dip,300,,,2-5,um,"text: enhancement d <= 2 um, suppression d >= 5 um; model d_sc 2.6 um"
+Cornelissen2017_PRB96_104441,text,delta = f_zeta / f_sigma from FEM,300,,,0.5-1,1,"text: 0.5 < delta < 1"
+Cornelissen2017_PRB96_104441,Fig.3(b),nlSSE at H_TA relative to background,3,2,2.45,-0.025,1,"2.31 on 2.37 uV: dip"
+Cornelissen2017_PRB96_104441,Fig.3(b),nlSSE at H_TA relative to background,10,2,2.45,-0.012,1,dip
+Cornelissen2017_PRB96_104441,Fig.3(b),nlSSE at H_TA relative to background,20,2,2.45,-0.009,1,dip
+Cornelissen2017_PRB96_104441,Fig.3(b),nlSSE at H_TA relative to background,50,2,2.4,-0.04,1,dip
+Cornelissen2017_PRB96_104441,Fig.3(b),nlSSE at H_TA relative to background,100,2,2.38,-0.08,1,dip
+Cornelissen2017_PRB96_104441,text+Fig.4(c),H_TA,3,,2.5,2.5,T,"~2.5 T at 3 K, ~2.2 T at 300 K (c_TA softening)"

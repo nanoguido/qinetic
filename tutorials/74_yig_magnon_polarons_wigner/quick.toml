@@ -1,0 +1,15 @@
+# quick mode (QKT_QUICK=1, the default test suite): same tables as input.toml, smaller sizes
+[polarons]
+temperatures = [3.5, 50.0]
+n_mu = 4
+dk_fine = 4e6
+n_coarse = 30
+n_omega = 4000
+window_TA = [2.48, 2.88, 0.1]
+window_LA = [9.3, 9.5, 0.1]
+broadening = [0.0, 1.2e10]
+disorder_scale = [1.0, 30.0, 1000.0]
+Q_ac = [1e6, 1e3]
+distances = [1.0e-6, 3.0e-6, 8.0e-6]
+kernel_q = [1e4, 1e6]
+n_phi = 4

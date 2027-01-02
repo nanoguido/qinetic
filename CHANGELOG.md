@@ -52,6 +52,13 @@
   parallel.pmap. Si (phono3py PBEsol example, BSD-3): kappa_RTA and kappa_full equal phono3py on the same grid to
   0.1-0.2 %; TTG in a 400 nm membrane 0.85 at 2.4 um (Debye card 0.955, measured 0.70; the remaining gap is in the
   PBEsol three-phonon MFP spectrum, Known limitation). Tutorial 69.
+* Magnon polarons with interband coherences (tutorial 74): `engines.wigner_hybrid`, a matrix Wigner solver for
+  hybridized bosons with component-resolved Born-Markov damping (full / secular / populations, exact in q), and
+  `experiments.yig_polarons`, YIG magnon + Cartesian acoustic phonons with the Kittel coupling (chiral selectivity).
+  Coherences off = the Flebus Boltzmann theory to 1e-15. For YIG the band picture holds (coherence corrections
+  <= 0.3 % with literature linewidths); it fails only when all rates exceed ~10 Delta_mp, which secular coherences
+  miss. The spin-current operator of the non-conserved spin (Weyl vs band/proper) changes the sigma anomaly 3x;
+  Cornelissen et al.'s f_zeta/f_sigma < 1 selects the band current.
 * Born collision integral in the stationary form (Atencia, Xiao & Culcer 2023, Eq. 2) is now the default of
   ExtrinsicNonlinear/ElectricNonlinear (form="stationary"; form="redfield" keeps the Born-Markov form of <= 1.1).
   Its skew ladder is the whole Gaussian omega^(4a) of Sinitsyn et al. (2007) (Redfield: part (c), 1/3); massive Dirac
@@ -87,7 +94,7 @@
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 34 new references, all checked against Crossref / DataCite / arXiv (328 in total).
+* 42 new references, all checked against Crossref / DataCite / arXiv (336 in total).
 
 ## 1.1.0 (2026-12-31)
 

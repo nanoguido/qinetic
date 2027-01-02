@@ -11,6 +11,7 @@ benchmarks/.  The laser heater lives in geometries/heater.py.
   nv_relaxometry          NV-centre T1 relaxation rate from the transverse spin correlations
   photocurrent_detection  light-driven magnon currents: ISHE voltage in Pt, absorbance, THz emission
   magnon_polarons         magnon polarons in the spin Seebeck effect of YIG (Kikkawa et al. 2016)
+  yig_polarons            YIG magnon polarons with magnon-phonon coherences (matrix Wigner equation)
 
 Spectroscopy:
   arpes                   photoemission I(k, omega): electron-phonon kink, polaron replica bands, resolution
@@ -35,9 +36,10 @@ Phonon and electron transport:
 from . import (lockin_2omega, edge_accumulation, nonlocal_pt, spin_seebeck, neutron, nv_relaxometry,  # noqa: F401
                photocurrent_detection, magnon_polarons, arpes, bls, eels, optical, stm, three_omega,
                thermal_hall_bar, phonon_zeeman, nonlinear_hall_lockin, anomalous_hall_metal, harmonic_hall,
-               kerr_microscopy, tr_moke, transient_grating, yig_number_relaxation, nonlocal_extraction)
+               kerr_microscopy, tr_moke, transient_grating, yig_number_relaxation, nonlocal_extraction, yig_polarons)
 
 __all__ = ["lockin_2omega", "edge_accumulation", "nonlocal_pt", "spin_seebeck", "neutron", "nv_relaxometry",
            "photocurrent_detection", "magnon_polarons", "arpes", "bls", "eels", "optical", "stm", "three_omega",
            "thermal_hall_bar", "phonon_zeeman", "nonlinear_hall_lockin", "anomalous_hall_metal", "harmonic_hall",
-           "kerr_microscopy", "tr_moke", "transient_grating", "yig_number_relaxation", "nonlocal_extraction"]
+           "kerr_microscopy", "tr_moke", "transient_grating", "yig_number_relaxation", "nonlocal_extraction",
+           "yig_polarons"]
