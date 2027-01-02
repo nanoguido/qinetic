@@ -15,6 +15,10 @@ J = 1, J′ = D = 0.1 J, field h = 0.1 J.
 
 ## 📐 The physics, step by step
 
+*Textbook background:* A. Auerbach, *Interacting Electrons and Quantum Magnetism* (Springer, 1994), Ch. 7
+(spin representations) and Ch. 11 (spin-wave theory); Berry phases in D. Xiao, M.-C. Chang and Q. Niu,
+Rev. Mod. Phys. **82**, 1959 (2010).
+
 **1. The spin Hamiltonian.** Spins S on a honeycomb lattice (two sublattices, A and B), all pointing up:
 
 $$
@@ -24,12 +28,13 @@ $$
 
 with ν<sub>ij</sub> = ±1 depending on whether the path i → j turns left or right. The DMI lives on the
 next-nearest-neighbour bonds (A–A and B–B): it is allowed there because the midpoint of such a bond is not an
-inversion centre.
+inversion centre (Owerre 2016, Eq. (1)).
 
 **2. From spins to bosons.** A magnon is one quantum of spin deviation. Holstein–Primakoff to lowest order,
-S<sup>z</sup> = S − a†a, S<sup>+</sup> ≈ √(2S) a, turns H into a quadratic form of bosons. In a ferromagnet
+S<sup>z</sup> = S − a†a, S<sup>+</sup> ≈ √(2S) a, turns H into a quadratic form of bosons (T. Holstein and H. Primakoff, Phys. Rev. **58**, 1098 (1940);
+Auerbach, Ch. 7). In a ferromagnet
 the number of magnons is conserved, so there are no anomalous a a terms and no Bogoliubov transformation is needed
-(it will be in the antiferromagnet of lesson 2.1).
+(it will be in the antiferromagnet of lesson 2.1; J. H. P. Colpa, Physica A **93**, 327 (1978)).
 
 **3. The Bloch Hamiltonian.** After a Fourier transform, each k gives a 2×2 matrix in the basis (a<sub>kA</sub>,
 a<sub>kB</sub>), which is a vector **h**(k) on the Pauli matrices:
@@ -49,6 +54,8 @@ $$
 * at Γ: ε<sub>−</sub>(Γ) = h, the Zeeman energy (Goldstone mode lifted by the field);
 * at K: ε<sub>+</sub> − ε<sub>−</sub> = 2|h<sub>z</sub>(K)| = 6√3 DS.
 
+(Bloch Hamiltonian and bands: Owerre 2016, Eqs. (3)–(4).)
+
 **5. Berry curvature and Chern number.** Each band has a Berry curvature Ω<sub>±</sub>(k); for a two-band model it is
 the solid angle swept by the unit vector **ĥ** = **h**/|**h**|,
 
@@ -56,6 +63,11 @@ $$
 \Omega_\pm = \mp\tfrac12\,\hat{\mathbf h}\cdot\left(\partial_{k_x}\hat{\mathbf h}\times\partial_{k_y}\hat{\mathbf h}\right),
 \qquad C_\pm = \frac{1}{2\pi}\int_{\rm BZ}\Omega_\pm\, d^2k .
 $$
+
+(Berry curvature: Xiao, Chang and Niu, Sec. I; Chern number: Owerre 2016, Eq. (9); the two-band solid-angle form:
+J. K. Asbóth, L. Oroszlány and A. Pályi, *A Short Course on Topological Insulators*, Lect. Notes Phys. **919**
+(Springer, 2016), Ch. 2; the lattice computation: T. Fukui, Y. Hatsugai and H. Suzuki, J. Phys. Soc. Jpn. **74**, 1674
+(2005).)
 
 Because h<sub>z</sub> has opposite signs at K and K′, **ĥ** wraps the sphere once: the two bands have Chern numbers
 ±1, opposite to each other (with the DMI orientation of Qinetic the lower band has C = −1). The Chern number
