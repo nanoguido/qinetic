@@ -1,39 +1,170 @@
 # 13 · Nonlocal transport and the spin Seebeck effect
 
-**Goal:** turn the bulk magnon coefficients of a magnet into the two classic Pt-contact signals: the nonlocal
-voltage between two strips and the longitudinal spin Seebeck effect (LSSE).
+> **Lesson 3.7** · level 3, nonlinear, light, lab · ⏱ 60 minutes (+ parts 2 and 3) · 🔬 virtual experiment (🧲 magnons)
+> **Before:** [lesson 3.6](../12_nv_relaxometry) (NV relaxometry) · **Next:** [lesson 3.8](../14_edge_accumulation) (edge spin accumulation)
 
-**Physics.** Magnons carry spin; their chemical potential μ diffuses through the film and relaxes over λ_m. A Pt
-strip injects μ by the spin Hall effect, and a second strip at distance d detects it, so the signal decays as
-e^{−d/λ_m}. In the LSSE a temperature gradient across the film drives a magnon spin current (coefficient L) into
-the Pt on top. It grows as d² for thin films and saturates once d ≫ λ_m.
+## 🎯 What you will learn
 
-**Publication:** L. J. Cornelissen, K. J. H. Peters, G. E. W. Bauer, R. A. Duine, B. J. van Wees, Phys. Rev. B
-**94**, 014412 (2016), Eqs. 30–32 and Table II; fit function of L. J. Cornelissen *et al.*, Nat. Phys. **11**,
-1022 (2015).
+* the magnon chemical potential μ<sub>m</sub>: how it diffuses through a magnetic insulator and relaxes over λ<sub>m</sub>;
+* how a Pt strip injects magnons (spin Hall effect) and how another one detects them (inverse spin Hall effect);
+* the two classic signals: the **nonlocal** voltage between two strips, and the **longitudinal spin Seebeck
+  effect** (LSSE) of a film under a temperature difference;
+* how the engine's bulk coefficients σ<sub>m</sub> and L (from the bands, with a relaxation time) enter a device
+  calculation in SI units;
+* (parts 2 and 3) what a temperature-dependent τ does, and what a 3D YIG band changes.
 
-## Run
+**Publication:** L. J. Cornelissen, K. J. H. Peters, G. E. W. Bauer, R. A. Duine and B. J. van Wees (CPBDW),
+Phys. Rev. B **94**, 014412 (2016), Eqs. 30–32 and Table II; fit function of L. J. Cornelissen *et al.*, Nat. Phys.
+**11**, 1022 (2015).
+
+## 📐 The physics, from magnons to the measured voltage
+
+**1. Magnon transport with a chemical potential.** Magnons are bosons whose number relaxes slowly compared with
+their momentum and energy. Their occupation is then n<sub>B</sub>(ε − μ<sub>m</sub>), and the spin current (in charge
+units, J = (2e/ħ)j<sub>s</sub>) obeys (CPBDW Eqs. 5–7, with magnon and phonon temperatures equal):
+
+$$
+\mathbf J = -\sigma_m\nabla\mu_m - \frac{L}{T}\nabla T,\qquad
+\sigma_m\nabla^2\mu_m = \frac{\sigma_m}{\lambda_m^2}\,\mu_m - \frac{L}{T}\nabla^2 T .
+$$
+
+σ<sub>m</sub> is the magnon spin conductivity, L the bulk spin Seebeck coefficient, and λ<sub>m</sub> the distance over which
+the magnon number relaxes.
+
+**2. The bulk coefficients from the bands.** The engine gives the Boltzmann (Drude) sums of the linear responses of
+lesson 1.4 (Ashcroft and Mermin, *Solid State Physics* (1976), Ch. 13), per relaxation time τ:
+
+$$
+\sigma_N = \frac{\tau}{V}\sum_{n\mathbf k} q_n^2\,v_{x}^2\Big(-\frac{\partial n_B}{\partial\varepsilon}\Big),\qquad
+\sigma_m = 2e^2\sigma_N,\qquad L = 2eT\,\zeta_N ,
+$$
+
+with ζ<sub>N</sub> the same sum for a temperature gradient and q<sub>n</sub> = ±1 the spin of a magnon. The derivation and the
+conversion are at the top of `src/qinetic/experiments/nonlocal_pt.py`. Here σ<sub>m</sub> = 9.9 × 10⁵ S/m and
+L = 3.7 × 10³ A/m at 300 K with τ = 0.1 ps; λ<sub>m</sub> is an input.
+
+**3. Injection by the spin Hall effect.** A charge current j<sub>c</sub> along a Pt strip of thickness t makes a spin
+accumulation at its surface (spin Hall angle θ, spin relaxation length λ<sub>s</sub>; CPBDW Eqs. 1 and 20; for the spin
+Hall effect itself, J. Sinova *et al.*, RMP **87**, 1213 (2015)):
+
+$$
+\mu_s = \frac{\theta\,j_c\,\lambda_s}{f\,\sigma_e}\,\tanh\frac{t}{2\lambda_s},\qquad f = \tfrac12 .
+$$
+
+It drives a spin current into the magnet through the interface conductance g<sub>s</sub>:
+J<sub>int</sub> = g<sub>s</sub>(μ<sub>s</sub> − μ<sub>m</sub>).
+
+**4. Detection by the inverse spin Hall effect.** A spin current J<sub>in</sub> entering a detector strip of length l
+gives an open-circuit voltage (CPBDW Eqs. 21–22):
+
+$$
+\langle J\rangle = J_{\rm in}\,\frac{\lambda_s}{t}\tanh\frac{t}{2\lambda_s},\qquad E = \frac{\theta\,\langle J\rangle}{\sigma_e},\qquad V = E\,l .
+$$
+
+**5. The nonlocal signal.** The μ<sub>m</sub> injected under the first strip decays towards the second one. In the
+one-dimensional limit (Cornelissen *et al.*, Nat. Phys. 2015)
+
+$$
+R(d) = \frac{C}{\lambda_m}\,\frac{e^{d/\lambda_m}}{1-e^{2d/\lambda_m}}\;\xrightarrow{d\gg\lambda_m}\;-\frac{C}{\lambda_m}e^{-d/\lambda_m} .
+$$
+
+The package solves the full cross-section (finite volumes, the two strips on a film of thickness 210 nm) and
+`check.py` fits this form to get λ<sub>m</sub> back. The thermal signal R<sub>2ω</sub> (Joule heating of the injector, the
+spin Seebeck effect at the boundaries) is computed too.
+
+**6. The LSSE.** Substrate | magnet (thickness d) | Pt, with a temperature difference ΔT across the magnet. No spin
+current at the substrate, J = Gμ<sub>m</sub> into the Pt. The 1D solution (CPBDW Eq. 30, with C = cosh(d/λ<sub>m</sub>),
+S = sinh(d/λ<sub>m</sub>)):
+
+$$
+\sigma_{SSE} = \frac{g_s\lambda_s\lambda_m L\,\theta\,(C-1)}{t\,\sigma_e T\,\big[g_s\lambda_m C + \sigma_m(1+2g_s\lambda_s/\sigma_e)S\big]} .
+$$
+
+For d ≪ λ<sub>m</sub>, C − 1 ≈ d²/2λ<sub>m</sub>²: the signal grows as d². For d ≫ λ<sub>m</sub> it saturates (Eq. 32, the transparent
+limit g<sub>s</sub>λ<sub>m</sub> ≫ σ<sub>m</sub>). The package keeps the finite Pt thickness, a factor tanh(t/2λ<sub>s</sub>) that Eq. 30
+leaves out.
+
+## 🧾 The input, line by line (`input.toml`)
+
+| table | what it says | watch out |
+|---|---|---|
+| `[model]`, `[lattice]`, `[[interaction]]` | a YIG stand-in: square ferromagnetic layers, S = 10 per cell, J = −0.3447 meV | the spin-wave stiffness of YIG, not its full band (part 3 does 3D) |
+| `[field]` | `Bz = 0.0862` meV: a gap of about 1 K | the field must point along the spins |
+| `[units]` | `energy_meV = 1.0`, `length_A = 12.376`, `layer_spacing_A = 12.376` | the layer spacing turns 2D sheet coefficients into 3D ones |
+| `[[experiment]] type = "nonlocal"` | `T`, `tau`, `lambda_m_um`, `film_nm`, `distances_um` (centre to centre), `pt = {width_nm, thickness_nm, g_s}` | the other Pt constants are those of CPBDW Table II (σ<sub>e</sub> = 2 × 10⁶ S/m, λ<sub>s</sub> = 1.5 nm, θ = 0.11) |
+| `[[experiment]] type = "spin_seebeck"` × 3 | films of 0.5, 0.25 and 200 µm under `pt = {thickness_nm, g_s}` | several tables of the same type are allowed |
+
+## ▶️ Run it
 
 ```bash
+qkt check tutorials/13_nonlocal_and_spin_seebeck/input.toml
 qkt run tutorials/13_nonlocal_and_spin_seebeck/input.toml -o results/tutorial_13      # about 2 s
-python tutorials/13_nonlocal_and_spin_seebeck/check.py
+python tutorials/13_nonlocal_and_spin_seebeck/check.py results/tutorial_13
 ```
 
-Output: `experiment_1_nonlocal.json` (`d_m`, `R_1w` and `R_2w` per unit strip length, `sigma_m`) and
-`experiment_<n>_spin_seebeck.json` (`T`, `sigma_m`, `L`, `lambda_m`, `g_s`, `sigma_sse` in V/K, `V`).
+**What `qkt check` tells you:** `magnons : gap = 0.0862, top of the band = 27.6622`: the field is the gap, and
+the band is wide (8|J|S), so at 300 K only its bottom is populated.
 
-## What to look at
+**What the experiment files hold:**
 
-* The magnet is a YIG stand-in: square ferromagnetic layers with the YIG spin-wave stiffness. The engine computes
-  σ_m and L from the bands with `tau = "0.1 ps"`. Here σ_m = 9.9×10⁵ S/m and L = 3.7×10³ A/m; Table I of the
-  paper gives 5×10⁵ S/m and 1.6×10⁴ A/m for 3D YIG. λ_m = 9.4 µm and the Pt values of Table II are inputs.
-* `pt = {...}`: geometry and interface conductance g_s of the strips. The other Pt constants are those of Table II
-  (σ_e = 2×10⁶ S/m, λ_s = 1.5 nm, θ = 0.11).
-* `distances_um` are centre-to-centre distances. The film is 210 nm thick and the strips are 300 nm × 7 nm
-  (geometry B of the paper).
-* Several `[[experiment]]` tables of the same type are allowed; here three film thicknesses for the LSSE.
+```
+--- experiment_1_nonlocal.json
+  d_m (6,) = [5.00e-06 1.00e-05 1.50e-05 2.00e-05 3.00e-05 4.25e-05]
+  R_1w (6,) = [113.400349  49.925943  26.996511  15.437374   5.264186   1.391056]
+  R_2w (6,) = [769576.646143 399562.163215 241633.799659 152828.666134  64691.451268  24531.100566]
+  sigma_m = 988507
+  lambda_m = 9.4e-06
+  L = 3701.73
+--- experiment_2_spin_seebeck.json
+  sigma_sse (1,) = [1.433898e-10]
+  V (1,) = [0.000287]
+```
 
-## Comparison with the publication (`check.py`)
+R<sub>1ω</sub> = V/I and R<sub>2ω</sub> = V/I² are per unit detector length (Ω/m and V/A²/m): a 10 µm strip at 5 µm gives
+1.1 mΩ. σ<sub>SSE</sub> is in V/K (0.143 nV/K for the 0.5 µm film); V is the voltage for ΔT = 1 K along a 1 m strip
+(the default length), i.e. the ISHE field in V/m per kelvin.
+
+**What to look at in the figures:** the nonlocal signal falls over ~10 µm, exponentially at large d; the LSSE
+coefficient of each film.
+
+![nonlocal signal vs distance](../../docs/images/tutorial_13_experiment_1_nonlocal.png)
+
+## 🐍 The same from Python
+
+```python
+from qinetic import QKTGrid
+from qinetic.inputs import config as C
+from qinetic.experiments import nonlocal_pt as NL, spin_seebeck as SS
+
+m = C.model_from_config(C.load("tutorials/13_nonlocal_and_spin_seebeck/input.toml"))
+g = QKTGrid(m, N=60, shift=C.grid_shift(m))
+b = NL.bulk_from_engine(g, 300.0, 1e-13, energy_unit=1.602176634e-22, length_unit=12.376e-10,
+                        layer_spacing=12.376e-10)                    # sigma_m, L (SI), per tau = 0.1 ps
+ch = b.channel(lambda_m=9.4e-6)                      # lambda_m is an input (as in the TOML)
+pt = NL.PtContact(width=300e-9, thickness=7e-9, g_s=9.6e12)
+print(NL.lateral_nonlocal(pt, pt, ch, 5e-6, 210e-9).R_per_length)   # 113.400 Ohm/m, as R_1w above
+print(SS.lsse_1d(0.5e-6, ch, NL.PtContact(thickness=10e-9, g_s=9.6e12))["sigma_sse"])   # 1.43390e-10 V/K
+```
+
+## 📏 Convergence and common mistakes
+
+* **λ<sub>m</sub> is an input here**, not a result: the Gilbert damping alone would give λ<sub>m</sub> ≈ 0.05 µm (part 2). Part 3
+  and lessons 5.6–5.8 compute it.
+* **σ<sub>m</sub> and L are proportional to τ**, the same τ for both: R<sub>1ω</sub> and σ<sub>SSE</sub> then follow (exercise 2).
+* **The fit is symmetric in λ → −λ.** The Nat. Phys. form does not change sign with λ, so a free fit can land on
+  −λ<sub>m</sub> (exercise 3). Read |λ|.
+* **Magnetization direction.** The electrical signal R<sub>1ω</sub> is even in M; R<sub>2ω</sub> and the LSSE are odd (exercise 1).
+
+## 🧪 From the model to a real experiment
+
+The nonlocal geometry of this lesson is geometry B of CPBDW: a 210 nm YIG film, strips 300 nm × 7 nm, distances of
+5–42.5 µm. The measured signals are lock-in voltages at 1ω (electrical injection, even in M) and 2ω (Joule heating,
+odd in M). To compare with a device, multiply R<sub>1ω</sub> by the detector length and the injector current. The
+stand-in magnet has the YIG stiffness but not its band structure: σ<sub>m</sub> = 9.9 × 10⁵ S/m against
+5 × 10⁵ S/m in CPBDW Table I for 3D YIG, L = 3.7 × 10³ A/m against 1.6 × 10⁴ A/m. Parts 2 and 3 below, and
+lessons 5.5–5.8, replace it by microscopic lifetimes and the real YIG bands.
+
+## 📊 Comparison with the publication (`check.py`)
 
 | quantity | Qinetic | publication |
 |---|---|---|
@@ -45,6 +176,13 @@ Output: `experiment_1_nonlocal.json` (`d_m`, `R_1w` and `R_2w` per unit strip le
 The factor tanh(t/2λ_s) is the finite Pt thickness, which Eq. 30 leaves out (t ≫ λ_s). The paper's 9.6 and 7.7 µV
 injector accumulations, the SMR estimate and the closed 1D limits are checked in
 `benchmarks/cornelissen2016_nonlocal_pt` (Python interface).
+
+```
+nonlocal: fitted decay length (um)                    9.53165          9.4  ok   (Nat. Phys. fit; input lambda_m)
+sigma_SSE, film 0.5 um (nV/K)                         0.14339      0.14339  ok   (Eq. 30)
+thin films: sigma_SSE(0.5 um) / sigma_SSE(0.25 um)    3.99529            4  ok   (~ d^2 for d << l_m)
+saturation, thick film (nV/K)                         100.423      101.539  ok   (Eq. 32 (g_s l_m >> sigma_m))
+```
 
 ## Part 2: temperature dependence
 
@@ -124,10 +262,38 @@ at 30 K) and the thick-film LSSE peak sits at 15 K. The 3D band is the right sta
 with its one fitted impurity rate, still places the LSSE peak better. [Tutorial 68](../68_realistic_yig_magnon_transport/README.md)
 tests those candidates with literature couplings and nothing fitted (`YIGMagnons.literature()`).
 
-## Try next
 
-* Flip the magnet (`spins = [-1]`, `Bz = -0.0862`): the LSSE changes sign (odd in M).
-* `R_2w` is the thermally driven (second-harmonic) nonlocal signal, a prediction not compared with the paper.
+## ✍️ Exercises
+
+1. **Flip the magnet.** `spins = [-1]` and `Bz = -0.0862`. Which signals change sign?
+   <details><summary>Solution</summary>R<sub>1ω</sub> is unchanged (113.400 Ω/m at 5 µm); R<sub>2ω</sub> becomes −769577, L
+   becomes −3701.73 A/m, and every σ<sub>SSE</sub> changes sign (−0.1434 nV/K for the 0.5 µm film). The electrical
+   signal goes as p² (injection and detection both project on M), the thermal ones as p: odd in M.</details>
+2. **Twice the relaxation time.** `tau = "0.2 ps"` everywhere. What doubles?
+   <details><summary>Solution</summary>σ<sub>m</sub> = 1.977 × 10⁶ S/m and L = 7403.5 A/m: both exactly double.
+   σ<sub>SSE</sub> of the thin films doubles too (0.2866 nV/K for 0.5 µm), the saturated one almost (198.7 against
+   100.4 nV/K), and R<sub>1ω</sub>(5 µm) goes from 113.4 to 216.3 Ω/m, a factor 1.91: the interface conductance does not
+   scale with τ.</details>
+3. **A shorter λ<sub>m</sub>.** `lambda_m_um = 4.7` in the nonlocal table. Run `check.py`.
+   <details><summary>Solution</summary>R<sub>1ω</sub>(42.5 µm) falls from 1.39 to 0.0297 Ω/m. <code>check.py</code> reports
+   the fitted decay length as −4.72282 µm and marks it "DIFFERS": the fit form is unchanged by λ → −λ, and this
+   time the fit converged to the negative root. |λ| = 4.72 µm is the right answer (0.5 % from the input); the check
+   compares signed values.</details>
+4. **The d² law.** From Eq. 30 with d ≪ λ<sub>m</sub>, predict σ<sub>SSE</sub>(0.5 µm)/σ<sub>SSE</sub>(0.25 µm).
+   <details><summary>Solution</summary>(0.5/0.25)² = 4; the run gives 0.14339/0.0358897 = 3.995. The small deficit
+   is the next term of C − 1 and of S in Eq. 30.</details>
+5. **Transparent interface.** Why is the saturated value 1 % below Eq. 32?
+   <details><summary>Solution</summary>Eq. 32 assumes g<sub>s</sub>λ<sub>m</sub> ≫ σ<sub>m</sub>. Here g<sub>s</sub>λ<sub>m</sub>/σ<sub>m</sub> =
+   9.6 × 10¹² × 9.4 × 10⁻⁶ / 9.885 × 10⁵ ≈ 91: the interface resistance is 1 % of the magnon one, and
+   100.423 nV/K against 101.539.</details>
+
+## 🔗 What comes next
+
+* [Lesson 3.8](../14_edge_accumulation): the same diffusion equation, driven by the spin Nernst effect of an
+  antiferromagnet, piles spin up at the edges.
+* [Lesson 6.3](../66_transient_grating_and_nonlocal_spacetime): the nonlocal signal from the space-time Boltzmann
+  equation, with σ<sub>m</sub>, L and λ<sub>m</sub> all from theory.
+* [Lesson 5.6](../68_realistic_yig_magnon_transport): realistic YIG couplings, nothing fitted.
 
 <!-- figures -->
 ## Expected figures

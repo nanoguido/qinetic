@@ -245,7 +245,7 @@ More figures in the [gallery](docs/gallery.md).
 | 📖 [**User guide**](docs/user_guide.md) | the input file, conventions, Python use |
 | 🔑 [**Input reference**](docs/input_reference.md) | every key, with types, defaults and units |
 | ✅ [**Verification**](docs/verification.md) | 21 published studies reproduced |
-| 📑 [**References**](docs/references.md) | the 336 works behind the code |
+| 📑 [**References**](docs/references.md) | the 344 works behind the code |
 | 🛠️ [**Developers**](docs/developer.md) · [**Examples**](docs/examples.md) | |
 
 ## ✍️ Cite
