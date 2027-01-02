@@ -258,6 +258,8 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Go2025` — D. Go, K. Ando, A. Pezo, S. Blügel, A. Manchon and Y. Mokrousov, Phys. Rev. B **111**, L140409 (2025). [doi:10.1103/physrevb.111.l140409](https://doi.org/10.1103/physrevb.111.l140409) — *used in:* T51
 - `Grissonnanche2019` — G. Grissonnanche et al., Nature **571**, 376 (2019). [doi:10.1038/s41586-019-1375-0](https://doi.org/10.1038/s41586-019-1375-0) — *used in:* T58
 - `Grunberg1977` — P. Grünberg and F. Metawe, Phys. Rev. Lett. **39**, 1561 (1977). [doi:10.1103/physrevlett.39.1561](https://doi.org/10.1103/physrevlett.39.1561) — *used in:* T55
+- `Han2025` — S. Han, H.-W. Ko, J. H. Oh, H.-W. Lee, K.-J. Lee and K.-W. Kim, Phys. Rev. Lett. **134**, 036305 (2025). [doi:10.1103/physrevlett.134.036305](https://doi.org/10.1103/physrevlett.134.036305) — *used in:* T51; experiments.orbital_pumping
+- `Harder2016` — M. Harder, Y. Gui and C.-M. Hu, Phys. Rep. **661**, 1 (2016). [doi:10.1016/j.physrep.2016.10.002](https://doi.org/10.1016/j.physrep.2016.10.002) — *used in:* T51; experiments.spin_pumping
 - `Hayashi2014` — M. Hayashi, J. Kim, M. Yamanouchi and H. Ohno, Phys. Rev. B **89**, 144425 (2014). [doi:10.1103/physrevb.89.144425](https://doi.org/10.1103/physrevb.89.144425) — *used in:* T60; experiments.harmonic_hall
 - `Hirata2025` — Y. Hirata, T. Kikkawa, H. Arisawa and E. Saitoh, Appl. Phys. Lett. **126**, 252408 (2025). [doi:10.1063/5.0269578](https://doi.org/10.1063/5.0269578) · [arXiv:2507.03249](https://arxiv.org/abs/2507.03249) — *used in:* T15; experiments.lockin_2omega
 - `Huberman2019` — S. Huberman, R. A. Duncan, K. Chen, B. Song, V. Chiloyan, Z. Ding, A. A. Maznev, G. Chen and K. A. Nelson, Science **364**, 375 (2019). [doi:10.1126/science.aav3548](https://doi.org/10.1126/science.aav3548) — *used in:* T66 (next step); experiments.transient_grating
@@ -280,6 +282,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Manchon2019` — A. Manchon et al., Rev. Mod. Phys. **91**, 035004 (2019). [doi:10.1103/revmodphys.91.035004](https://doi.org/10.1103/revmodphys.91.035004) · [arXiv:1801.09636](https://arxiv.org/abs/1801.09636) — *used in:* engines.accumulation
 - `ManchonZhang2008` — A. Manchon and S. Zhang, Phys. Rev. B **78**, 212405 (2008). [doi:10.1103/physrevb.78.212405](https://doi.org/10.1103/physrevb.78.212405) — *used in:* T51; engines.torques
 - `Maznev2011` — A. A. Maznev, J. A. Johnson and K. A. Nelson, Phys. Rev. B **84**, 195206 (2011). [doi:10.1103/physrevb.84.195206](https://doi.org/10.1103/physrevb.84.195206) — *used in:* T66; experiments.transient_grating
+- `Morota2011` — M. Morota, Y. Niimi, K. Ohnishi, D. H. Wei, T. Tanaka, H. Kontani, T. Kimura and Y. Otani, Phys. Rev. B **83**, 174405 (2011). [doi:10.1103/physrevb.83.174405](https://doi.org/10.1103/physrevb.83.174405) — *used in:* T51
 - `Mosendz2010` — O. Mosendz, J. E. Pearson, F. Y. Fradin, G. E. W. Bauer, S. D. Bader and A. Hoffmann, Phys. Rev. Lett. **104**, 046601 (2010). [doi:10.1103/physrevlett.104.046601](https://doi.org/10.1103/physrevlett.104.046601) · [arXiv:0911.2725](https://arxiv.org/abs/0911.2725) — *used in:* T42; experiments.spin_pumping
 - `Mosendz2010b` — O. Mosendz et al., Phys. Rev. B **82**, 214403 (2010). [doi:10.1103/physrevb.82.214403](https://doi.org/10.1103/physrevb.82.214403) · [arXiv:1009.5089](https://arxiv.org/abs/1009.5089) — *used in:* experiments.photocurrent_detection
 - `Nakajima2016` — S. Nakajima et al., Nat. Phys. **12**, 296 (2016). [doi:10.1038/nphys3622](https://doi.org/10.1038/nphys3622) · [arXiv:1507.02223](https://arxiv.org/abs/1507.02223) — *used in:* T22
@@ -295,6 +298,9 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Vaidya2020` — P. Vaidya et al., Science **368**, 160 (2020). [doi:10.1126/science.aaz4247](https://doi.org/10.1126/science.aaz4247) · [arXiv:2005.01203](https://arxiv.org/abs/2005.01203) — *used in:* T16; experiments.photocurrent_detection
 - `Valet1993` — T. Valet and A. Fert, Phys. Rev. B **48**, 7099 (1993). [doi:10.1103/physrevb.48.7099](https://doi.org/10.1103/physrevb.48.7099) — *used in:* T48; engines.accumulation
 - `Wang2019` — Y. Wang et al., Science **366**, 1125 (2019). [doi:10.1126/science.aav8076](https://doi.org/10.1126/science.aav8076) — *used in:* T51; experiments.magnon_torque
+- `Wildes1998` — A. R. Wildes, B. Roessli, B. Lebech and K. W. Godfrey, J. Phys.: Condens. Matter **10**, 6417 (1998). [doi:10.1088/0953-8984/10/28/020](https://doi.org/10.1088/0953-8984/10/28/020) — *used in:* T44; analysis.experimental_data
+- `Wildes2006` — A. R. Wildes, H. M. Rønnow, B. Roessli, M. J. Harris and K. W. Godfrey, Phys. Rev. B **74**, 094422 (2006). [doi:10.1103/physrevb.74.094422](https://doi.org/10.1103/physrevb.74.094422) — *used in:* T44
+- `Wildes2021` — A. R. Wildes, H. Okamoto and D. Xiao, Phys. Rev. B **103**, 024424 (2021). [doi:10.1103/physrevb.103.024424](https://doi.org/10.1103/physrevb.103.024424) — *used in:* T44
 - `Wu2026` — Y.-L. Wu and X.-Q. Yu, Phys. Rev. B **114**, 245425 (2026). [doi:10.1103/b8np-tryj](https://doi.org/10.1103/b8np-tryj) · [arXiv:2601.17252](https://arxiv.org/abs/2601.17252) — *used in:* experiments.lockin_2omega
 - `Zhang2000` — S. Zhang, Phys. Rev. Lett. **85**, 393 (2000). [doi:10.1103/physrevlett.85.393](https://doi.org/10.1103/physrevlett.85.393) — *used in:* T48; engines.accumulation
 - `Zhang2021` — H. Zhang and R. Cheng, Phys. Rev. Applied **16**, 034035 (2021). [doi:10.1103/physrevapplied.16.034035](https://doi.org/10.1103/physrevapplied.16.034035) · [arXiv:2103.06870](https://arxiv.org/abs/2103.06870) — *used in:* T65; T14; experiments.edge_accumulation, engines.accumulation
@@ -319,13 +325,16 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Datta1995` — S. Datta, *Electronic Transport in Mesoscopic Systems* (Cambridge University Press, 1995). — *used in:* geometries.multiterminal
 - `Dheer1967` — P. N. Dheer, Phys. Rev. **156**, 637 (1967). [doi:10.1103/physrev.156.637](https://doi.org/10.1103/physrev.156.637) — *used in:* T59; experiments.anomalous_hall_metal
 - `Dynes1978` — R. C. Dynes, V. Narayanamurti and J. P. Garno, Phys. Rev. Lett. **41**, 1509 (1978). [doi:10.1103/physrevlett.41.1509](https://doi.org/10.1103/physrevlett.41.1509) — *used in:* T57; experiments.stm
+- `Edelstein1990` — V. M. Edelstein, Solid State Commun. **73**, 233 (1990). [doi:10.1016/0038-1098(90)90963-c](https://doi.org/10.1016/0038-1098(90)90963-c) — *used in:* T51; engines.torques
 - `Fisher1981` — D. S. Fisher and P. A. Lee, Phys. Rev. B **23**, 6851 (1981). [doi:10.1103/physrevb.23.6851](https://doi.org/10.1103/physrevb.23.6851) — *used in:* T32; geometries.multiterminal
 - `Freimuth2016` — F. Freimuth, S. Blügel and Y. Mokrousov, Phys. Rev. B **94**, 144432 (2016). [doi:10.1103/physrevb.94.144432](https://doi.org/10.1103/physrevb.94.144432) — *used in:* T72; engines.keldysh
+- `GoLee2020` — D. Go and H.-W. Lee, Phys. Rev. Research **2**, 013177 (2020). [doi:10.1103/physrevresearch.2.013177](https://doi.org/10.1103/physrevresearch.2.013177) — *used in:* T51; engines.orbital_torque
 - `Haldane1988` — F. D. M. Haldane, Phys. Rev. Lett. **61**, 2015 (1988). [doi:10.1103/physrevlett.61.2015](https://doi.org/10.1103/physrevlett.61.2015) — *used in:* T18, T27, T32
 - `Halperin1982` — B. I. Halperin, Phys. Rev. B **25**, 2185 (1982). [doi:10.1103/physrevb.25.2185](https://doi.org/10.1103/physrevb.25.2185) — *used in:* T27
 - `Hirsch1985` — J. E. Hirsch, Phys. Rev. B **31**, 4403 (1985). [doi:10.1103/physrevb.31.4403](https://doi.org/10.1103/physrevb.31.4403) — *used in:* T31; models.meanfield
 - `Hofstadter1976` — D. R. Hofstadter, Phys. Rev. B **14**, 2239 (1976). [doi:10.1103/physrevb.14.2239](https://doi.org/10.1103/physrevb.14.2239) — *used in:* T32
 - `Kane1997` — C. L. Kane and M. P. A. Fisher, Phys. Rev. B **55**, 15832 (1997). [doi:10.1103/physrevb.55.15832](https://doi.org/10.1103/physrevb.55.15832) · [arXiv:cond-mat/9603118](https://arxiv.org/abs/cond-mat/9603118) — *used in:* T32; geometries.multiterminal
+- `KingSmith1993` — R. D. King-Smith and D. Vanderbilt, Phys. Rev. B **47**, 1651 (1993). [doi:10.1103/physrevb.47.1651](https://doi.org/10.1103/physrevb.47.1651) — *used in:* T23; T24
 - `Kitaev2001` — A. Yu. Kitaev, Phys. Usp. **44**, 131 (2001). [doi:10.1070/1063-7869/44/10s/s29](https://doi.org/10.1070/1063-7869/44/10s/s29) · [arXiv:cond-mat/0010440](https://arxiv.org/abs/cond-mat/0010440) — *used in:* T28, T30; analysis.tools, geometries.josephson
 - `Kulik1977` — I. O. Kulik and A. N. Omel'yanchuk, Sov. J. Low Temp. Phys. **3**, 459 (1977). [doi:10.1063/10.0029534](https://doi.org/10.1063/10.0029534) — *used in:* T30; geometries.josephson
 - `Kwon2004` — H.-J. Kwon, K. Sengupta and V. M. Yakovenko, Eur. Phys. J. B **37**, 349 (2004). [doi:10.1140/epjb/e2004-00066-4](https://doi.org/10.1140/epjb/e2004-00066-4) · [arXiv:cond-mat/0210148](https://arxiv.org/abs/cond-mat/0210148) — *used in:* T30; geometries.josephson
@@ -343,8 +352,10 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Qi2006` — X.-L. Qi, Y.-S. Wu and S.-C. Zhang, Phys. Rev. B **74**, 085308 (2006). [doi:10.1103/physrevb.74.085308](https://doi.org/10.1103/physrevb.74.085308) · [arXiv:cond-mat/0505308](https://arxiv.org/abs/cond-mat/0505308) — *used in:* T32
 - `Read2000` — N. Read and D. Green, Phys. Rev. B **61**, 10267 (2000). [doi:10.1103/physrevb.61.10267](https://doi.org/10.1103/physrevb.61.10267) · [arXiv:cond-mat/9906453](https://arxiv.org/abs/cond-mat/9906453) — *used in:* T28
 - `Rego1998` — L. G. C. Rego and G. Kirczenow, Phys. Rev. Lett. **81**, 232 (1998). [doi:10.1103/physrevlett.81.232](https://doi.org/10.1103/physrevlett.81.232) · [arXiv:cond-mat/9801238](https://arxiv.org/abs/cond-mat/9801238) — *used in:* geometries.transport
+- `Resta1994` — R. Resta, Rev. Mod. Phys. **66**, 899 (1994). [doi:10.1103/revmodphys.66.899](https://doi.org/10.1103/revmodphys.66.899) — *used in:* T23
 - `Rice1982` — M. J. Rice and E. J. Mele, Phys. Rev. Lett. **49**, 1455 (1982). [doi:10.1103/physrevlett.49.1455](https://doi.org/10.1103/physrevlett.49.1455) — *used in:* T22
 - `Saez2023` — G. Sáez, M. A. Castro, S. Allende and A. S. Núñez, Phys. Rev. Lett. **131**, 226801 (2023). [doi:10.1103/physrevlett.131.226801](https://doi.org/10.1103/physrevlett.131.226801) — *used in:* T23; analysis.tools
+- `Sinova2004` — J. Sinova, D. Culcer, Q. Niu, N. A. Sinitsyn, T. Jungwirth and A. H. MacDonald, Phys. Rev. Lett. **92**, 126603 (2004). [doi:10.1103/physrevlett.92.126603](https://doi.org/10.1103/physrevlett.92.126603) — *used in:* T51; engines.torques
 - `Spencer2018` — C. S. Spencer, J. Gayles, N. A. Porter, S. Sugimoto, Z. Aslam, C. J. Kinane, T. R. Charlton, F. Freimuth et al., Phys. Rev. B **97**, 214406 (2018). [doi:10.1103/physrevb.97.214406](https://doi.org/10.1103/physrevb.97.214406) — *used in:* T72; engines.keldysh
 - `Stoner1938` — E. C. Stoner, Proc. R. Soc. A **165**, 372 (1938). [doi:10.1098/rspa.1938.0066](https://doi.org/10.1098/rspa.1938.0066) — *used in:* T31, T49; models.meanfield
 - `Thouless1960` — D. J. Thouless, Ann. Phys. **10**, 553 (1960). [doi:10.1016/0003-4916(60)90122-6](https://doi.org/10.1016/0003-4916(60)90122-6) — *used in:* models.meanfield
@@ -359,12 +370,17 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 
 ## Methods and numerics
 
+- `Auerbach1994` — A. Auerbach, *Interacting Electrons and Quantum Magnetism* (Springer, 1994). [doi:10.1007/978-1-4612-0869-3](https://doi.org/10.1007/978-1-4612-0869-3) — *used in:* T44
 - `Berg1981` — B. Berg and M. Lüscher, Nucl. Phys. B **190**, 412 (1981). [doi:10.1016/0550-3213(81)90568-x](https://doi.org/10.1016/0550-3213(81)90568-x) — *used in:* T40; models.spins.textures
+- `BernevigHughes2013` — B. A. Bernevig and T. L. Hughes, *Topological Insulators and Topological Superconductors* (Princeton University Press, 2013). [doi:10.1515/9781400846733](https://doi.org/10.1515/9781400846733) — *used in:* T28
 - `Born1954` — M. Born and K. Huang, *Dynamical Theory of Crystal Lattices* (Oxford University Press, 1954). — *used in:* models.dipolar
 - `Fukui2005` — T. Fukui, Y. Hatsugai and H. Suzuki, J. Phys. Soc. Jpn. **74**, 1674 (2005). [doi:10.1143/jpsj.74.1674](https://doi.org/10.1143/jpsj.74.1674) · [arXiv:cond-mat/0503172](https://arxiv.org/abs/cond-mat/0503172) — *used in:* analysis.tools (Chern numbers)
+- `LandauLifshitzFM1987` — L. D. Landau and E. M. Lifshitz, *Fluid Mechanics*, 2nd ed. (Pergamon, 1987). — *used in:* T36; T38
 - `Lehmann1972` — G. Lehmann and M. Taut, Phys. Status Solidi B **54**, 469 (1972). [doi:10.1002/pssb.2220540211](https://doi.org/10.1002/pssb.2220540211) — *used in:* T39
 - `Lewenkopf2013` — C. H. Lewenkopf and E. R. Mucciolo, J. Comput. Electron. **12**, 203 (2013). [doi:10.1007/s10825-013-0458-7](https://doi.org/10.1007/s10825-013-0458-7) · [arXiv:1304.3934](https://arxiv.org/abs/1304.3934) — *used in:* geometries.transport
+- `LifshitzPitaevskii1981` — E. M. Lifshitz and L. P. Pitaevskii, *Physical Kinetics* (Pergamon, 1981). — *used in:* T36; T38
 - `Lopez2012` — M. G. Lopez, D. Vanderbilt, T. Thonhauser and I. Souza, Phys. Rev. B **85**, 014435 (2012). [doi:10.1103/physrevb.85.014435](https://doi.org/10.1103/physrevb.85.014435) — *used in:* T53; inputs.fleur
+- `Maekawa2017` — S. Maekawa, S. O. Valenzuela, E. Saitoh and T. Kimura (eds.), *Spin Current*, 2nd ed. (Oxford University Press, 2017). [doi:10.1093/oso/9780198787075.001.0001](https://doi.org/10.1093/oso/9780198787075.001.0001) — *used in:* T51
 - `Mostofi2014` — A. A. Mostofi et al., Comput. Phys. Commun. **185**, 2309 (2014). [doi:10.1016/j.cpc.2014.05.003](https://doi.org/10.1016/j.cpc.2014.05.003) — *used in:* T45; inputs.wannier90
 - `Parry1975` — D. E. Parry, Surf. Sci. **49**, 433 (1975). [doi:10.1016/0039-6028(75)90362-3](https://doi.org/10.1016/0039-6028(75)90362-3) — *used in:* models.dipolar
 - `Press2007` — W. H. Press, S. A. Teukolsky, W. T. Vetterling and B. P. Flannery, *Numerical Recipes, 3rd ed.* (Cambridge University Press, 2007). — *used in:* T44; analysis.fitting
@@ -372,6 +388,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `ShiPapaconstantopoulos2004` — L. Shi and D. A. Papaconstantopoulos, Phys. Rev. B **70**, 205101 (2004). [doi:10.1103/physrevb.70.205101](https://doi.org/10.1103/physrevb.70.205101) — *used in:* T51; engines.slater_koster
 - `Togo2015` — A. Togo and I. Tanaka, Scr. Mater. **108**, 1 (2015). [doi:10.1016/j.scriptamat.2015.07.021](https://doi.org/10.1016/j.scriptamat.2015.07.021) · [arXiv:1506.08498](https://arxiv.org/abs/1506.08498) — *used in:* T45; inputs.phonopy
 - `Togo2023` — A. Togo, J. Phys. Soc. Jpn. **92**, 012001 (2023). [doi:10.7566/jpsj.92.012001](https://doi.org/10.7566/jpsj.92.012001) — *used in:* T45; inputs.phonopy
+- `Vanderbilt2018` — D. Vanderbilt, *Berry Phases in Electronic Structure Theory* (Cambridge University Press, 2018). [doi:10.1017/9781316662205](https://doi.org/10.1017/9781316662205) — *used in:* T23; T24
 - `WangYates2006` — X. Wang, J. R. Yates, I. Souza and D. Vanderbilt, Phys. Rev. B **74**, 195118 (2006). [doi:10.1103/physrevb.74.195118](https://doi.org/10.1103/physrevb.74.195118) — *used in:* T53; engines.wannier_berry
 - `Wimmer2012` — M. Wimmer, ACM Trans. Math. Softw. **38**, 30 (2012). [doi:10.1145/2331130.2331138](https://doi.org/10.1145/2331130.2331138) · [arXiv:1102.3440](https://arxiv.org/abs/1102.3440) — *used in:* analysis.tools (Pfaffian)
 - `Yao2004` — Y. Yao et al., Phys. Rev. Lett. **92**, 037204 (2004). [doi:10.1103/physrevlett.92.037204](https://doi.org/10.1103/physrevlett.92.037204) — *used in:* T53

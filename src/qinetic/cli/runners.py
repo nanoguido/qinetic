@@ -746,7 +746,7 @@ def run_josephson(model, cfg, Ts, folder):
         _log(f"  level followed at fixed fermion parity: E({phis[0] / np.pi:g} pi) = {br['E'][0]:+.6g}, "
              f"E({phis[-1] / np.pi:g} pi) = {br['E'][-1]:+.6g}; sign changes between "
              + (", ".join(f"{phis[j] / np.pi:.4g} pi and {phis[j + 1] / np.pi:.4g} pi" for j in sc) or "none")
-             + " (a topological junction: 4 pi periodic)")
+             + (" (a topological junction: 4 pi periodic)" if len(sc) else " (no zero crossing: 2 pi periodic)"))
         cols += [br["E"], br["junction"]]; head += ["E_follow", "junction_weight_follow"]
     np.savetxt(os.path.join(folder, "josephson.csv"), np.column_stack(cols), delimiter=",",
                header="Josephson junction: lowest non-negative BdG levels E_n(phi), their weight near the junction, "
