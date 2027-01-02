@@ -22,6 +22,10 @@ import time
 
 import numpy as np
 
+# the Born-Markov (Redfield) collision integral without the fourth-order rates: the theory these checks document
+# (engines.extrinsic_nonlinear, BORN FORMS; README "Born forms")
+LEGACY = dict(form="redfield", fourth=False)
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from checks import Report, inputs, pick, results_folder, save_figure, style  # noqa: E402
 
@@ -91,7 +95,7 @@ H, dH = IM.dirac_hamiltonian(1.0, Delta)
 span = 4 * WS + 6 * SD
 kd, wd = EX.polar_grid(np.sqrt((E0 - span) ** 2 - Delta ** 2), np.sqrt((E0 + span) ** 2 - Delta ** 2), pick(50, 14), pick(36, 10))
 exd = EX.ExtrinsicNonlinear(EX.Bands.continuum(H, dH, kd, wd, stats=Window()),
-                            [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(0.05))], SD)
+                            [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(0.05))], SD, **LEGACY)
 lp = exd.linear_parts(1.0, "number")
 Es = np.linspace(E0 - 6 * WS, E0 + 6 * WS, pick(2001, 201))
 wt = np.exp(-0.5 * ((Es - E0) / WS) ** 2) / (np.sqrt(2 * np.pi) * WS) * (Es[1] - Es[0])
@@ -111,7 +115,7 @@ print(f"  ({time.time() - t0:.0f} s)")
 model = afm()
 N_S = pick(12, 6)                   # one grid for the kinetic and the semiclassical side
 gs = QKTGrid(model, N=N_S)
-exs = EX.ExtrinsicNonlinear(EX.Bands.from_grid(gs), IM.site_impurities(model, NI, V, V), SIG)
+exs = EX.ExtrinsicNonlinear(EX.Bands.from_grid(gs), IM.site_impurities(model, NI, V, V), SIG, **LEGACY)
 tau = exs.tau.reshape(gs.L.shape)
 res = exs.coefficients([T0], ("heat", "spin"), ("rta", "full"))
 for o in ("heat", "spin"):
@@ -127,7 +131,7 @@ r.close("PT: heat tau^1 / heat tau^0 (Born, full)", big(heat[1]) / big(heat[0]),
         source="odd number of PT-odd factors")
 r.true("PT: spin tau^1 survives (side jump, anomalous distribution)", big(spin[1]) > 1e-3 * big(heat[0]),
        f"{big(spin[1]):.3e}")
-ex2 = EX.ExtrinsicNonlinear(EX.Bands.from_grid(gs), IM.site_impurities(model, 2 * NI, V, V), SIG)
+ex2 = EX.ExtrinsicNonlinear(EX.Bands.from_grid(gs), IM.site_impurities(model, 2 * NI, V, V), SIG, **LEGACY)
 h2 = ex2.coefficients([T0], ("heat",), ("full",))["full"][T0]["heat"]
 r.close("n_i -> 2 n_i: heat tau^0 ratio (Gaussian disorder: independent of n_i)", big(h2[0]) / big(heat[0]), 1.0,
         rtol=1e-7)
@@ -141,7 +145,7 @@ fmres = {}
 for b_ in (False, True):
     mf = fm(b_)
     gf = QKTGrid(mf, N=pick(9, 5), shift=0.5)
-    fmres[b_] = EX.ExtrinsicNonlinear(EX.Bands.from_grid(gf), IM.site_impurities(mf, NI, V, V), SIG).coefficients(
+    fmres[b_] = EX.ExtrinsicNonlinear(EX.Bands.from_grid(gf), IM.site_impurities(mf, NI, V, V), SIG, **LEGACY).coefficients(
         [T0], ("heat",), ("full",))["full"][T0]["heat"]
 r.close("FM in BdG form - number conserving: heat tau^0, max |difference| / max", big(fmres[True][0] - fmres[False][0])
         / big(fmres[False][0]), 0.0, atol=1e-6, source="hole columns never connected")   # floor: eps/h^2 in J2
@@ -151,7 +155,7 @@ print(f"  ({time.time() - t0:.0f} s)")
 def scan(D, temps, sigma=SIG):
     m_ = afm(D)
     g_ = QKTGrid(m_, N=N)
-    ex_ = EX.ExtrinsicNonlinear(EX.Bands.from_grid(g_), IM.site_impurities(m_, NI, V, V), sigma, n_cauchy=8)
+    ex_ = EX.ExtrinsicNonlinear(EX.Bands.from_grid(g_), IM.site_impurities(m_, NI, V, V), sigma, n_cauchy=8, **LEGACY)
     res_ = ex_.coefficients(temps, ("heat",), ("rta", "coherent", "full"))
     return {T_: {v: invariants(res_[v][T_]["heat"][0])[0] for v in ("rta", "coherent", "full")} for T_ in res_["rta"]}
 
@@ -176,7 +180,7 @@ for T_, x in rows_s.items():
           f"{x['full'] - x['rta']: .4e}   (sigma = {SIG:g}: {rows[T_]['full'] - rows[T_]['rta']: .4e})")
 # mechanisms at T0 (the variants do not commute: the parts depend on the order of insertion, module text)
 m3 = afm(0.3)
-ex3 = EX.ExtrinsicNonlinear(EX.Bands.from_grid(QKTGrid(m3, N=N)), IM.site_impurities(m3, NI, V, V), SIG, n_cauchy=8)
+ex3 = EX.ExtrinsicNonlinear(EX.Bands.from_grid(QKTGrid(m3, N=N)), IM.site_impurities(m3, NI, V, V), SIG, n_cauchy=8, **LEGACY)
 dec = {v: invariants(ex3.coefficients([T0], ("heat",), (v,))[v][T0]["heat"][0])[0] for v in EX.VARIANTS}
 dec["full, J1 only"] = invariants(ex3.coefficients([T0], ("heat",), ("full",), 1.0, 0.0)["full"][T0]["heat"][0])[0]
 dec["full, J2 only"] = invariants(ex3.coefficients([T0], ("heat",), ("full",), 0.0, 1.0)["full"][T0]["heat"][0])[0]

@@ -682,17 +682,23 @@ class FullCollision(OffDiagonalCollision):
     on parallel.pmap (workers; identical results for any number of workers).  solve: dense LU of shift + C (cached
     for the last (q, omega)); pin_coherences=True solves only the population block with the coherences held at the
     drive's local equilibrium (the band Boltzmann equation of the same population block: the reference of the
-    coherence corrections).  Sizes: P d^2 unknowns (N = 24, d = 2: 2304; N = 36: 5184)."""
+    coherence corrections).  Sizes: P d^2 unknowns (N = 24, d = 2: 2304; N = 36: 5184).
+    fourth=True adds the fourth-order (a + b) skew rates of omega^(4a) (BornCollisions.superoperator4, population block,
+    momentum local; scaled(s) multiplies them by s^2): the Born-Markov (Redfield) ladder carries only part (c), so
+    with fourth=True the Hall response is that of the stationary form (engines.extrinsic_nonlinear, BORN FORMS).  Off
+    by default, so the population block stays the golden-rule operator of Lifetimes."""
     full = True
 
     def __init__(self, grid, impurities=(), sigma=None, cutoff=8.0, alpha=0.0, populations=None, principal=False,
-                 workers=None, pin_coherences=False):
+                 workers=None, pin_coherences=False, fourth=False):
         self.grid = grid
         self.alpha = alpha
         self.pop = populations
         self.needs_gauge = bool(populations is not None and populations.needs_gauge)
         self.workers, self.pin = workers, bool(pin_coherences)
         self.born = None
+        self.fourth = bool(fourth)
+        self._sup4 = None
         chs = list(impurities) if impurities is not None else []
         if chs:
             if sigma is None:
@@ -757,7 +763,11 @@ class FullCollision(OffDiagonalCollision):
     def matrix(self, ctx):
         """C on the mixed eigenbasis of ctx, (P d^2, P d^2), index (k, m, n) of Nt_mn(k) (times factor)."""
         C = self._matrix(ctx)
-        return C if self.factor == 1.0 else self.factor * C
+        if self.factor == 1.0:
+            return C
+        if self.fourth and self.born is not None:          # the fourth-order part scales with factor^2
+            return self.factor * C + (self.factor ** 2 - self.factor) * self._store["c4"][1]
+        return self.factor * C
 
     def _matrix(self, ctx):
         key = self._key(ctx)
@@ -782,6 +792,15 @@ class FullCollision(OffDiagonalCollision):
             C -= S1                                         # dN/dt = J = -C
             self._store["imp"] = (key, (-S1).reshape(P * d * d, P * d * d), (A, B, Ai, Bi))
             del Sup, S1
+            if self.fourth:                                 # (a + b) skew of omega^(4a): momentum local, ~ (n V0^2)^2
+                if self._sup4 is None:
+                    self._sup4 = self.born.superoperator4().reshape(P, d, d, P, d, d)
+                S4 = np.einsum("kax,kxylbc->kaylbc", Ai, self._sup4, optimize=True)
+                S4 = np.einsum("kaylbc,kyd->kadlbc", S4, Bi, optimize=True)
+                S4 = np.einsum("kadlxy,lxb,lcy->kadlbc", S4, A, B, optimize=True)
+                C -= S4
+                self._store["c4"] = (key, (-S4).reshape(P * d * d, P * d * d))
+                del S4
         if np.any(self.alpha):
             a = np.broadcast_to(np.asarray(self.alpha, float), (d,))
             Dm = (a * g.eta)[:, None]

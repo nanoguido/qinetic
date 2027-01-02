@@ -19,6 +19,10 @@ import sys
 import time
 
 import numpy as np
+
+# the Born-Markov (Redfield) collision integral without the fourth-order rates: the theory these checks document
+# (engines.extrinsic_nonlinear, BORN FORMS; README "Born forms")
+LEGACY = dict(form="redfield", fourth=False)
 from scipy.special import erfc
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -74,7 +78,7 @@ SPAN = 4 * WS + 6 * SIG
 # ---------------------------------------------------------------- linear order: J_E = anomalous distribution
 lin = {}
 for E0 in E_LIN:
-    ex = EX.ExtrinsicNonlinear(bands(E0, max(E0 - SPAN, DELTA + 0.02), E0 + SPAN), CH, SIG)
+    ex = EX.ExtrinsicNonlinear(bands(E0, max(E0 - SPAN, DELTA + 0.02), E0 + SPAN), CH, SIG, **LEGACY)
     lp = ex.linear_parts(1.0, "number", drive="electric")
     cf = {key: window_average(E0, lambda E, key=key: IM.dirac_closed_forms(E, DELTA, 1.0, NV2, 0.0)[key])
           for key in ("sigma_xx", "sj", "adist")}
@@ -87,7 +91,7 @@ for E0 in E_LIN:
             source="Sinitsyn Eq. (58); Atencia 2023 Eq. (3)")
 print(f"  linear order done ({time.time() - t0:.0f} s)", flush=True)
 
-ins = EX.ExtrinsicNonlinear(bands(0.0, 0.55, 0.85), CH, SIG)          # Fermi level in the gap, empty band
+ins = EX.ExtrinsicNonlinear(bands(0.0, 0.55, 0.85), CH, SIG, **LEGACY)          # Fermi level in the gap, empty band
 a = ins.linear_parts(1.0, "number", drive="electric")
 b = ins.linear_parts(1.0, "number", drive="electric", fermi_surface=False)
 r.true("insulator: Fermi-surface J_E gives no population", abs(hall(a["adist"])) < 1e-4 * abs(hall(a["intrinsic"])),
@@ -116,7 +120,7 @@ def atencia(E, t=1.0):
 
 nl = {}
 for t in (TILT, -TILT):
-    ex = EX.ExtrinsicNonlinear(bands(E_NL, E_NL - SPAN, E_NL + SPAN, pick(30, 12), pick(24, 8), tilt=t), CH, SIG)
+    ex = EX.ExtrinsicNonlinear(bands(E_NL, E_NL - SPAN, E_NL + SPAN, pick(30, 12), pick(24, 8), tilt=t), CH, SIG, **LEGACY)
     nl[t] = ex.run_electric(1.0, ("coherent",), sea=False)       # 'full' (+ J_E[rho1]): open, README
 print(f"  second order done ({time.time() - t0:.0f} s)", flush=True)
 chi = {}                                                            # chi_yxy = -X_yxy (charge -1, F = -E), odd in t

@@ -204,11 +204,14 @@ class Window:
 
 span = 4 * ws + 6 * q["sigma"]
 kk, wk = EX.polar_grid(np.sqrt((MU - span) ** 2 - D ** 2), np.sqrt((MU + span) ** 2 - D ** 2), q["n_r"], q["n_phi"])
-lp = EX.ExtrinsicNonlinear(EX.Bands.continuum(H, dH, kk, wk, stats=Window()), [chan(q["nV2"])],
-                           q["sigma"]).linear_parts(1.0, "number")
+bdq = EX.Bands.continuum(H, dH, kk, wk, stats=Window())
+lp = EX.ExtrinsicNonlinear(bdq, [chan(q["nV2"])], q["sigma"]).linear_parts(1.0, "number")          # stationary form
+# the Born-Markov (Redfield) form of versions <= 1.1, without the fourth-order (a + b) rates
+lpr = EX.ExtrinsicNonlinear(bdq, [chan(q["nV2"])], q["sigma"], form="redfield", fourth=False).linear_parts(1.0, "number")
 hallm = lambda L: 0.5 * (L[0, 1] - L[1, 0])                                  # noqa: E731
 sgn = float(np.sign(lp["drude"][0, 0]))
 qkt = sgn * hallm(lp["total0"])
+qkt_red = sgn * hallm(lpr["total0"])
 xs, wxs = np.polynomial.hermite_e.hermegauss(p["n_window"])
 wxs = wxs / wxs.sum()
 kw = float(np.dot(wxs, [rich(kubo_dirac(MU + ws * x, n1)[0], kubo_dirac(MU + ws * x, n2)[0]) for x in xs]))
@@ -217,9 +220,11 @@ cw = {key: float(np.dot(wxs, cw[key])) for key in ("int", "sj", "adist", "sk4")}
 pred = (cw["int"] + cw["sj"] + cw["adist"] + cw["sk4"] / 3) / (cw["int"] + cw["sj"] + cw["adist"] + cw["sk4"])
 r.close("3. Dirac, window: Kubo-Streda / Sinitsyn et al.", kw / (cw["int"] + cw["sj"] + cw["adist"] + cw["sk4"]), 1.0,
         rtol=5e-4, source="Eq. (68), averaged over the window")
-r.close("3. Dirac, window: Born-Markov kinetic theory / Kubo-Streda", qkt / kw, pred, rtol=pick(5e-3, 3e-2),
+r.close("3. Dirac, window: kinetic theory (stationary Born form) / Kubo-Streda", qkt / kw, 1.0, rtol=pick(3e-3, 3e-2),
+        source="whole omega^(4a) in the stationary Born ladder; O(sigma^2) broadening shift (-1.8e-3 at sigma = 0.03)")
+r.close("3. Dirac, window: Redfield Born-Markov kinetic theory / Kubo-Streda", qkt_red / kw, pred, rtol=pick(5e-3, 3e-2),
         source="kinetic theory keeps sk(4a)/3 (ladder part c); ratio (int+sj+adist+sk/3)/(int+sj+adist+sk)")
-r.close("3. Dirac, window: (Kubo-Streda - kinetic theory) / (2/3 sk(4a))", (kw - qkt) / (2 * cw["sk4"] / 3), 1.0,
+r.close("3. Dirac, window: (Kubo-Streda - Redfield kinetic theory) / (2/3 sk(4a))", (kw - qkt_red) / (2 * cw["sk4"] / 3), 1.0,
         rtol=pick(3e-2, 0.2), source="the T(1)* T(3) self-energy terms (a, b) of omega^(4a)")
 strong = []
 for nV2 in p["strong"]:
@@ -279,12 +284,15 @@ gk = TWO_PI * (np.arange(N) + 0.5) / N
 GX, GY = np.meshgrid(gk, gk, indexing="ij")
 kins = np.c_[GX.ravel(), GY.ravel()]
 bands = EX.Bands.continuum(ins_H, ins_dH, kins, np.full(len(kins), 1.0 / N ** 2), stats=Occ(), deriv=spectral)
-ex = EE.ElectricNonlinear(bands, [chan(nV2)], p["sigma"])
-cc = ex.coll
-cc.field_correction_equilibrium = partial(type(cc).field_correction_equilibrium, cc, fermi_surface=False)
-cc.field_correction2_equilibrium = partial(type(cc).field_correction2_equilibrium, cc, fermi_surface=False)
-X0 = ex.run_electric2(1.0, ("full",), sea=True, je1=True, je="dissipative", je2=False)["full"]["first"][0]
-qkt_hall, qkt_sym = 0.5 * (X0[0, 1] - X0[1, 0]), 0.5 * (X0[0, 1] + X0[1, 0])
+ins_first = {}
+for form in ("stationary", "redfield"):           # Fermi-sea terms kept: interband drift and interband J_E[N0]
+    ex = EE.ElectricNonlinear(bands, [chan(nV2)], p["sigma"], form=form, fourth=False)
+    cc = ex.coll
+    cc.field_correction_equilibrium = partial(type(cc).field_correction_equilibrium, cc, fermi_surface=False)
+    X0 = ex.run_electric2(1.0, ("full",), sea=True, je1=True, je="dissipative", je2=False)["full"]["first"][0]
+    ins_first[form] = (0.5 * (X0[0, 1] - X0[1, 0]), 0.5 * (X0[0, 1] + X0[1, 0]))
+qkt_hall, qkt_sym = ins_first["stationary"]
+red_hall, red_sym = ins_first["redfield"]
 ksi = KE.KSpace.continuum(ins_H, ins_dH, kins, 1.0 / N ** 2)
 clean = float(KE.hall(KE.intrinsic(ksi, 0.0), "intrinsic")[0])
 
@@ -306,12 +314,17 @@ r.close("4. insulator: Keldysh Fermi-surface term (Born + ladder, mu in the gap)
 r.close("4. insulator: Keldysh sigma_xy (n V0^2 -> 0) - clean value, same grid", kel0 - clean, 0.0,
         atol=2e-2 * scale, source="continuity of the Fermi sea in the disorder (quantized for N -> infinity)")
 r.close("4. insulator: Keldysh symmetric off-diagonal part", abs(k1[2]), 0.0, atol=1e-9, source="Onsager")
-r.true("4. insulator: Born-Markov kinetic theory, tau^0 first-order Hall - clean value (open)",
-       abs(qkt_hall - clean) > 10 * abs(kel0 - clean) + 1e-6,
-       detail=f"{qkt_hall - clean:.3e} (Keldysh {kel0 - clean:.1e}); symmetric part {qkt_sym:.3e}",
-       source="sea J_E[N0] + J_0 feedback do not cancel: tests/test_extrinsic_electric.py xfail")
+spur = abs(red_hall - clean)
+r.close("4. insulator: kinetic theory (stationary), tau^0 first-order Hall - clean, / Redfield spurious part",
+        abs(qkt_hall - clean) / spur, 0.0, atol=3e-2, source="Fermi-sea sources cancel state by state; O(sigma^2) rest")
+r.close("4. insulator: kinetic theory (stationary), symmetric off-diagonal part / Redfield spurious part",
+        abs(qkt_sym) / spur, 0.0, atol=1e-2, source="Onsager (Keldysh: 0)")
+r.true("4. insulator: Redfield Born-Markov theory, tau^0 first-order Hall - clean value (spurious)",
+       spur > 10 * abs(kel0 - clean) + 1e-6,
+       detail=f"{red_hall - clean:.3e} (Keldysh {kel0 - clean:.1e}); symmetric part {red_sym:.3e}",
+       source="the Redfield J_0 feeds real populations from the Fermi-sea coherence")
 print(f"insulator N = {N}: clean {clean:.5e}, Keldysh(nV2) {k1[0]:.5e}, Keldysh(0) {kel0:.5e}, kinetic tau^0 Hall "
-      f"{qkt_hall:.5e} sym {qkt_sym:.5e} ({time.time() - t0:.1f} s)", flush=True)
+      f"{qkt_hall:.5e} sym {qkt_sym:.5e} Redfield {red_hall:.5e} sym {red_sym:.5e} ({time.time() - t0:.1f} s)", flush=True)
 
 # ------------------------------------------------------------------ figure
 plt, COLOR, INK, MUTED = style()
@@ -340,15 +353,17 @@ ax.semilogx(strong[:, 0], strong[:, 2] / abs(cf["int"]), "s--", color=COLOR["spi
 ax.semilogx(strong[:, 0], strong[:, 3] / abs(cf["int"]), ":", color=COLOR["spin"], lw=1.2, label="no vertex")
 ax.axhline(sin_tot / abs(cf["int"]), color=MUTED, lw=2.5, alpha=0.6, zorder=0, label="Sinitsyn et al. = Boltzmann")
 qk_mu = (cf["int"] + cf["sj"] + cf["adist"] + cf["sk4"] / 3) / abs(cf["int"])
-ax.axhline(qk_mu, color=COLOR["heat"], lw=1.5, label="Born-Markov kinetic theory")
+ax.axhline(qk_mu, color=COLOR["heat"], lw=1.5, ls="--", label="Redfield kinetic theory (v1.1)")
+ax.axhline(sin_tot / abs(cf["int"]), color=COLOR["heat"], lw=1.0, label="stationary kinetic theory")
 ax.set_xlabel(r"$\Gamma/\Delta$"); ax.set_ylabel(r"$\sigma_{xy}/|\sigma^{\rm int}_{xy}|$"); ax.legend(fontsize=6.5)
 ax.set_title("(c) massive Dirac, white noise", fontsize=9)
 ax = axs[3]
-vals = [clean, kel0, k1[0], qkt_hall]
-names = ["clean", "Keldysh\n" + r"$nV_0^2\to0$", "Keldysh\n" + f"$nV_0^2$={nV2:g}", "kinetic\n" + r"$\tau^0$"]
-ax.bar(range(4), vals, color=[MUTED, COLOR["spin"], COLOR["spin"], COLOR["heat"]])
+vals = [clean, kel0, k1[0], qkt_hall, red_hall]
+names = ["clean", "Keldysh\n" + r"$nV_0^2\to0$", "Keldysh\n" + f"$nV_0^2$={nV2:g}", "kinetic\n" + r"$\tau^0$",
+         "Redfield\n" + r"$\tau^0$"]
+ax.bar(range(5), vals, color=[MUTED, COLOR["spin"], COLOR["spin"], COLOR["heat"], "none"], edgecolor=[MUTED, COLOR["spin"], COLOR["spin"], COLOR["heat"], COLOR["heat"]])
 ax.axhline(0.0, color=INK, lw=0.6)
-ax.set_xticks(range(4)); ax.set_xticklabels(names, fontsize=7)
+ax.set_xticks(range(5)); ax.set_xticklabels(names, fontsize=7)
 ax.set_ylabel(r"$\sigma_{xy}\ (e^2/\hbar)$"); ax.set_title(f"(d) band insulator, Born disorder (N = {N})", fontsize=9)
 fig.tight_layout()
 save_figure(fig, "tutorial_72_keldysh_kubo_bastin_streda", out)

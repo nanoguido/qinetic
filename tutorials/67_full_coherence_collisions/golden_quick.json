@@ -37,8 +37,9 @@
   "5. k-local coherence self-energy: D correction / full D correction (smallest gap)": 0.9954574839167288,
   "5. |D correction|, RTA coherences: largest / smallest over the gap scan": 2.7719489844979806,
   "5. |D correction|, full coherences: largest / smallest over the gap scan": 4.577231436726137,
-  "7. Dirac sigma_xx (full Wigner, n V0^2 = 0.05) / Boltzmann (Born populations)": 0.9992347781146422,
-  "7. Dirac extrinsic sigma_xy (tau^0, full - RTA coherences) / Born kinetic parts sj + adist + skew + coh.": 0.9989683474449378,
-  "7. Dirac extrinsic sigma_xy (tau^0) / Sinitsyn 2007: sj + adist + sk^(4a)/3": 0.9970272372629836
+  "7. Dirac sigma_xx (full Wigner, n V0^2 = 0.05) / Boltzmann (Born populations)": 0.9990526496670363,
+  "7. Dirac extrinsic sigma_xy (tau^0, full (fourth=True) - RTA coherences) / kinetic parts (stationary form)": 0.9990519608003923,
+  "7. Dirac extrinsic sigma_xy (tau^0) / Sinitsyn 2007: sj + adist + sk^(4a)": 0.9966207226943391,
+  "7. Dirac, Redfield Born ladder only (fourth=False) / Sinitsyn sj + adist + sk^(4a)/3": 0.9980568851986963
  }
 }

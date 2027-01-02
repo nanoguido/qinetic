@@ -25,6 +25,10 @@ import sys
 import time
 
 import numpy as np
+
+# the Born-Markov (Redfield) collision integral without the fourth-order rates: the theory these checks document
+# (engines.extrinsic_nonlinear, BORN FORMS; README "Born forms")
+LEGACY = dict(form="redfield", fourth=False)
 from scipy.special import erfc
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -120,7 +124,7 @@ for E0 in E_F:
     tc = tau_tr(E0)
     res = {}
     for t in (TILT, -TILT):
-        ex = EE.ElectricNonlinear(cone(E0, lo, hi, NR, NPHI, t), CH, SIG, h=2e-4)
+        ex = EE.ElectricNonlinear(cone(E0, lo, hi, NR, NPHI, t), CH, SIG, h=2e-4, **LEGACY)
         eps = ex.b.L                                                      # (P, 2): tilted energies
         eps0 = np.abs(eps - t * ex.b.k[:, 0, None])                       # untilted |eps0|
         models = {"born": None, "ctau": tc, "tau_e0": tau_tr(eps0), "tau_e": tau_tr(np.abs(eps))}
@@ -134,7 +138,7 @@ for E0 in E_F:
             res[t, "step", name] = ex.run_electric2(1.0, ("full",), sea=False, **kw)["full"]["second"]
         ex.set_collisions(None)
         # PT partner (exact Born, dissipative J_E): H(k_x, -k_y)
-        exm = EE.ElectricNonlinear(cone(E0, lo, hi, NR, NPHI, t, sy=-1.0), CH, SIG, h=2e-4)
+        exm = EE.ElectricNonlinear(cone(E0, lo, hi, NR, NPHI, t, sy=-1.0), CH, SIG, h=2e-4, **LEGACY)
         res[t, "mirror"] = exm.run_electric2(1.0, ("full",), sea=False)["full"]["second"]
     pt2 = lambda key, name: {m: (res[TILT, key, name][m] - res[-TILT, key, name][m]) / (2 * TILT) for m in (-1, 0)}
     parts = {name: {p: -2 * (res[TILT, "parts", name][p] - res[-TILT, "parts", name][p])[1, 0, 1] / (2 * TILT)

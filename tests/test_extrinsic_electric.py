@@ -188,12 +188,13 @@ def test_insulator_clean_second_order_vanishes():
 
 
 @pytest.mark.xfail(strict=True, reason=(
-    "open: in a band insulator the Born kinetic theory with its Fermi-sea terms (interband drift, sea J_E[N0], "
-    "sea J_E2[N0]) leaves a tau^1 second-order current (tau^1 X_yxx = -3.6e-2 "
-    "at nV2 = 0.1, N = 14, 18; sigma = 0.15) and a non-converging tau^0 one.  Root: at first order the sea J_E[N0] populations and the J_0 feed-back of the "
-    "intrinsic coherence do not cancel state by state (they add; "
-    "converged in N = 10-24 and sigma = 0.1-0.25), so J_E2 (which enters at tau^0) cannot remove "
-    "the sea terms."))
+    "open at second order.  First order is fixed: with the stationary Born form (default) the sea J_E[N0] and the J_0 "
+    "feed-back of the intrinsic coherence cancel state by state (tau^0 Hall = clean + O(sigma^2), no symmetric part; "
+    "tests/test_born_forms.py).  Second order, nV2 = 0.1, sigma = 0.15: the tau^1 current now falls as N^-4.8 "
+    "(1.5e-2, 5.6e-3, 1.7e-3, 4.1e-4 at N = 10, 14, 18, 24: a k-grid residue of that cancellation; N = 10 still fails "
+    "the first assert), but the tau^0 current does not converge to zero (2.4e-3, 6.1e-4, 7.6e-4 at N = 14, 18, 24, "
+    "the size of the clean S2, 7.9e-4, with other components): the sea J_E2[N0] term of Atencia et al. does not yet "
+    "cancel the tau^0 sea sources (their Supplement, with the explicit J_E2 sea cancellation, was not available)."))
 def test_insulator_fermi_sea_terms_cancel():
     """Atencia, Xiao and Culcer, PRB 108, L201115 (2023): J_E2[N0] cancels the Fermi-sea parts.  In a band insulator
     (Fermi level in the gap) every Fermi-sea term of the kinetic equation (interband drift sea=True, the interband

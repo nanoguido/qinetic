@@ -19,12 +19,15 @@
   "3. Dirac: constant Gamma = 2e-3, Bastin / sigma^int": 0.9999299851457738,
   "3. Dirac: constant Gamma = 2e-3, Fermi sea / sigma^int": 0.0021581402464323444,
   "3. Dirac, window: Kubo-Streda / Sinitsyn et al.": 0.999999273403849,
-  "3. Dirac, window: Born-Markov kinetic theory / Kubo-Streda": 0.8585812616237912,
-  "3. Dirac, window: (Kubo-Streda - kinetic theory) / (2/3 sk(4a))": 1.0083674946872156,
+  "3. Dirac, window: kinetic theory (stationary Born form) / Kubo-Streda": 0.9981888468928498,
+  "3. Dirac, window: Redfield Born-Markov kinetic theory / Kubo-Streda": 0.8585812616237912,
+  "3. Dirac, window: (Kubo-Streda - Redfield kinetic theory) / (2/3 sk(4a))": 1.0083674946872156,
   "3. Dirac, Gamma ~ Delta: on-shell ladder moves away from the tau^0 limit": true,
   "4. insulator: Keldysh Fermi-surface term (Born + ladder, mu in the gap)": 1.5504955382708218e-11,
   "4. insulator: Keldysh sigma_xy (n V0^2 -> 0) - clean value, same grid": -2.7339708708612118e-05,
   "4. insulator: Keldysh symmetric off-diagonal part": 4.336808689942018e-19,
-  "4. insulator: Born-Markov kinetic theory, tau^0 first-order Hall - clean value (open)": true
+  "4. insulator: kinetic theory (stationary), tau^0 first-order Hall - clean, / Redfield spurious part": 0.005655825332386035,
+  "4. insulator: kinetic theory (stationary), symmetric off-diagonal part / Redfield spurious part": 0.005866530609020623,
+  "4. insulator: Redfield Born-Markov theory, tau^0 first-order Hall - clean value (spurious)": true
  }
 }

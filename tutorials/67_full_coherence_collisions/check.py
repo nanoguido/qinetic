@@ -288,8 +288,11 @@ kk, wk = EX.polar_grid(np.sqrt((E0 - span) ** 2 - Delta ** 2), np.sqrt((E0 + spa
                        p["n_phi"])
 ch = [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(p["nV2"]))]
 wgd = WG.WignerGrid.continuum(H, dH, kk, wk, stats=Window())
-fcd = WG.FullCollision(wgd, ch, sigma=sg, populations=WG.RelaxationRates(tau=1.0 / p["bath"]))   # weak bath: no pile-up
-pd = fcd.population_operator()
+# weak bath: no pile-up; fourth=True: the (a + b) skew rates of omega^(4a) beyond the Redfield ladder (c)
+fcd = WG.FullCollision(wgd, ch, sigma=sg, populations=WG.RelaxationRates(tau=1.0 / p["bath"]), fourth=True)
+# reference (RTA coherences): the Born population operator without the skew rates, so that full - reference is the
+# whole extrinsic part
+pd = WG.FullCollision(wgd, ch, sigma=sg, populations=WG.RelaxationRates(tau=1.0 / p["bath"])).population_operator()
 dsols = [WG.WignerSolver(wgd, 1.0, coherences=fcd), WG.WignerSolver(wgd, 1.0, coherences=fcd.scaled(2.0)),
          WG.WignerSolver(wgd, 1.0, populations=pd), WG.WignerSolver(wgd, 1.0, populations=WG.MatrixCollision(2 * pd.C))]
 qd = p["q"]
@@ -302,19 +305,26 @@ lp = EX.ExtrinsicNonlinear(bd, ch, sg).linear_parts(1.0, "number")
 sgn = float(np.sign(cxx.real / lp["drude"][0, 0]))
 hall = lambda Lm: 0.5 * (Lm[0, 1] - Lm[1, 0])
 ext_w = sgn * ((2 * hd[0] - hd[1]) - (2 * hd[2] - hd[3]))                       # tau^0: a0 = 2 f(n) - f(2n)
-ext_born = sum(hall(lp[kx]) for kx in ("side_jump", "adist", "skew", "coherence"))
+ext_born = sum(hall(lp[kx]) for kx in ("side_jump", "adist", "skew", "skew4ab", "coherence"))
+# the Born-Markov (Redfield) theory without the fourth-order rates (versions <= 1.1): ladder part (c) only
+lpr = EX.ExtrinsicNonlinear(bd, ch, sg, form="redfield", fourth=False).linear_parts(1.0, "number")
+ext_red = sum(hall(lpr[kx]) for kx in ("side_jump", "adist", "skew", "coherence"))
 Es = np.linspace(E0 - 6 * ws, E0 + 6 * ws, 2001)
 wt = np.exp(-0.5 * ((Es - E0) / ws) ** 2) / (np.sqrt(2 * np.pi) * ws) * (Es[1] - Es[0])
 cf = IM.dirac_closed_forms(Es, Delta, 1.0, p["nV2"], 0.0)
-sin = float(np.sum(wt * (2 * cf["sj"] + cf["sk4"] / 3)))
+sin = float(np.sum(wt * (2 * cf["sj"] + cf["sk4"])))
+sin_c = float(np.sum(wt * (2 * cf["sj"] + cf["sk4"] / 3)))
 print(f"Dirac: ext Wigner {ext_w:.5e}, Born parts {ext_born:.5e} (sj {hall(lp['side_jump']):.4e} adist "
-      f"{hall(lp['adist']):.4e} skew {hall(lp['skew']):.4e} coh {hall(lp['coherence']):.4e}), Sinitsyn {sin:.5e}")
+      f"{hall(lp['adist']):.4e} skew {hall(lp['skew']):.4e} coh {hall(lp['coherence']):.4e} skew4ab {hall(lp['skew4ab']):.4e}), "
+      f"Redfield {ext_red:.5e}, Sinitsyn {sin:.5e}")
 r.close("7. Dirac sigma_xx (full Wigner, n V0^2 = 0.05) / Boltzmann (Born populations)", sgn * cxx.real
         / lp["drude"][0, 0], 1.0, rtol=pick(0.02, 0.1), source="extrinsic_nonlinear.linear_parts drude")
-r.close("7. Dirac extrinsic sigma_xy (tau^0, full - RTA coherences) / Born kinetic parts sj + adist + skew + coh.",
-        ext_w / ext_born, 1.0, rtol=pick(0.02, 0.2), source="extrinsic_nonlinear.linear_parts (same Born theory)")
-r.close("7. Dirac extrinsic sigma_xy (tau^0) / Sinitsyn 2007: sj + adist + sk^(4a)/3", ext_w / sin, 1.0,
+r.close("7. Dirac extrinsic sigma_xy (tau^0, full (fourth=True) - RTA coherences) / kinetic parts (stationary form)",
+        ext_w / ext_born, 1.0, rtol=pick(0.02, 0.2), source="extrinsic_nonlinear.linear_parts (Redfield + (a + b) = stationary)")
+r.close("7. Dirac extrinsic sigma_xy (tau^0) / Sinitsyn 2007: sj + adist + sk^(4a)", ext_w / sin, 1.0,
         rtol=pick(0.05, 0.3), source="Sinitsyn et al., PRB 75, 045315 (2007), Eqs. (58), (68)")
+r.close("7. Dirac, Redfield Born ladder only (fourth=False) / Sinitsyn sj + adist + sk^(4a)/3", ext_red / sin_c, 1.0,
+        rtol=pick(0.02, 0.2), source="ladder part (c) of omega^(4a): 1/3 (Sinitsyn et al. 2007, Sec. IV.C)")
 print(f"dirac ({time.time() - t0:.0f} s)", flush=True)
 
 # ------------------------------------------------------------------ figure

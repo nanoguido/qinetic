@@ -13,9 +13,9 @@ formalism, and check that method against another code.
 * **Disorder.** The Born self-energy Σ^R(ε) = Σ_s n V0² ∫ U G U and the ladder vertex are built from the same
   impurity channels as the kinetic theory (`impurity.ImpurityChannel`).
 * **What the kinetic theory keeps.** For massive Dirac fermions the ladder gives the full non-crossing result of
-  Sinitsyn et al.: intrinsic + side jump + anomalous distribution + skew ω^(4a). The Born-Markov kinetic equation
-  keeps only the ladder part (c) of ω^(4a), one third of it. The other two thirds are T^(1)*T^(3) terms, fourth order
-  in the impurity potential, outside a second-order collision integral.
+  Sinitsyn et al.: intrinsic + side jump + anomalous distribution + skew ω^(4a). The kinetic theory in its default,
+  stationary Born form (Atencia, Xiao & Culcer 2023) keeps the whole ω^(4a); the Born-Markov (Redfield) form of
+  versions ≤ 1.1 keeps only the ladder part (c), one third of it. This tutorial found that gap, and it was closed.
 
 **References:**
 * A. Bastin, C. Lewiner, O. Betbeder-Matibet and P. Nozières, J. Phys. Chem. Solids **32**, 1811 (1971)
@@ -54,7 +54,7 @@ s = KE.streda_surface(ks, mu, bd.self_energy(mu, "onshell", width=0.01), disorde
 
 (a) Haldane model: the Fermi-surface and Fermi-sea parts add up to the Bastin value; Γ → 0 gives the Berry
 curvature; the insulator stays quantized. (b) Deviation between ju_WIP and Qinetic on the same k points.
-(c) Massive Dirac fermions: the Kubo-Streda ladder against the Born-Markov kinetic theory; beyond Γ ≪ Δ.
+(c) Massive Dirac fermions: the Kubo-Streda ladder against the stationary kinetic theory; beyond Γ ≪ Δ.
 (d) Band insulator with Born disorder: Keldysh against the kinetic theory.
 
 ## Comparison (`check.py`)
@@ -87,8 +87,9 @@ curvature; the insulator stays quantized. (b) Deviation between ju_WIP and Qinet
 | σ_xx nV0² (ladder) / Sinitsyn et al. | 0.9996 | 1 |
 | package Boltzmann (4th-order rates) / Kubo-Streda | 1.00000 | 1 |
 | constant Γ: Fermi sea / σ^int | 0.002 | 0 (μ in a band) |
-| Born-Markov kinetic theory / Kubo-Streda (window) | 0.8586 | 0.8598 (it keeps sk(4a)/3) |
-| (Kubo-Streda − kinetic theory) / (2/3 sk(4a)) | 1.008 | 1 |
+| kinetic theory (stationary Born form, default) / Kubo-Streda (window) | 0.9982 | 1 (O(σ²) broadening shift) |
+| Redfield (Born-Markov) kinetic theory / Kubo-Streda | 0.8586 | 0.8598 (it keeps sk(4a)/3) |
+| (Kubo-Streda − Redfield kinetic theory) / (2/3 sk(4a)) | 1.008 | 1 |
 | on-shell ladder at Γ/Δ = 0.47 / weak-disorder limit | 0.70 | — |
 
 **Band insulator with Born disorder (model of `tests/test_extrinsic_electric.py`, N = 14, nV0² = 0.1).**
@@ -97,22 +98,27 @@ curvature; the insulator stays quantized. (b) Deviation between ju_WIP and Qinet
 |---|---|
 | Keldysh Fermi-surface term (μ in the gap) | 2e-11 |
 | Keldysh σ_xy (nV0² → 0) − clean value, same grid | −1.0e-5 |
-| kinetic theory, τ⁰ first-order Hall − clean value | 1.3e-2 (clean value 3.2e-4) |
-| kinetic theory, symmetric off-diagonal part | −4.1e-3 |
+| kinetic theory (stationary, default), τ⁰ first-order Hall − clean value | 0.6 % of the Redfield value, O(σ²) |
+| kinetic theory (stationary), symmetric off-diagonal part | 0.6 % of the Redfield value |
+| Redfield kinetic theory, τ⁰ first-order Hall − clean value | 1.3e-2 (clean value 3.2e-4) |
+| Redfield kinetic theory, symmetric off-diagonal part | −4.1e-3 |
 
 ## What the numbers say
 
 * **Kubo-Streda = Boltzmann inside Qinetic.** The ladder reproduces Sinitsyn et al. to 10⁻⁶ and the package's
   semiclassical Boltzmann theory with the fourth-order skew rate (`impurity.ImpurityTransport`) to 10⁻⁶.
-* **The Born-Markov kinetic equation is short by (a + b).** `engines.wigner.FullCollision` and
-  `extrinsic_nonlinear` (tutorial 67) miss exactly 2/3 of the Gaussian skew ω^(4a), 14 % of σ_xy here.
+* **The Born-Markov (Redfield) kinetic equation is short by (a + b)**: exactly 2/3 of the Gaussian skew ω^(4a), 14 %
+  of σ_xy here. The stationary Born form, now the default of `extrinsic_nonlinear`, contains them and agrees with
+  Kubo-Streda to the O(σ²) broadening shift; `FullCollision(fourth=True)` and `form="redfield", fourth=True` add them
+  to the Redfield form (tutorial 67).
 * **Γ ~ Δ.** The τ⁰ coefficient of the kinetic theory is the weak-disorder limit. At Γ/Δ = 0.47 the on-shell ladder
   is 30 % smaller; the principal part of Σ (band renormalization, cutoff dependent for a continuum model) moves it
   the other way.
 * **Band insulator.** Keldysh has no Fermi-surface term in the gap, and its Fermi sea goes back to the clean value
-  as the disorder vanishes. The kinetic theory with its Fermi-sea terms keeps a τ⁰ first-order current, 40 times the
-  clean value, and a symmetric off-diagonal part. This is the first-order root of the open xfail
-  `test_insulator_fermi_sea_terms_cancel`.
+  as the disorder vanishes. In the Redfield form the kinetic theory's Fermi-sea terms kept a τ⁰ first-order current, 40 times
+  the clean value, and a symmetric off-diagonal part. In the stationary form these sources cancel state by state and
+  the insulator keeps its clean Hall conductivity, as Keldysh says. The second-order cancellation
+  (`test_insulator_fermi_sea_terms_cancel`) is still open at τ⁰.
 * **ju_WIP.** The constant-Γ Bastin Hall conductivity of ju_WIP and of Qinetic agree to round-off. Its output is
   π σ_xy / V_cell (atomic units): Σ_k / (N_k V_cell) without the 1/π. Its k-space models receive the relative
   k point, so for them σ_xy = ju_WIP × V_cell / (4π³). With Wannier centres the intracell-position convention

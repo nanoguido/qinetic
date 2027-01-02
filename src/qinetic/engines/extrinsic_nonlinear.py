@@ -10,14 +10,15 @@ Density matrix N (orbital basis, the convention of engines.kinetic: dN/dt = -i [
 nambu Tr[(eta A) N]), Wigner representation N(r, k), uniform statistical drive (temperature T(r) = T0 + r.grad T):
     dN/dt = -i [K, N] - (1/2) {V_a, d_a N} + (i/8) [W_ab, d_a d_b N] + J[N].
 The first three terms are those of QKTGrid.realgrad_series; the relaxation-time term -(N - N_loc)/tau is replaced by
-the disorder collision integral of the Born-Markov approximation (D. Culcer, A. Sekine and A. H. MacDonald, PRB 96,
-035106 (2017), Eq. (9); R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), Eq. (2)):
-    J[N] = - int_0^inf dt < [W, [e^{-i K t} W e^{i K t}, N]] >,       W = eta U_imp,
+the disorder collision integral of the Born approximation (D. Culcer, A. Sekine and A. H. MacDonald, PRB 96,
+035106 (2017); R. B. Atencia, D. Xiao and D. Culcer, PRB 108, L201115 (2023), Eqs. (1), (2)):
+    J[N] = -i < [W, g] >,     g = -i int_0^inf dt e^{-i K t} [W, N] e^{i K t},       W = eta U_imp,
 disorder average < > over impurities at random positions (concentration n, <V^2> = V0^2, profile U of
 impurity.ImpurityChannel), the time integral keeping the energy-conserving part pi delta(L_n - L_m) (the principal
-part is dropped as in Culcer et al.; Gaussian delta of width sigma on a grid; principal=True keeps it).  For massive
-Dirac fermions this delta-only Born theory gives the side jump and the anomalous distribution of Sinitsyn et al.
-exactly and the ladder part (c) of the Gaussian skew scattering, 1/3 of omega^(4a) (tests, tutorial 47).
+part is dropped as in Culcer et al.; Gaussian delta of width sigma on a grid; principal=True keeps it).  This is the
+stationary form (form='stationary', the default; BORN FORMS below).  For massive Dirac fermions it gives the
+side jump, the anomalous distribution and the whole Gaussian skew scattering omega^(4a) of Sinitsyn et al.
+(tests/test_born_forms.py, tutorials 67 and 72).
 Adaptations, stated explicitly:
   * bosons: the equation of motion of N is linear with the generator K = eta H (para-unitary, not Hermitian), so the
     Born-Markov reduction is the same as for fermions with the spectral projectors P_n = T e_n e_n^T T^-1 of K
@@ -105,6 +106,40 @@ PT-even (skew and shift both reverse between alpha and beta), so it survives in 
 A single-site (rank-1) profile has a factorized T matrix and no skew scattering (impurity.site_impurities);
 cluster impurities (impurity.cluster_impurity) have.
 
+BORN FORMS (form) AND THE FOURTH ORDER (fourth)
+-----------------------------------------------
+'stationary' (default): the propagator acts on the whole commutator, g = -i int e^{-iKt} [W, N] e^{iKt}, exact in the
+Born approximation for a stationary density matrix (the dc response) and the form of the fluctuating part in
+Atencia, Xiao and Culcer 2023, Eq. (2) (also the g0 of J_E below).  'redfield': the Born-Markov (Redfield)
+approximation J[N] = - int_0^inf dt <[W, [e^{-iKt} W e^{iKt}, N]]>, which assumes that the coherences precess freely
+during the collision (Culcer, Sekine and MacDonald 2017; the behaviour of versions <= 1.1).  The two forms agree on
+the populations; on an interband coherence rho_nm they differ by which energy enters the delta function of the
+out-scattering terms (the energy of the output state in the stationary form, the partner energy L_m in Redfield).
+Consequences (tests/test_born_forms.py, tutorial 72):
+  * the stationary J_DO G J_OD (population -> disorder-induced coherence -> population) is the complete Gaussian skew
+    rate omega^(4a) of Sinitsyn et al. (PRB 75, 045315 (2007), Sec. IV.C): the ladder part (c) and the T^(1)* T^(3)
+    terms (a, b), the on-shell Born self-energy next to a virtual interband state.  The Redfield form keeps (c) only
+    (1/3 of omega^(4a) for massive Dirac fermions, 14 % of sigma_xy at Delta/E = 0.43);
+  * fourth=True adds the (a + b) rates explicitly as a population term (BornCollisions.skew_rates4_ab,
+    superoperator4; scaled as z^2 on the Cauchy circle); default: on for 'redfield', off for 'stationary' (which
+    contains them).  Redfield + fourth and stationary give the same massive-Dirac sigma_xy (to 3e-5 here);
+  * the Fermi-sea terms cancel in the stationary form: the populations that J_0 feeds from the intrinsic (Fermi-sea)
+    coherence and the interband (virtual screening) part of J_E[N0] cancel state by state, so in a band insulator
+    the tau^0 Hall conductivity is the clean (TKNN) value up to O(sigma^2) and there is no symmetric part (Keldysh:
+    engines.keldysh, tutorial 72).  In the Redfield form they do not cancel (a spurious tau^0 current); there the
+    interband J_E[N0] is left out (fermi_surface=True).  Defaults: fermi_surface = True for 'redfield' and
+    = not sea (the Fermi-sea J_E[N0] kept with the interband drift) for 'stationary'.
+In Keldysh language the Redfield form is a closure of the Kadanoff-Baym type (free precession of the coherence
+during the collision), while the stationary form needs none at Born order for a dc state.  E. Trukhan and N. H. Protik,
+arXiv:2512.04835 (2025) derive the interband terms of the matrix Boltzmann equation from the Keldysh equation with
+band non-diagonal impurity and phonon self-energies and a symmetrized ansatz G^K = -(i/2){A, h}, and work out
+carefully which approximations such equations need.  Their scope (linear, homogeneous, first Born) does not
+include Hall, skew or Fermi-sea terms, so there is no number to compare; they also find occupations and coherences
+interdependent and the rule Gamma_nm = (Gamma_n + Gamma_m)/2 not general, as the full collision operator here does.
+The gradient corrections J1, J2 (thermal drive) use the same form at finite q (the Wigner pair k +- q/2, intermediate
+states of the out-scattering terms at k').  For the thermal drive the stationary form moves the anomalous
+distribution from J1 into the feedback of the intrinsic coherence ('coherence' in linear_parts), with the same sum.
+
 CROSSED DIAGRAMS
 ----------------
 Gaussian skew scattering beyond the ladder comes from pairs of close impurities (the X and Psi diagrams of I. A. Ado,
@@ -122,10 +157,8 @@ first order in Phi of the Born term with the fluctuating density matrix propagat
 impurity (field_correction_equilibrium); its intraband part is the anomalous distribution of the side-jump theory
 (equal to the side jump for massive Dirac fermions, Sinitsyn et al. 2007, Eq. (58): "J_E doubles the side jump",
 R. B. Atencia, Q. Niu and D. Culcer, PRR 4, 013001 (2022)), its interband part is the virtual screening cloud of the
-filled bands, a Fermi-sea term that the Born-Markov equation would relax as a real population (in a band insulator
-it does not cancel the intrinsic coherence fed back by J_0: the two add and leave a spurious current,
-tests/test_extrinsic_electric.py::test_insulator_fermi_sea_terms_cancel, strict xfail); it is left out (fermi_surface=True; Atencia et al. remove the Fermi-sea terms
-with J_E2).  Second order: (i[K,.] - z J) rho2 = -F.D_k rho1 + z J_E[rho1], Laurent coefficients as for the thermal
+filled bands, a Fermi-sea term: in the stationary form it cancels the populations fed by the intrinsic coherence
+(BORN FORMS); in the Redfield form it does not and is left out (fermi_surface=True).  Second order: (i[K,.] - z J) rho2 = -F.D_k rho1 + z J_E[rho1], Laurent coefficients as for the thermal
 drive (run_electric); J_E2[N0] (second order in F) is not included.
 
 Units: hbar = k_B = 1; second-order coefficients per cell, j_c = -sum kappa^(2)_{c;ab} d_aT d_bT (responses).
@@ -312,9 +345,14 @@ class BornCollisions:
     """The Born collision integral J_q of impurity channels on Bands (module text), the superoperator of J_0 on the
     eigenbasis of K and the finite-difference gradient corrections J1_g, J2_gg."""
 
-    def __init__(self, bands, channels, sigma, cutoff=8.0, h=2e-3, principal=False, third=False):
+    FORMS = ("redfield", "stationary")
+
+    def __init__(self, bands, channels, sigma, cutoff=8.0, h=2e-3, principal=False, third=False, form="redfield"):
         self.b = bands
         self.principal = bool(principal)
+        if form not in self.FORMS:
+            raise ValueError(f"BornCollisions: form must be one of {self.FORMS}")
+        self.form = form                # J_0 on coherences: Redfield or stationary (module text, BORN FORMS)
         self.channels = [c for c in _channels(channels) if isinstance(c, ImpurityChannel) and c.nV2 != 0]
         if not self.channels:
             raise ValueError("BornCollisions: no impurity channel with n V0^2 != 0")
@@ -383,6 +421,12 @@ class BornCollisions:
         b = self.b
         P = b.P
         q = np.asarray(q, float)
+        if self.form == "stationary":               # through the superoperator (Sup_q @ to_qp(X) = to_qp(J_q[X]))
+            Sup = self.superoperator(q, workers=workers, block=block)[0]
+            Xt = b.to_qp(np.asarray(Xper, complex))
+            sh = Xt.shape
+            out = (Sup @ Xt.reshape(-1, P * b.d * b.d).T).T.reshape(sh)
+            return b.from_qp(out)
         ph = b.phase(b.k)
         X = np.conj(ph)[:, :, None] * np.asarray(Xper) * ph[:, None, :]       # periodic -> position including
         ctx = self._eig_context(q)
@@ -480,6 +524,69 @@ class BornCollisions:
             Sup[:, a, a, :, n_, n_] = np.transpose(om[:, a, :, :], (2, 0, 1))
         return Sup.reshape(P * d * d, P * d * d)
 
+    # ---- fourth order in the impurity potential (Gaussian): the T^(1)* T^(3) skew rates that J_0 cannot produce
+    def skew_rates4_ab(self):
+        """Antisymmetric fourth-order rates omega^(4a)_(a+b) (P d, P d), flat index (k, n), rate density from (p, m)
+        into (k, n) (no measure): the T^(1)* x T^(3) terms of the Gaussian golden rule (N. A. Sinitsyn et al., PRB 75,
+        045315 (2007), Sec. IV.C, diagrams (a) and (b) of omega^(4a); impurity.skew_rates_fourth, parts 'ab'),
+        in the eigenbasis of K with the matrix elements G^s_{ll'} = (T^-1 W_s T)_{ll'} of every channel s:
+            omega_{ll'} = (2 pi)^2 sum_{s,t} n_s V_s^2 n_t V_t^2 delta(L_l - L_l')
+                          Im{ G^s_{l'l} [ sum_{m != n'} G^s_{l,(k'm)} Z^t_{(k'm),l'} / (L_l' - L_m(k'))
+                                         + sum_{m != n} Z^t_{l,(km)} / (L_l - L_m(k)) G^s_{(km),l'} ] },
+            Z^t_{x,y} = sum_l'' m_l'' G^t_{x,l''} delta(L - L_l'') G^t_{l'',y}      (L = L_l' in the first term, L_l in
+        the second): the on-shell (imaginary) part of the Born self-energy next to a virtual interband state of the
+        same momentum, antisymmetrized.  Degenerate partners (|L_n - L_m| <= 1e-7 max|L|) are left out of the reduced
+        resolvent.  Particle-hole pairs are closed as in _Y.  The ladder part (c) of omega^(4a) is already in J_0
+        (the population -> coherence -> population blocks); these (a + b) terms are 2/3 of omega^(4a) for massive
+        Dirac fermions."""
+        b = self.b
+        P, d = b.P, b.d
+        n = P * d
+        ph = b.phase(b.k)
+        Tpi, Tipi = np.conj(ph)[:, :, None] * b.T, b.Ti * ph[:, None, :]
+        L = b.L.reshape(-1)
+        D = self._I(L[:, None] - L[None, :], principal=False) / np.pi     # delta_sigma(L_l - L_l')
+        if self.pair_free:
+            D = np.where(L[:, None] * L[None, :] > 0, D, 0.0)
+        mflat = np.repeat(b.meas, d)
+        dL = b.L[:, None, :] - b.L[:, :, None]                          # [k, m, n] = L_n(k) - L_m(k)
+        tol = 1e-7 * max(1.0, float(np.max(np.abs(b.L))))
+        Rinv = np.where(np.abs(dL) > tol, 1.0 / np.where(np.abs(dL) > tol, dL, 1.0), 0.0)
+        G = [np.swapaxes(_sandwich(Tipi, self._W(i, b.k, b.k), Tpi), 1, 2).reshape(n, n)
+             for i in range(len(self.channels))]
+        kk = np.arange(P)
+        out = np.zeros((n, n))
+        for s, cs in enumerate(self.channels):
+            Gs = G[s]
+            for t, ct in enumerate(self.channels):
+                Gt = G[t]
+                # (a): Z^t with the delta at the energy of the column state l'
+                Za = (Gt @ ((mflat[:, None] * D) * Gt)).reshape(P, d, P, d)[kk, :, kk, :]       # [k', m, n']
+                first = np.einsum("lkm,kmn->lkn", Gs.reshape(n, P, d), Za * Rinv).reshape(n, n)
+                # (b): Z^t with the delta at the energy of the row state l
+                Zb = (((Gt * D) * mflat[None, :]) @ Gt).reshape(P, d, P, d)[kk, :, kk, :]       # [k, n, m]
+                second = np.einsum("knm,kml->knl", Zb * np.swapaxes(Rinv, 1, 2),
+                                   Gs.reshape(P, d, n)).reshape(n, n)
+                om = (2 * np.pi) ** 2 * cs.nV2 * ct.nV2 * D * np.imag(Gs.T * (first + second))
+                out += 0.5 * (om - om.T)
+        return out
+
+    def superoperator4(self):
+        """Population block of the fourth-order (a + b) skew term (skew_rates4_ab) on the eigenbasis of K, the
+        superoperator layout of superoperator3: d rho_l / dt = sum_l' m_l' omega_{ll'} (rho_l' + rho_l).  It scales
+        as (n V0^2)^2 (z^2 on the Cauchy circle).  Momentum local: its coordinate shift (a correction to the side
+        jump at the next order in the disorder) is not included."""
+        b = self.b
+        P, d = b.P, b.d
+        Sup = np.zeros((P, d, d, P, d, d), complex)
+        om = self.skew_rates4_ab() * np.repeat(b.meas, d)[None, :]
+        om = om + np.diag(om.sum(axis=1))
+        om = om.reshape(P, d, P, d)
+        n_ = np.arange(d)
+        for a in range(d):
+            Sup[:, a, a, :, n_, n_] = np.transpose(om[:, a, :, :], (2, 0, 1))
+        return Sup.reshape(P * d * d, P * d * d)
+
     def J1(self, Xper, g):
         """sum_a g_a J1^a[X] = -i d/de J_{e g}[X] at e = 0 (central difference)."""
         g = np.asarray(g, float)
@@ -506,9 +613,10 @@ class BornCollisions:
         the sigma -> 0 limit of _g0 evaluated exactly (divided differences: no broadening of the Fermi function).
         fermi_surface=True keeps the intraband pairs (n = m) only: the interband part, (f_v - f_c) / (L_c - L_v), is
         the virtual (Fermi-sea) screening cloud of the filled bands; inserted in J_E it would be relaxed by J_0 as if
-        it were a real population of the empty states; in a band insulator it does not cancel the intrinsic
-        coherence fed back by J_0 (tests: test_insulator_fermi_sea_terms_cancel, strict xfail).  Atencia et al. remove such Fermi-sea terms with the second-order correction J_E2
-        ("in the same way as in linear response"); here they are left out from the start.
+        it were a real population of the empty states by the Redfield J_0; in the stationary form it cancels the
+        intrinsic coherence fed back by J_0 state by state (BORN FORMS; tests/test_born_forms.py).  Default
+        (fermi_surface=None at the callers): left out for form='redfield', kept with the interband drift for
+        'stationary'.
         eB: the eigen-data of the second momentum (default e; row/column slices), scale: the energy scale of the
         degeneracy tests (default max(1, max |L|) of e and eB; pass the full grid's for slices)."""
         LA_, TmA, TiA = e
@@ -529,7 +637,7 @@ class BornCollisions:
             dd = dd * np.eye(dd.shape[-1])[None, None]
         return _sandwich(TmA, G * dd, TiB)
 
-    def field_correction_equilibrium(self, T, F, outer_principal=None, fermi_surface=True, workers=None,
+    def field_correction_equilibrium(self, T, F, outer_principal=None, fermi_surface=None, workers=None,
                                      block=None):
         """J_E[N0] of the equilibrium density matrix (field_correction with X = N0 = f(K)), with g0 from the exact
         static response (_g0_static) at the shifted momenta k + h F, k' + h F (N0 shifted with the bands, so no
@@ -546,6 +654,8 @@ class BornCollisions:
         F = np.asarray(F, float)
         k = b.k
         P = b.P
+        if fermi_surface is None:
+            fermi_surface = self.form == "redfield"
         h = self.h / max(1.0, float(np.linalg.norm(F)))
         ph = b.phase(k)
         e0 = self._eig_pi(k)
@@ -629,7 +739,7 @@ class BornCollisions:
             out -= ch.nV2 * (t1 - t2)
         return ph[:, :, None] * out * np.conj(ph)[:, None, :]
 
-    def superoperator(self, q=(0.0, 0.0), workers=None, block=None):
+    def superoperator(self, q=(0.0, 0.0), workers=None, block=None, form=None):
         """J_q on the eigenbasis of K at the grid points (the Bands' own T, Ti; input rho~(k'), output at k):
         matrix (P d^2, P d^2), index (k, a, b) of rho~_ab(k), so that Sup_q @ to_qp(X) = to_qp(apply_q(X)).  At
         q = 0 (J_0) also the out-scattering (quasiparticle) rates 1/tau_n(k) (P, d); otherwise rates is None.
@@ -642,7 +752,7 @@ class BornCollisions:
         if block is None:
             block = max(8, -(-P // 48))
         blocks = [np.arange(s, min(s + block, P)) for s in range(0, P, block)]
-        parts = parallel.pmap(lambda r: self.superoperator_rows(q, r, ctx), blocks, workers=workers)
+        parts = parallel.pmap(lambda r: self.superoperator_rows(q, r, ctx, form), blocks, workers=workers)
         Sup = np.concatenate([x[0] for x in parts], axis=0)
         rates = np.concatenate([x[1] for x in parts], axis=0) if not np.any(q) else None
         return Sup.reshape(P * d * d, P * d * d), rates
@@ -658,14 +768,106 @@ class BornCollisions:
         em = e0 if not np.any(q) else self._eig_pi(k - 0.5 * q)
         return e0, ep, em
 
-    def superoperator_rows(self, q, rows, ctx=None):
+    def _stationary_rows(self, r, ctx):
+        """Rows r of the q = 0 superoperator in the stationary form (module text, BORN FORMS):
+            J[X] = - < [W, I o [W, X]] >,     (I o M)(k', k) = sum_nm P_n(k') M P_m(k) I(L_n(k') - L_m(k)),
+        the fluctuating part g = -i int_0^inf ds e^{-iKs} [W, X] e^{iKs} of a stationary density matrix (R. B. Atencia,
+        D. Xiao and D. Culcer, PRB 108, L201115 (2023), Eq. (2); the g0 of field_correction).  In the eigenbasis,
+        G(k, k') = T^-1(k) W T(k'), I_{nm}(k', k) = I(L_n(k') - L_m(k)):
+            t1: y_ad(k) += sum m' G_an(k,k') G_nb(k',k) I_nd(k',k) x_bd(k)         t4: x_ab(k) G_bn(k,k') I_an(k,k') G_nd(k',k)
+            t2: y_am(k) += sum m' G_an(k,k') x_nb(k') G_bm(k',k) I_nm(k',k)        t3: G_an(k,k') x_nc(k') G_cm(k',k) I_ac(k,k')
+        J = -n V0^2 (t1 - t2 - t3 + t4).  On populations (x diagonal) it is the Redfield form exactly."""
+        b = self.b
+        P, d = b.P, b.d
+        k = b.k
+        L, Tpi, Tipi = ctx[0]
+        m = b.meas
+        R = len(r)
+        Sup = np.zeros((R, d, d, P, d, d), complex)
+        rates = np.zeros((R, d))
+        idx = np.arange(R)
+        Dc = self._I(L[:, None, :, None] - L[r][None, :, None, :])       # [k', k, n, m] = I(L_n(k') - L_m(k))
+        Dr = self._I(L[r][:, None, :, None] - L[None, :, None, :])       # [k, k', a, n] = I(L_a(k) - L_n(k'))
+        if self.pair_free:
+            Dc = np.where(L[:, None, :, None] * L[r][None, :, None, :] > 0, Dc, 0.0)
+            Dr = np.where(L[r][:, None, :, None] * L[None, :, None, :] > 0, Dr, 0.0)
+        for i, ch in enumerate(self.channels):
+            lam = ch.nV2
+            G = _sandwich(Tipi[r], self._W(i, k[r], k), Tpi)              # (R, P, d, d): G(k, k')
+            Gt = _sandwich(Tipi, self._W(i, k, k[r]), Tpi[r])             # (P, R, d, d): G(k', k)
+            T1 = np.einsum("j,ijan,jinb,jind->iabd", m, G, Gt, Dc, optimize=True)
+            T4 = np.einsum("j,ijbn,ijan,jind->iabd", m, G, Dr, Gt, optimize=True)
+            for a_ in range(d):
+                for d_ in range(d):
+                    Sup[idx, a_, d_, r, :, d_] += -lam * T1[:, a_, :, d_]          # input (b, d)
+                    Sup[idx, a_, d_, r, a_, :] += -lam * T4[:, a_, :, d_]          # input (a, b)
+            rates += lam * 2 * np.real(np.einsum("iaaa->ia", T1))
+            mm = m[None, None, None, :, None, None]
+            Sup += lam * mm * np.einsum("ijan,jibm,jinm->iamjnb", G, Gt, Dc, optimize=True)      # t2
+            Sup += lam * mm * np.einsum("ijan,jicm,ijac->iamjnc", G, Gt, Dr, optimize=True)      # t3
+        return Sup, rates
+
+    def _stationary_rows_q(self, q, r, ctx):
+        """Rows r of the superoperator J_q in the stationary form at finite q (Wigner pair k + q/2, k - q/2; module
+        text, BORN FORMS).  With X(k) = <k+|rho|k-> and intermediate momenta k' (unshifted) in the out-scattering
+        terms, as the Redfield form:
+            t1 = sum_k' W(k+,k') I_{k',k-} o [W(k',k+) X(k)]            t4 = sum_k' I_{k+,k'} o [X(k) W(k-,k')] W(k',k-)
+            t2 = sum_k' W(k+,k'+) I_{k'+,k-} o [X(k') W(k'-,k-)]          t3 = sum_k' I_{k+,k'-} o [W(k+,k'+) X(k')] W(k'-,k-)
+        J_q = -n V0^2 (t1 - t2 - t3 + t4), written on the eigenbasis of K at the grid points (input and output) with the
+        projectors of I o at the shifted momenta (overlaps B+- = T0^-1 T+-)."""
+        b = self.b
+        P, d = b.P, b.d
+        k = b.k
+        kp, km = k + 0.5 * q, k - 0.5 * q
+        (L0, T0, Ti0), (Lp, Tp, Tip), (Lm, Tm, Tim) = ctx
+        m = b.meas
+        R = len(r)
+        Sup = np.zeros((R, d, d, P, d, d), complex)
+        idx = np.arange(R)
+        Bp, Bpi, Bm, Bmi = Ti0 @ Tp, Tip @ T0, Ti0 @ Tm, Tim @ T0
+
+        def II(LA, LB):                                 # [A, B, n, m] = I(LA_n - LB_m)
+            x = LA[:, None, :, None] - LB[None, :, None, :]
+            out = self._I(x)
+            if self.pair_free:
+                out = np.where(LA[:, None, :, None] * LB[None, :, None, :] > 0, out, 0.0)
+            return out
+
+        I1, I4 = II(L0, Lm[r]), II(Lp[r], L0)           # [k', k], [k, k']
+        I2, I3 = II(Lp, Lm[r]), II(Lp[r], Lm)           # [k'+, k-], [k+, k'-]
+        mm = m[None, None, None, :, None, None]
+        for i, ch in enumerate(self.channels):
+            lam = ch.nV2
+            G1 = _sandwich(Ti0[r], self._W(i, kp[r], k), T0)             # [k, k'] = T0^-1(k) W(k+, k') T0(k')
+            G2 = _sandwich(Ti0, self._W(i, k, kp[r]), T0[r])             # [k', k]
+            T1 = np.einsum("j,ijan,jinb,jinm->iabm", m, G1, G2, I1, optimize=True)
+            C1 = np.einsum("iabm,icm,imd->iadbc", T1, Bm[r], Bmi[r], optimize=True)
+            G4a = _sandwich(Ti0[r], self._W(i, km[r], k), T0)            # [k, k']: W(k-, k')
+            G4b = _sandwich(Ti0, self._W(i, k, km[r]), T0[r])            # [k', k]: W(k', k-)
+            T4 = np.einsum("j,ijcm,jimd,ijnm->incd", m, G4a, G4b, I4, optimize=True)
+            C4 = np.einsum("ian,inb,incd->iadbc", Bp[r], Bpi[r], T4, optimize=True)
+            Sup[idx, :, :, r, :, :] += -lam * (C1 + C4)
+            H2a = _sandwich(Ti0[r], self._W(i, kp[r], kp), Tp)           # [k, k']: W(k+, k'+), T+(k')
+            H2b = _sandwich(Ti0, self._W(i, km, km[r]), Tm[r])           # [k', k]: W(k'-, k-), T-(k)
+            Sup += lam * mm * np.einsum("ijan,jnp,jicm,imd,jinm->iadjpc", H2a, Bpi, H2b, Bmi[r], I2, optimize=True)
+            H3a = _sandwich(Tip[r], self._W(i, kp[r], kp), T0)           # [k, k']: T+^-1(k) W(k+, k'+) T0(k')
+            H3b = _sandwich(Tim, self._W(i, km, km[r]), T0[r])           # [k', k]: T-^-1(k') W(k'-, k-) T0(k)
+            Sup += lam * mm * np.einsum("ian,ijnp,jcm,jimd,ijnm->iadjpc", Bp[r], H3a, Bm, H3b, I3, optimize=True)
+        return Sup, np.zeros((R, d))
+
+    def superoperator_rows(self, q, rows, ctx=None, form=None):
         """Rows k in `rows` of superoperator(q): (Sup (R, d, d, P, d, d), rates (R, d) or zeros).  Every row needs
-        the vertices from its own momentum to all others and back (W, Y sliced by rows and by columns)."""
+        the vertices from its own momentum to all others and back (W, Y sliced by rows and by columns).
+        form: "redfield" or "stationary" (default self.form; module text, BORN FORMS)."""
         b = self.b
         P, d = b.P, b.d
         q = np.asarray(q, float)
         r = np.asarray(rows, dtype=int)
         ctx = self._sup_context(q) if ctx is None else ctx
+        if form is None:
+            form = self.form
+        if form == "stationary":
+            return self._stationary_rows(r, ctx) if not np.any(q) else self._stationary_rows_q(q, r, ctx)
         Tpi, Tipi = ctx[0][1], ctx[0][2]
         m = b.meas
         R = len(r)
@@ -719,13 +921,17 @@ class ExtrinsicNonlinear:
     once (the superoperator, the null vectors)."""
 
     def __init__(self, bands, channels, sigma, cutoff=8.0, h=2e-3, n_cauchy=12, radius=None, degen_tol=1e-7,
-                 principal=False, third=False, third_scale=1.0):
+                 principal=False, third=False, third_scale=1.0, form="stationary", fourth=None):
         self.b = bands
-        self.coll = BornCollisions(bands, channels, sigma, cutoff, h, principal, third)
+        self.coll = BornCollisions(bands, channels, sigma, cutoff, h, principal, third, form=form)
+        self.form = form
         self.J0b, self.rates = self.coll.superoperator()
         self.J03 = self.coll.superoperator3() if self.coll.third_idx else None
         self.third_scale = float(third_scale)
         self.J0 = self.J0b if self.J03 is None else self.J0b + self.third_scale * self.J03
+        # fourth order (Gaussian, T^(1)* T^(3)): the (a + b) skew rates of omega^(4a), ~ (n V0^2)^2 (module text)
+        self.fourth = (form == "redfield") if fourth is None else bool(fourth)
+        self.J04 = self.coll.superoperator4() if self.fourth else None
         b = bands
         P, d = b.P, b.d
         self.n = P * d * d
@@ -742,6 +948,10 @@ class ExtrinsicNonlinear:
             if self.J03 is not None:          # bound for any third_scale up to max(1, |third_scale|)
                 norm += max(1.0, abs(self.third_scale)) * np.max(np.sum(np.abs(self.J03), axis=1))
             radius = 0.25 * gap / max(norm, 1e-300)
+            if self.J04 is not None:          # r norm + r^2 norm4 = gap / 4
+                n4 = float(np.max(np.sum(np.abs(self.J04), axis=1)))
+                if n4 > 0:
+                    radius = min(radius, 0.5 * gap / (norm + np.sqrt(norm ** 2 + n4 * gap)))
         self.radius = float(radius)
         floor = 1e-12 * max(float(np.max(self.rates)), 1e-300)
         self.tau = 1.0 / np.maximum(self.rates, floor)
@@ -789,7 +999,10 @@ class ExtrinsicNonlinear:
                 J[np.ix_(Dp, Dp)] = self.J0[np.ix_(Dp, Dp)]
             else:
                 raise ValueError(f"variant must be one of {VARIANTS}")
-        return np.diag(self.Delta) - z * J
+        A = np.diag(self.Delta) - z * J
+        if self.J04 is not None and variant in ("full", "coherent"):
+            A -= z ** 2 * self.J04                  # (a + b) skew of omega^(4a): second power of the disorder
+        return A
 
     def energy_modes(self, modes=None):
         """Null-space columns extended by the energy distributions: on every number-conserving set of populations
@@ -886,6 +1099,13 @@ class ExtrinsicNonlinear:
                 J1, J2 = self.coll.gradient_superoperators(gv, self.J0b)
                 self._grad_b[key] = (J1.astype(np.complex64), J2.astype(np.complex64))   # memory; 1e-7 is enough
         return self._grad_b
+
+    def _fs_kw(self, sea=True):
+        """Keyword of the equilibrium field corrections J_E[N0], J_E2[N0]: the Redfield form keeps their intraband
+        (Fermi-surface) part only (its default); the stationary form keeps their Fermi-sea part exactly when the
+        interband (Fermi-sea) drift is kept (sea=True), so that the two Fermi-sea population sources cancel (module
+        text, BORN FORMS)."""
+        return {} if self.form == "redfield" else {"fermi_surface": not sea}
 
     def set_third_scale(self, s):
         """Multiply the third-order (n <V^3>) term by s (e.g. +-s for the part linear in V1^3) without rebuilding."""
@@ -1022,7 +1242,7 @@ class ExtrinsicNonlinear:
         return lam.reshape(2, g.N1, g.N2, self.b.d) if g is not None else lam
 
     # ---- linear order, explicit split of the tau^0 part
-    def linear_parts(self, T, observable="heat", shift=True, drive="thermal", je_principal=None, fermi_surface=True):
+    def linear_parts(self, T, observable="heat", shift=True, drive="thermal", je_principal=None, fermi_surface=None):
         """Hall-type split of the tau^0 linear response (module text): dict {part: (2, 2) L_cb} with the current
         along c per unit (-d_bT), local; parts 'drude' (the 1/lambda term), 'intrinsic', 'side_jump', 'adist',
         'skew', 'coherence', and 'total0' (their tau^0 sum).  drive='electric': response to a uniform force F_b
@@ -1051,7 +1271,9 @@ class ExtrinsicNonlinear:
             N0 = b.N0_at(b.k, T)
         else:
             d1, _ = b.dT_N0(T)
-        parts = {k: np.zeros((2, 2)) for k in ("drude", "intrinsic", "side_jump", "adist", "skew", "coherence")}
+        J4DD = self.J04[np.ix_(Dp, Dp)] if self.J04 is not None else None
+        parts = {k: np.zeros((2, 2)) for k in ("drude", "intrinsic", "side_jump", "adist", "skew", "skew4ab",
+                                               "coherence")}
         for bb in (0, 1):
             gv = np.eye(2)[bb]
             if electric:
@@ -1066,13 +1288,14 @@ class ExtrinsicNonlinear:
             pieces = {"drude": (Dp, rD), "intrinsic": (Op, Ginv * b0[Op]),
                       "side_jump": (Op, Ginv * (JOD @ rD)), "adist": (Dp, -jinv(b1[Dp])),
                       "skew": (Dp, -jinv(JDO @ (Ginv * (JOD @ rD)))),
-                      "coherence": (Dp, -jinv(JDO @ (Ginv * b0[Op])))}
+                      "coherence": (Dp, -jinv(JDO @ (Ginv * b0[Op]))),
+                      "skew4ab": (Dp, -jinv(J4DD @ rD) if J4DD is not None else np.zeros(len(Dp)))}
             for key, (pos, vals) in pieces.items():
                 X = np.zeros(self.n, complex)
                 X[pos] = vals
                 cur = np.real(b.current(jt, X.reshape(P, d, d)))
                 parts[key][:, bb] = cur if electric else -cur                  # per unit F_b / (-d_bT)
-        parts["total0"] = sum(parts[k] for k in ("intrinsic", "side_jump", "adist", "skew", "coherence"))
+        parts["total0"] = sum(parts[k] for k in ("intrinsic", "side_jump", "adist", "skew", "skew4ab", "coherence"))
         return parts
 
 
@@ -1089,8 +1312,10 @@ class ExtrinsicNonlinear:
         interband part of the first-order drift source (the intrinsic Fermi-sea coherence, which on a k window, e.g.
         a polar annulus around the Fermi surface, is truncated): every remaining term is then a Fermi-surface term,
         except the J_E[N0] populations away from the Fermi level.  On a single Dirac cone near the Fermi surface they
-        nearly cancel the intrinsic Hall current, but not in general: in a band insulator they and the intrinsic
-        coherence fed back by J_0 add (test_insulator_fermi_sea_terms_cancel, strict xfail).  Needs Bands.deriv at second order.  Returns {variant: dict(first={m: (2, 2)} current
+        nearly cancel the intrinsic Hall current.  In the stationary Born form (default) the Fermi-sea J_E[N0] is
+        kept and cancels the intrinsic coherence fed back by J_0 (a band insulator keeps its clean first-order Hall
+        conductivity); at second order the insulator still leaves a tau^0 current
+        (test_insulator_fermi_sea_terms_cancel, strict xfail).  Needs Bands.deriv at second order.  Returns {variant: dict(first={m: (2, 2)} current
         along c per unit F_b, second={m: (2, 2, 2)} with j_c = sum_ab X[c, a, b] F_a F_b, symmetric in a, b)},
         m = -2, -1, 0; currents of the observable's charge (number: the particle current, multiply by q).
         Every solve is orthogonal to the energy distributions of the conserving sets (energy_modes(); energy_modes=0:
@@ -1107,7 +1332,8 @@ class ExtrinsicNonlinear:
             s0 = b.to_qp(-dN)
             if not sea:
                 s0 = s0 * np.eye(d)[None]
-            src[key] = (s0.reshape(-1), b.to_qp(self.coll.field_correction_equilibrium(T, F)).reshape(-1))
+            src[key] = (s0.reshape(-1),
+                        b.to_qp(self.coll.field_correction_equilibrium(T, F, **self._fs_kw(sea))).reshape(-1))
         UE = self.U if energy_modes == 0 else self.energy_modes(energy_modes)
         zs = self._zs()
         M = len(zs)

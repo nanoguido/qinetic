@@ -18,6 +18,10 @@ import time
 
 import numpy as np
 
+# the Born-Markov (Redfield) collision integral without the fourth-order rates: the theory these checks document
+# (engines.extrinsic_nonlinear, BORN FORMS; README "Born forms")
+LEGACY = dict(form="redfield", fourth=False)
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from checks import Report, inputs, pick, results_folder, save_figure, style  # noqa: E402
 
@@ -84,7 +88,7 @@ span = 4 * WS + 6 * SD
 kd, wd = EX.polar_grid(np.sqrt((E0 - span) ** 2 - Delta ** 2), np.sqrt((E0 + span) ** 2 - Delta ** 2), pick(40, 12), pick(24, 8))
 nV2, V1d = 0.05, 0.2
 exd = EX.ExtrinsicNonlinear(EX.Bands.continuum(H, dH, kd, wd, stats=Window()),
-                            [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(nV2), V1d)], SD, third=True)
+                            [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(nV2), V1d)], SD, third=True, **LEGACY)
 lp = {}
 for s in (1.0, -1.0):
     exd.set_third_scale(s)
@@ -121,7 +125,7 @@ mf = fm()
 Uf = np.array([[4.0, -1, -1, -1], [-1, 1, 0, 0], [-1, 0, 1, 0], [-1, 0, 0, 1]])
 chf = [IM.cluster_impurity(mf, Uf, [(0, 0), (0, 0), (1, 1), (0, 1)], 0.02, 0.5, 0.5, "star", orbitals=[0, 1, 1, 1])]
 N_F = pick(12, 6)                     # one grid for the kinetic and the semiclassical side
-exf = EX.ExtrinsicNonlinear(EX.Bands.from_grid(QKTGrid(mf, N=N_F, shift=0.5)), chf, SIG, n_cauchy=10, third=True)
+exf = EX.ExtrinsicNonlinear(EX.Bands.from_grid(QKTGrid(mf, N=N_F, shift=0.5)), chf, SIG, n_cauchy=10, third=True, **LEGACY)
 scf = IM.ImpurityTransport(LT.grid_states(mf, N_F, (0.0, np.inf), SIG, shift=0.5, cutoff=8.0), chf).tensors(T0, "heat")
 EPS = 0.01                            # the part linear in V1^3 (the V1^9 remainder is 1e-4 smaller)
 rf = {}
@@ -140,7 +144,7 @@ def scan(kind, D, temps, principal=False):
     m_ = afm(D)
     b_ = EX.Bands.from_grid(QKTGrid(m_, N=N))
     chs = IM.site_impurities(m_, NI, V, V) if kind == "site" else stars(m_, NI, V, V)
-    ex_ = EX.ExtrinsicNonlinear(b_, chs, SIG, n_cauchy=8, principal=principal, third=(kind == "star"))
+    ex_ = EX.ExtrinsicNonlinear(b_, chs, SIG, n_cauchy=8, principal=principal, third=(kind == "star"), **LEGACY)
     if kind == "site" and D == 0.3 and not principal:
         third = EX.BornCollisions(b_, chs, SIG, third=True)
         r.close("site impurities: max |omega^(3a)| / max Born rate (rank-1 profile: no skew)",

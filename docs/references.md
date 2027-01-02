@@ -90,7 +90,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 
 ## Nonlinear responses and quantum geometry
 
-- `Atencia2023` — R. B. Atencia, D. Xiao and D. Culcer, Phys. Rev. B **108**, L201115 (2023). [doi:10.1103/physrevb.108.l201115](https://doi.org/10.1103/physrevb.108.l201115) · [arXiv:2309.03947](https://arxiv.org/abs/2309.03947) — *used in:* T47; engines.impurity
+- `Atencia2023` — R. B. Atencia, D. Xiao and D. Culcer, Phys. Rev. B **108**, L201115 (2023). [doi:10.1103/physrevb.108.l201115](https://doi.org/10.1103/physrevb.108.l201115) · [arXiv:2309.03947](https://arxiv.org/abs/2309.03947) — *used in:* T47; engines.impurity; T67; T72; engines.extrinsic_nonlinear
 - `Du2019` — Z. Z. Du, C. M. Wang, S. Li, H.-Z. Lu and X. C. Xie, Nat. Commun. **10**, 3047 (2019). [doi:10.1038/s41467-019-10941-3](https://doi.org/10.1038/s41467-019-10941-3) · [arXiv:1812.08377](https://arxiv.org/abs/1812.08377) — *used in:* T47; engines.impurity
 - `Du2021` — Z. Z. Du, C. M. Wang, H.-P. Sun, H.-Z. Lu and X. C. Xie, Nat. Commun. **12**, 5038 (2021). [doi:10.1038/s41467-021-25273-4](https://doi.org/10.1038/s41467-021-25273-4) — *used in:* T47
 - `Kondo2022` — H. Kondo and Y. Akagi, Phys. Rev. Research **4**, 013186 (2022). [doi:10.1103/physrevresearch.4.013186](https://doi.org/10.1103/physrevresearch.4.013186) · [arXiv:2109.09464](https://arxiv.org/abs/2109.09464) — *used in:* T05; engines.responses; gallery
@@ -114,7 +114,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Cepellotti2015` — A. Cepellotti, G. Fugallo, L. Paulatto, M. Lazzeri, F. Mauri and N. Marzari, Nat. Commun. **6**, 6400 (2015). [doi:10.1038/ncomms7400](https://doi.org/10.1038/ncomms7400) — *used in:* T52; engines.phonon_scattering
 - `Cepellotti2016` — A. Cepellotti and N. Marzari, Phys. Rev. X **6**, 041013 (2016). [doi:10.1103/physrevx.6.041013](https://doi.org/10.1103/physrevx.6.041013) — *used in:* T67; T64; engines.spacetime
 - `Chiloyan2021` — V. Chiloyan, S. Huberman, Z. Ding, J. Mendoza, A. A. Maznev, K. A. Nelson and G. Chen, Phys. Rev. B **104**, 245424 (2021). [doi:10.1103/physrevb.104.245424](https://doi.org/10.1103/physrevb.104.245424) — *used in:* T64; engines.spacetime
-- `Culcer2017` — D. Culcer, A. Sekine and A. H. MacDonald, Phys. Rev. B **96**, 035106 (2017). [doi:10.1103/physrevb.96.035106](https://doi.org/10.1103/physrevb.96.035106) — *used in:* T67; engines.wigner
+- `Culcer2017` — D. Culcer, A. Sekine and A. H. MacDonald, Phys. Rev. B **96**, 035106 (2017). [doi:10.1103/physrevb.96.035106](https://doi.org/10.1103/physrevb.96.035106) — *used in:* T67; engines.wigner; engines.extrinsic_nonlinear
 - `Ferreiros2018` — Y. Ferreiros and M. A. H. Vozmediano, Phys. Rev. B **97**, 054404 (2018). [doi:10.1103/physrevb.97.054404](https://doi.org/10.1103/physrevb.97.054404) · [arXiv:1711.08653](https://arxiv.org/abs/1711.08653) — *used in:* T36; engines.viscosity
 - `Grimvall1981` — G. Grimvall, *The Electron-Phonon Interaction in Metals* (North-Holland, 1981). — *used in:* engines.interspecies, electron_phonon
 - `HuaMinnich2014` — C. Hua and A. J. Minnich, Phys. Rev. B **89**, 094302 (2014). [doi:10.1103/physrevb.89.094302](https://doi.org/10.1103/physrevb.89.094302) — *used in:* T66; T64; engines.spacetime
@@ -178,7 +178,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Ridley1999` — B. K. Ridley, *Quantum Processes in Semiconductors, 4th ed.* (Oxford University Press, 1999). — *used in:* engines.electron_phonon
 - `Roth2012` — T. Roth et al., Phys. Rev. X **2**, 021006 (2012). [doi:10.1103/physrevx.2.021006](https://doi.org/10.1103/physrevx.2.021006) — *used in:* T52; engines.demagnetization
 - `Sinitsyn2006` — N. A. Sinitsyn, Q. Niu and A. H. MacDonald, Phys. Rev. B **73**, 075318 (2006). [doi:10.1103/physrevb.73.075318](https://doi.org/10.1103/physrevb.73.075318) · [arXiv:cond-mat/0511310](https://arxiv.org/abs/cond-mat/0511310) — *used in:* T46, T47; engines.impurity
-- `Sinitsyn2007` — N. A. Sinitsyn, A. H. MacDonald, T. Jungwirth, V. K. Dugaev and J. Sinova, Phys. Rev. B **75**, 045315 (2007). [doi:10.1103/physrevb.75.045315](https://doi.org/10.1103/physrevb.75.045315) · [arXiv:cond-mat/0608682](https://arxiv.org/abs/cond-mat/0608682) — *used in:* T72; T67; T46, T47; engines.impurity; CHANGELOG
+- `Sinitsyn2007` — N. A. Sinitsyn, A. H. MacDonald, T. Jungwirth, V. K. Dugaev and J. Sinova, Phys. Rev. B **75**, 045315 (2007). [doi:10.1103/physrevb.75.045315](https://doi.org/10.1103/physrevb.75.045315) · [arXiv:cond-mat/0608682](https://arxiv.org/abs/cond-mat/0608682) — *used in:* T72; T67; T46, T47; engines.impurity; CHANGELOG; T67; T72; engines.extrinsic_nonlinear
 - `Sinitsyn2008` — N. A. Sinitsyn, J. Phys.: Condens. Matter **20**, 023201 (2008). [doi:10.1088/0953-8984/20/02/023201](https://doi.org/10.1088/0953-8984/20/02/023201) · [arXiv:0712.0183](https://arxiv.org/abs/0712.0183) — *used in:* T46; engines.impurity
 - `Sohier2016` — T. Sohier, M. Calandra and F. Mauri, Phys. Rev. B **94**, 085415 (2016). [doi:10.1103/physrevb.94.085415](https://doi.org/10.1103/physrevb.94.085415) · [arXiv:1605.08207](https://arxiv.org/abs/1605.08207) — *used in:* T47; engines.electron_phonon; CHANGELOG
 - `Sparks1964` — M. Sparks, *Ferromagnetic-Relaxation Theory* (McGraw-Hill, New York, 1964). — *used in:* T71; experiments.yig_number_relaxation
@@ -335,6 +335,7 @@ DOIs were checked against Crossref and arXiv IDs against the arXiv API.
 - `Thouless1982` — D. J. Thouless, M. Kohmoto, M. P. Nightingale and M. den Nijs, Phys. Rev. Lett. **49**, 405 (1982). [doi:10.1103/physrevlett.49.405](https://doi.org/10.1103/physrevlett.49.405) — *used in:* T18, T32
 - `Thouless1983` — D. J. Thouless, Phys. Rev. B **27**, 6083 (1983). [doi:10.1103/physrevb.27.6083](https://doi.org/10.1103/physrevb.27.6083) — *used in:* T22; analysis.tools
 - `Tinkham1996` — M. Tinkham, *Introduction to Superconductivity, 2nd ed.* (McGraw-Hill, 1996). — *used in:* T31; models.meanfield
+- `Trukhan2025` — E. Trukhan and N. H. Protik, *Interband and kinetic corrections to the electronic Boltzmann transport equation*, arXiv:2512.04835 (2025). [arXiv:2512.04835](https://arxiv.org/abs/2512.04835) — *used in:* T67; engines.extrinsic_nonlinear
 - `Vergara2024` — P. Vergara, G. Sáez, M. A. Castro, S. Allende and A. S. Núñez, *Emerging Topological Multiferroics from the 2D Rice-Mele Model*, Research Square preprint (2024). [doi:10.21203/rs.3.rs-3971057/v1](https://doi.org/10.21203/rs.3.rs-3971057/v1) — *used in:* T24, T26
 - `Wilczek1984` — F. Wilczek and A. Zee, Phys. Rev. Lett. **52**, 2111 (1984). [doi:10.1103/physrevlett.52.2111](https://doi.org/10.1103/physrevlett.52.2111) — *used in:* analysis.tools
 - `Yu2011` — R. Yu, X. L. Qi, A. Bernevig, Z. Fang and X. Dai, Phys. Rev. B **84**, 075119 (2011). [doi:10.1103/physrevb.84.075119](https://doi.org/10.1103/physrevb.84.075119) · [arXiv:1101.2011](https://arxiv.org/abs/1101.2011) — *used in:* analysis.tools

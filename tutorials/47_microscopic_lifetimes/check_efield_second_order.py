@@ -12,6 +12,10 @@ import sys
 import time
 
 import numpy as np
+
+# the Born-Markov (Redfield) collision integral without the fourth-order rates: the theory these checks document
+# (engines.extrinsic_nonlinear, BORN FORMS; README "Born forms")
+LEGACY = dict(form="redfield", fourth=False)
 from scipy.special import erfc
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -92,7 +96,7 @@ for E0 in E_F:
     lo, hi = kof(max(E0 - SPAN, DELTA + 0.02)), kof(E0 + SPAN)
     res, bc = {}, {}
     for t in (TILT, -TILT):
-        ex = EE.ElectricNonlinear(cone(E0, lo, hi, pick(30, 8), pick(24, 6), t), CH, SIG, h=2e-4)   # h: residue ~ h^2
+        ex = EE.ElectricNonlinear(cone(E0, lo, hi, pick(30, 8), pick(24, 6), t), CH, SIG, h=2e-4, **LEGACY)   # h: residue ~ h^2
         for i, (v, kw) in enumerate(CASES):
             res[i, t] = ex.run_electric2(1.0, (v,), sea=False, **kw)[v]["second"]
         ttr = 4 * ex.b.L[:, 1] / (NV2 * (ex.b.L[:, 1] ** 2 + 3 * DELTA ** 2))

@@ -176,7 +176,9 @@ def test_dirac_side_jump_closed_form():
     span = 4 * ws + 6 * sig
     k, w = EX.polar_grid(np.sqrt((E0 - span) ** 2 - Delta ** 2), np.sqrt((E0 + span) ** 2 - Delta ** 2), 40, 24)
     b = EX.Bands.continuum(H, dH, k, w, stats=Window())
-    ex = EX.ExtrinsicNonlinear(b, [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(0.05))], sig)
+    # the Redfield form without the fourth-order rates: its ladder is part (c) of omega^(4a) (tests/test_born_forms.py)
+    ex = EX.ExtrinsicNonlinear(b, [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(0.05))], sig, form="redfield",
+                               fourth=False)
     lp = ex.linear_parts(1.0, "number")
     Es = np.linspace(E0 - 6 * ws, E0 + 6 * ws, 2001)
     wt = np.exp(-0.5 * ((Es - E0) / ws) ** 2) / (np.sqrt(2 * np.pi) * ws) * (Es[1] - Es[0])
@@ -193,7 +195,7 @@ def test_dirac_side_jump_closed_form():
         lp3[s] = ex3.linear_parts(1.0, "number")
     sk3 = 0.5 * (hall(lp3[1.0]["drude"]) - hall(lp3[-1.0]["drude"]))
     assert np.isclose(sk3, np.sum(wt * IM.dirac_closed_forms(Es, Delta, 1.0, 0.05, V1 ** 3)["sk3"]), rtol=2e-2)
-    # the Born ladder skew is part (c) of the Gaussian omega^(4a): one third of Sinitsyn's Eq. (68)
+    # the Redfield Born ladder skew is part (c) of the Gaussian omega^(4a): one third of Sinitsyn's Eq. (68)
     assert np.isclose(hall(lp["skew"]), np.sum(wt * cf["sk4"]) / 3, rtol=2e-2)
 
 
@@ -300,7 +302,7 @@ def test_electric_anomalous_distribution_is_sinitsyn():
     span = 4 * ws + 6 * sig
     hall = lambda L: 0.5 * (L[0, 1] - L[1, 0])
     ch = [IM.ImpurityChannel(np.eye(2), 1.0, np.sqrt(nV2))]
-    ex = EX.ExtrinsicNonlinear(_dirac_window_bands(E0, E0 - span, E0 + span, ws), ch, sig)
+    ex = EX.ExtrinsicNonlinear(_dirac_window_bands(E0, E0 - span, E0 + span, ws), ch, sig, form="redfield")
     lp = ex.linear_parts(1.0, "number", drive="electric")
     Es = np.linspace(E0 - 6 * ws, E0 + 6 * ws, 2001)
     wt = np.exp(-0.5 * ((Es - E0) / ws) ** 2) / (np.sqrt(2 * np.pi) * ws) * (Es[1] - Es[0])
@@ -308,7 +310,7 @@ def test_electric_anomalous_distribution_is_sinitsyn():
     assert np.isclose(lp["drude"][0, 0], np.sum(wt * cf["sigma_xx"]), rtol=2e-3)
     assert np.isclose(hall(lp["adist"]), np.sum(wt * cf["adist"]), rtol=5e-3)
     assert np.isclose(hall(lp["side_jump"]), np.sum(wt * cf["sj"]), rtol=5e-3)
-    ins = EX.ExtrinsicNonlinear(_dirac_window_bands(0.0, 0.55, 0.85, ws), ch, sig)
+    ins = EX.ExtrinsicNonlinear(_dirac_window_bands(0.0, 0.55, 0.85, ws), ch, sig, form="redfield")
     a = ins.linear_parts(1.0, "number", drive="electric")
     b = ins.linear_parts(1.0, "number", drive="electric", fermi_surface=False)
     assert abs(hall(a["adist"])) < 1e-4 * abs(hall(a["intrinsic"]))

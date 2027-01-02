@@ -52,6 +52,14 @@
   parallel.pmap. Si (phono3py PBEsol example, BSD-3): kappa_RTA and kappa_full equal phono3py on the same grid to
   0.1-0.2 %; TTG in a 400 nm membrane 0.85 at 2.4 um (Debye card 0.955, measured 0.70; the remaining gap is in the
   PBEsol three-phonon MFP spectrum, Known limitation). Tutorial 69.
+* Born collision integral in the stationary form (Atencia, Xiao & Culcer 2023, Eq. 2) is now the default of
+  ExtrinsicNonlinear/ElectricNonlinear (form="stationary"; form="redfield" keeps the Born-Markov form of <= 1.1).
+  Its skew ladder is the whole Gaussian omega^(4a) of Sinitsyn et al. (2007) (Redfield: part (c), 1/3); massive Dirac
+  sigma_xy = Sinitsyn to 1.8e-3 at sigma = 0.03, 3e-6 after sigma^2 extrapolation, = Kubo-Streda (engines.keldysh)
+  to 1.8e-3. fourth=True adds the (a + b) rates to the Redfield form and to FullCollision. The Fermi-sea sources of the
+  electric drive now cancel state by state: a band insulator keeps its clean first-order Hall conductivity with no
+  symmetric part (second order: tau^0 still open, strict xfail). Tutorial 47 pins the legacy form; tutorial 67
+  section 7 compares all three; tutorial 72 updated.
 * Keldysh / Green's-function linear response (`engines.keldysh`): Kubo-Bastin with constant broadening and analytic
   energy integrals, Smrcka-Streda Fermi-surface / Fermi-sea split, Born self-energy (on-shell, with principal part,
   SCBA) from the same impurity channels as the kinetic theory, ladder vertex correction, Fermi sea on the complex
@@ -79,7 +87,7 @@
 * Fix: the exchange stiffness of the 3D YIG branch (`experiments.yig_magnons`) is now D = 8.458e-40 J m^2, the value of
   Cornelissen et al. (2016), Table II, that the docstring cited (it was 5.4e-40). Tutorial 13 part 3 and its goldens
   were regenerated.
-* 33 new references, all checked against Crossref / DataCite (327 in total).
+* 34 new references, all checked against Crossref / DataCite / arXiv (328 in total).
 
 ## 1.1.0 (2026-12-31)
 

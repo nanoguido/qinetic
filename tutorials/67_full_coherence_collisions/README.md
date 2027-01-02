@@ -82,12 +82,43 @@ coherences and the full operator. (d) Local thermal Hall coefficient over the cl
 | Local κ_xy / clean intrinsic, RTA vs full, Δ/Γ = 3.2 | 0.9515 vs 0.9540 | |
 | Schur complement (Nakajima–Zwanzig) D / full solve D − 1 | −1.9e-15 | 0 (exact projection) |
 | k-local coherence self-energy: D correction / full correction | 0.997 | in-scattering of coherences ≈ 0.3% |
-| Massive Dirac: σ_xx (full Wigner) / Boltzmann (Born populations) | 0.9992 | 1 |
-| Massive Dirac: extrinsic σ_xy (τ⁰, full − RTA coherences) / Born kinetic parts | 0.9989 | 1 |
-| Massive Dirac: extrinsic σ_xy / Sinitsyn et al.: σ^sj + σ^adist + σ^sk(4a)/3 | 0.9970 | 1 (Eqs. 58, 68; the Born ladder carries 1/3 of 4a) |
+| Massive Dirac: σ_xx (full Wigner) / Boltzmann (Born populations) | 0.9991 | 1 |
+| Massive Dirac: extrinsic σ_xy (τ⁰, full (fourth=True) − RTA coherences) / kinetic parts (stationary) | 0.9990 | 1 |
+| Massive Dirac: extrinsic σ_xy / Sinitsyn et al.: σ^sj + σ^adist + σ^sk(4a) | 0.9966 | 1 (Eqs. 58, 68; O(σ²) broadening shift) |
+| Massive Dirac, Redfield ladder only (fourth=False) / σ^sj + σ^adist + σ^sk(4a)/3 | 0.9980 | 1 (ladder part (c) = 1/3 of 4a) |
 
 
 Numbers of the full run: `results/tutorial_67` (printed table).
+
+## Born forms and the fourth-order skew rates
+
+The Born collision integral comes in two forms that agree on the populations and differ on the coherences:
+
+* **Born–Markov (Redfield)**, J[N] = −∫₀^∞ dt ⟨[W, [W(−t), N]]⟩ (Culcer, Sekine & MacDonald 2017), used by
+  `FullCollision`. Its out-scattering of a coherence sits at the energy of the partner state. Its skew ladder is
+  only part (c) of Sinitsyn's Gaussian ω^(4a), one third of it.
+* **Stationary**, g = (1/2πi)∫dε G^R [U, N] G^A and J = (i/ħ)⟨[U, g]⟩ (Atencia, Xiao & Culcer 2023, Eq. 2). It is
+  exact for a stationary density matrix, and it is the default of `ExtrinsicNonlinear`/`ElectricNonlinear`. Its
+  ladder is the whole ω^(4a), (a) + (b) + (c). It also makes the Fermi-sea sources of the electric drive cancel
+  state by state: a band insulator keeps its clean Hall conductivity (tutorial 72).
+
+`FullCollision(..., fourth=True)` and `ExtrinsicNonlinear(form="redfield")` (where fourth is on by default) add the
+missing (a) + (b) rates as a population superoperator. Their Hall response then equals the stationary one (massive
+Dirac: 2.5e-5 apart). Section 7 checks all three against Sinitsyn et al.
+
+| massive Dirac, window at E0 = 0.7, σ = 0.03 | total σ_xy / Sinitsyn (int + sj + adist + sk(4a)) |
+|---|---|
+| stationary (default) | 0.99817 |
+| Redfield + (a + b) (`fourth=True`) | 0.99820 |
+| Redfield, ladder only (v ≤ 1.1) | 0.8586 (the (a + b) rates it lacks: 0.9956 × 2/3 sk(4a)) |
+| stationary, Richardson in σ² (σ = 0.03, 0.02) | 0.999997 |
+
+The deviation at finite σ is the O(σ²) shift of the Gaussian energy δ (σ = 0.03, 0.02, 0.015: 0.99817, 0.99919,
+0.99954). The grid is converged (n_φ = 24 → 32 leaves six digits unchanged).
+
+**References:** R. B. Atencia, D. Xiao and D. Culcer, PRB **108**, L201115 (2023). For a careful Keldysh derivation of the
+interband collision terms (band non-diagonal self-energies, a symmetrized Kadanoff–Baym ansatz), see E. Trukhan and
+N. H. Protik, arXiv:2512.04835 (2025), who also find occupations and coherences interdependent.
 
 ## Known limitations
 

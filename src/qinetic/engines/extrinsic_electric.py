@@ -87,7 +87,7 @@ class DissipativeBorn(EX.BornCollisions):
         A = self.field_correction_ra(Xper, F, dXper, True)
         return 0.5 * (R - A)
 
-    def field_correction2_equilibrium(self, T, F, fermi_surface=True):
+    def field_correction2_equilibrium(self, T, F, fermi_surface=None):
         """J_E2[N0] = (J_E2^R + J_E2^A) / 2, second order in the force F (module text): g0 the exact static response
         of the equilibrium (BornCollisions._g0_static, intraband only with fermi_surface=True) at the momenta shifted
         by s h F (s = -2, 0, 2), g1 = -I(F.d g0) at s = -1, 1, J_E2 = i <[W, I(F.d g1)]>; central differences
@@ -95,6 +95,8 @@ class DissipativeBorn(EX.BornCollisions):
         b = self.b
         if not b.herm:
             raise NotImplementedError("field_correction2_equilibrium: electrons (unit metric) only")
+        if fermi_surface is None:
+            fermi_surface = self.form == "redfield"
         F = np.asarray(F, float)
         k = b.k
         h = self.h / max(1.0, float(np.linalg.norm(F)))
@@ -182,7 +184,10 @@ class ElectricNonlinear(EX.ExtrinsicNonlinear):
 
     def operator(self, z, variant="full"):
         if self._custom(variant):
-            return np.diag(self.Delta) - z * self._model_J(variant)
+            A = np.diag(self.Delta) - z * self._model_J(variant)
+            if self.J04 is not None and variant in ("full", "coherent") and self._tau_pop is None:
+                A -= z ** 2 * self.J04              # fourth-order (a + b) skew (extrinsic_nonlinear module text)
+            return A
         return super().operator(z, variant)
 
     def _factor(self, z, variant, U=None):
@@ -215,8 +220,8 @@ class ElectricNonlinear(EX.ExtrinsicNonlinear):
             s0 = b.to_qp(-b.covariant_dk(N0, F, b.dN0(T, F)))
             if not sea:
                 s0 = s0 * eye
-            sE = b.to_qp(self.coll.field_correction_equilibrium(T, F)) if je1 else np.zeros_like(s0)
-            s2 = b.to_qp(self.coll.field_correction2_equilibrium(T, F)) if je2 else None
+            sE = b.to_qp(self.coll.field_correction_equilibrium(T, F, **self._fs_kw(sea))) if je1 else np.zeros_like(s0)
+            s2 = b.to_qp(self.coll.field_correction2_equilibrium(T, F, **self._fs_kw(sea))) if je2 else None
             src[key] = (s0.reshape(-1), sE.reshape(-1), s2)
         UE = self.U if energy_modes == 0 else self.energy_modes(energy_modes)
         zs = self._zs()
